@@ -1,0 +1,68 @@
+import type { Row } from "@dust/core";
+import { describe, expect, it } from "vitest";
+import type { Snapshot } from "../src/lib/api.ts";
+import { createSseParser } from "../src/lib/sse.ts";
+import { applyEvents, guessColumn } from "../src/lib/state.ts";
+
+describe("createSseParser", () => {
+  it("handles messages split across chunks, CRLF, comments and multi-line data", () => {
+    const parse = createSseParser();
+    expect(parse("event: events\ndata: [1")).toEqual([]);
+    expect(parse(",2]\n\n: keep-alive\n\nevent: ping\r\ndata: a\r\ndata: b\r\n\r\n")).toEqual([
+      { event: "events", data: "[1,2]" },
+      { event: "ping", data: "a\nb" },
+    ]);
+  });
+});
+
+const row = (id: string): Row => ({ id, tableId: "t", position: 0, cells: {} });
+const snap = (): Snapshot => ({
+  table: { id: "t", name: "T", createdAt: "" },
+  columns: [],
+  rows: [row("r1"), row("r2")],
+  runs: {},
+});
+
+describe("applyEvents", () => {
+  it("applies cell and run events without mutating the old snapshot", () => {
+    const before = snap();
+    const after = applyEvents(before, [
+      { type: "cell", rowId: "r2", columnId: "c", cell: { value: "x", status: "done" } },
+      { type: "cell", rowId: "gone", columnId: "c", cell: { value: "y", status: "done" } },
+      { type: "run", columnId: "c", done: 1, total: 2, running: true },
+    ]);
+    expect(after.rows[1]!.cells.c?.value).toBe("x");
+    expect(after.rows[0]).toBe(before.rows[0]); // untouched rows keep identity, so they don't re-render
+    expect(before.rows[1]!.cells.c).toBeUndefined();
+    expect(after.runs.c).toEqual({ running: true, done: 1, total: 2 });
+  });
+
+  it("returns the same object when there's nothing to apply", () => {
+    const s = snap();
+    expect(applyEvents(s, [])).toBe(s);
+  });
+
+  it("applies 2,000 cell updates in a few milliseconds", () => {
+    const s: Snapshot = { ...snap(), rows: Array.from({ length: 2000 }, (_, i) => row(`r${i}`)) };
+    const events = s.rows.map((r) => ({ type: "cell" as const, rowId: r.id, columnId: "c", cell: { value: "v", status: "done" as const } }));
+    const t0 = performance.now();
+    const out = applyEvents(s, events);
+    expect(performance.now() - t0).toBeLessThan(50);
+    expect(out.rows.every((r) => r.cells.c?.value === "v")).toBe(true);
+  });
+});
+
+describe("guessColumn", () => {
+  const cols = [
+    { id: "1", name: "First Name" },
+    { id: "2", name: "Surname" },
+    { id: "3", name: "Company Website" },
+    { id: "4", name: "Domain" },
+  ];
+  it("maps common header names to recipe inputs", () => {
+    expect(guessColumn("first_name", cols)).toBe("1");
+    expect(guessColumn("last_name", cols)).toBe("2");
+    expect(guessColumn("domain", cols)).toBe("4"); // an exact "Domain" beats "Company Website"
+    expect(guessColumn("email", cols)).toBeUndefined();
+  });
+});

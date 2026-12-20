@@ -1,0 +1,429 @@
+import type { Column, TableEvent } from "@dust/core";
+import { Download, Loader2, Play, Plus, Trash2, Upload, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CellPanel } from "./components/CellPanel.tsx";
+import { ColumnDialog } from "./components/ColumnDialog.tsx";
+import { Grid, type GridActions } from "./components/Grid.tsx";
+import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import { Sidebar } from "./components/Sidebar.tsx";
+import { Button, Dialog, ErrorText, Field, inputClass } from "./components/ui.tsx";
+import { api, ApiError, authHeaders, downloadCsv, setToken, type Meta, type Snapshot } from "./lib/api.ts";
+import { subscribeSse } from "./lib/sse.ts";
+import { applyEvents } from "./lib/state.ts";
+
+const tableFromHash = () => location.hash.match(/^#\/t\/([\w-]+)/)?.[1] ?? null;
+
+interface Toast {
+  id: number;
+  text: string;
+  tone: "info" | "error";
+}
+
+export function App() {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [needsToken, setNeedsToken] = useState(false);
+  const [tables, setTables] = useState<Awaited<ReturnType<typeof api.tables>>>([]);
+  const [currentId, setCurrentId] = useState<string | null>(tableFromHash);
+  const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [active, setActive] = useState<{ row: number; col: number } | null>(null);
+  const [panel, setPanel] = useState<{ rowId: string; columnId: string } | null>(null);
+  const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [editingName, setEditingName] = useState(false);
+
+  const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t, { id, text, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 6000 : 3000);
+  }, []);
+
+  const handle = useCallback(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) return setNeedsToken(true);
+      toast(err instanceof Error ? err.message : String(err), "error");
+    },
+    [toast],
+  );
+
+  const loadMeta = useCallback(() => api.meta().then(setMeta).catch(handle), [handle]);
+  const loadTables = useCallback(() => api.tables().then(setTables).catch(handle), [handle]);
+
+  useEffect(() => {
+    void loadMeta();
+    void loadTables();
+  }, [loadMeta, loadTables]);
+
+  useEffect(() => {
+    const onHash = () => setCurrentId(tableFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Open the first table when none is chosen.
+  useEffect(() => {
+    if (!currentId && tables[0]) location.hash = `#/t/${tables[0].id}`;
+  }, [currentId, tables]);
+
+  const loadSnap = useCallback(
+    (id: string) =>
+      api
+        .table(id)
+        // Ignore a slow response for a table the user has already left.
+        .then((s) => tableFromHash() === id && setSnap(s))
+        .catch((e) => {
+          if (e instanceof ApiError && e.status === 404) location.hash = "";
+          handle(e);
+        }),
+    [handle],
+  );
+
+  // Load the table and follow live updates. Events are batched per animation frame.
+  useEffect(() => {
+    setSnap(null);
+    setSelected(new Set());
+    setActive(null);
+    setPanel(null);
+    if (!currentId) return;
+    setLoading(true);
+    void loadSnap(currentId).finally(() => setLoading(false));
+    const ctrl = new AbortController();
+    let pending: TableEvent[] = [];
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      const batch = pending;
+      pending = [];
+      setSnap((s) => (s && s.table.id === currentId ? applyEvents(s, batch) : s));
+    };
+    void subscribeSse(
+      `/api/tables/${currentId}/events`,
+      authHeaders(),
+      (m) => {
+        if (m.event !== "events") return;
+        pending.push(...(JSON.parse(m.data) as TableEvent[]));
+        if (!frame) frame = requestAnimationFrame(flush);
+      },
+      ctrl.signal,
+      () => void loadSnap(currentId),
+    );
+    return () => {
+      ctrl.abort();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [currentId, loadSnap]);
+
+  const refreshTableList = useRef(loadTables);
+  refreshTableList.current = loadTables;
+
+  const credits = useMemo(() => {
+    if (!snap) return 0;
+    let n = 0;
+    for (const r of snap.rows) for (const c of Object.values(r.cells)) n += c.meta?.credits ?? 0;
+    return n;
+  }, [snap]);
+  const anyRunning = snap ? Object.values(snap.runs).some((r) => r.running) : false;
+
+  const actions: GridActions = useMemo(
+    () => ({
+      onEdit: (rowId, columnId, value) => {
+        if (!currentId) return;
+        api.editCell(currentId, rowId, columnId, value).catch(handle);
+      },
+      onSelectCell: (rowId, columnId) => setPanel({ rowId, columnId }),
+      onRun: (columnId, mode) => {
+        if (!currentId) return;
+        api
+          .runColumn(currentId, columnId, { mode })
+          .then((r) => r.queued === 0 && toast(mode === "errors" ? "No errors to retry." : "Nothing to run: every row already has a value."))
+          .catch(handle);
+      },
+      onStop: (columnId) => currentId && api.stopColumn(currentId, columnId).catch(handle),
+      onEditColumn: (column) => setColumnDialog({ existing: column }),
+      onDeleteColumn: (column) => {
+        if (!currentId || !confirm(`Delete the column “${column.name}” and its values?`)) return;
+        api
+          .deleteColumn(currentId, column.id)
+          .then(() => loadSnap(currentId))
+          .catch(handle);
+      },
+      onAddColumn: () => setColumnDialog({}),
+      onAddRow: () => {
+        if (!currentId) return;
+        api
+          .addRows(currentId, 1)
+          .then((rows) => setSnap((s) => (s ? { ...s, rows: [...s.rows, ...rows] } : s)))
+          .then(() => refreshTableList.current())
+          .catch(handle);
+      },
+      onToggleRow: (rowId, on) =>
+        setSelected((s) => {
+          const next = new Set(s);
+          if (on) next.add(rowId);
+          else next.delete(rowId);
+          return next;
+        }),
+      onToggleAll: (on) => setSelected(on && snap ? new Set(snap.rows.map((r) => r.id)) : new Set()),
+    }),
+    [currentId, handle, loadSnap, snap, toast],
+  );
+
+  const createTable = async () => {
+    try {
+      const t = await api.createTable("Untitled table");
+      await loadTables();
+      location.hash = `#/t/${t.id}`;
+    } catch (e) {
+      handle(e);
+    }
+  };
+
+  const importFile = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) return toast("That file is over 25 MB.", "error");
+    try {
+      const t = await api.importCsv(file.name.replace(/\.(csv|tsv|txt)$/i, ""), await file.text());
+      await loadTables();
+      location.hash = `#/t/${t.id}`;
+      toast(`Imported ${t.rowCount ?? 0} rows.`);
+    } catch (e) {
+      handle(e);
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (!currentId || !selected.size || !confirm(`Delete ${selected.size} row(s)?`)) return;
+    try {
+      await api.deleteRows(currentId, [...selected]);
+      setSelected(new Set());
+      setPanel(null);
+      setActive(null);
+      await loadSnap(currentId);
+      void loadTables();
+    } catch (e) {
+      handle(e);
+    }
+  };
+
+  const deleteTable = async () => {
+    if (!snap || !confirm(`Delete the table “${snap.table.name}”? This can't be undone.`)) return;
+    try {
+      await api.deleteTable(snap.table.id);
+      location.hash = "";
+      setCurrentId(null);
+      await loadTables();
+    } catch (e) {
+      handle(e);
+    }
+  };
+
+  const rename = async (name: string) => {
+    setEditingName(false);
+    if (!snap || !name.trim() || name.trim() === snap.table.name) return;
+    try {
+      const t = await api.renameTable(snap.table.id, name.trim());
+      setSnap((s) => (s ? { ...s, table: { ...s.table, name: t.name } } : s));
+      void loadTables();
+    } catch (e) {
+      handle(e);
+    }
+  };
+
+  if (needsToken) return <TokenGate onSaved={() => location.reload()} />;
+
+  const panelColumn = panel && snap?.columns.find((c) => c.id === panel.columnId);
+  const panelRow = panel && snap?.rows.find((r) => r.id === panel.rowId);
+  const panelRowIndex = panelRow ? snap!.rows.indexOf(panelRow) : -1;
+
+  return (
+    <div className="flex h-full">
+      <Sidebar
+        tables={tables}
+        currentId={currentId}
+        onSelect={(id) => (location.hash = `#/t/${id}`)}
+        onCreate={createTable}
+        onImport={importFile}
+        onSettings={() => setSettingsOpen(true)}
+      />
+      <main className="flex min-w-0 flex-1 flex-col">
+        {snap ? (
+          <>
+            <header className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-4 py-2.5">
+              {editingName ? (
+                <input
+                  autoFocus
+                  aria-label="Table name"
+                  defaultValue={snap.table.name}
+                  className={`${inputClass} w-64 font-semibold`}
+                  onBlur={(e) => rename(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void rename(e.currentTarget.value);
+                    if (e.key === "Escape") setEditingName(false);
+                  }}
+                />
+              ) : (
+                <h1 className="cursor-text truncate text-base font-semibold" title="Click to rename" onClick={() => setEditingName(true)}>
+                  {snap.table.name}
+                </h1>
+              )}
+              <span className="text-xs text-stone-500 tabular-nums">
+                {snap.rows.length} rows · {snap.columns.length} columns
+                {credits > 0 && ` · ${credits} provider credit${credits === 1 ? "" : "s"} used`}
+              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {selected.size > 0 && (
+                  <Button variant="danger" size="sm" onClick={deleteSelected}>
+                    <Trash2 size={13} /> Delete {selected.size}
+                  </Button>
+                )}
+                <Button size="sm" onClick={() => setColumnDialog({})}>
+                  <Plus size={13} /> Column
+                </Button>
+                <Button size="sm" onClick={() => api.runAll(snap.table.id).then(() => toast("Running every enrichment column, left to right.")).catch(handle)} disabled={anyRunning}>
+                  {anyRunning ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run all
+                </Button>
+                <Button size="sm" onClick={() => downloadCsv(snap.table.id, snap.table.name).catch(handle)}>
+                  <Download size={13} /> Export CSV
+                </Button>
+                <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
+                  <Trash2 size={13} />
+                </Button>
+              </div>
+            </header>
+            <div className="flex min-h-0 flex-1">
+              {snap.columns.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
+              ) : (
+                <Grid columns={snap.columns} rows={snap.rows} runs={snap.runs} selected={selected} active={active} setActive={setActive} actions={actions} />
+              )}
+              {panelColumn && panelRow && meta && (
+                <CellPanel
+                  column={panelColumn}
+                  cell={panelRow.cells[panelColumn.id]}
+                  rowLabel={`Row ${panelRowIndex + 1}`}
+                  meta={meta}
+                  onClose={() => setPanel(null)}
+                  onRerun={
+                    panelColumn.type === "enrich" || panelColumn.type === "ai"
+                      ? () => api.runColumn(snap.table.id, panelColumn.id, { mode: "all", rowIds: [panelRow.id] }).catch(handle)
+                      : undefined
+                  }
+                />
+              )}
+            </div>
+          </>
+        ) : (
+          <EmptyState loading={loading || (Boolean(currentId) && !snap)} onCreate={createTable} onImport={importFile} />
+        )}
+      </main>
+
+      {columnDialog && snap && meta && (
+        <ColumnDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          meta={meta}
+          existing={columnDialog.existing}
+          onClose={() => setColumnDialog(null)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onSaved={async (col, runNow) => {
+            setColumnDialog(null);
+            await loadSnap(snap.table.id);
+            if (runNow) actions.onRun(col.id, "empty");
+          }}
+        />
+      )}
+      {settingsOpen && meta && (
+        <SettingsDialog
+          meta={meta}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => {
+            setSettingsOpen(false);
+            void loadMeta();
+            toast("Settings saved.");
+          }}
+        />
+      )}
+
+      <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2" role="status" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`pointer-events-auto max-w-sm rounded-lg px-3 py-2 text-sm shadow-lg ${t.tone === "error" ? "bg-red-700 text-white" : "bg-stone-900 text-white"}`}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ loading, onCreate, onImport }: { loading: boolean; onCreate: () => void; onImport: (f: File) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-stone-400">
+        <Loader2 className="animate-spin" />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-1 items-center justify-center p-8">
+      <div className="max-w-md text-center">
+        <Wand2 className="mx-auto mb-3 text-accent" size={28} />
+        <h1 className="mb-2 text-xl font-semibold">Enrich a list of leads</h1>
+        <p className="mb-5 text-sm text-stone-600">
+          Import a CSV with names and company websites, then add columns that find work emails, job titles and company details. Free sources run first; paid providers only see the rows they couldn't answer.
+        </p>
+        <div className="flex justify-center gap-2">
+          <Button variant="primary" onClick={() => ref.current?.click()}>
+            <Upload size={14} /> Import CSV
+          </Button>
+          <Button onClick={onCreate}>
+            <Plus size={14} /> Blank table
+          </Button>
+        </div>
+        <input
+          ref={ref}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          aria-label="CSV file to import"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onImport(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TokenGate({ onSaved }: { onSaved: () => void }) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <Dialog title="Access token required" onClose={() => undefined}>
+      <ErrorText>{error}</ErrorText>
+      <p className="mb-3 text-sm text-stone-600">This Dust server is protected. Enter the token set in its DUST_TOKEN variable.</p>
+      <Field label="Token">
+        <input
+          type="password"
+          className={inputClass}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={async (e) => {
+            if (e.key !== "Enter") return;
+            setToken(value.trim());
+            try {
+              await api.tables();
+              onSaved();
+            } catch {
+              setError("That token didn't work.");
+            }
+          }}
+        />
+      </Field>
+      <p className="text-xs text-stone-500">Press Enter to continue. The token is kept in this browser's local storage.</p>
+    </Dialog>
+  );
+}

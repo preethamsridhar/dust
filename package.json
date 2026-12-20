@@ -14,6 +14,7 @@
     "build": "pnpm --filter @dust/web build && pnpm --filter @dust/server build",
     "start": "node apps/server/dist/index.js",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "smoke": "node scripts/smoke.mjs"
   }
 }
