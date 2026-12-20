@@ -1,0 +1,111 @@
+import type { Column, ColumnConfig, Recipe, Row, Table } from "@dust/core";
+
+const TOKEN_KEY = "dust.token";
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? "";
+export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+
+export const authHeaders = (): Record<string, string> => {
+  const t = getToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, raw?: string): Promise<T> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  let payload: BodyInit | undefined;
+  if (raw !== undefined) {
+    headers["Content-Type"] = "text/csv";
+    payload = raw;
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  const res = await fetch(`/api${path}`, { method, headers, body: payload });
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data = text ? (JSON.parse(text) as unknown) : undefined;
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`);
+  return data as T;
+}
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  description: string;
+  recipes: string[];
+  needsKey: boolean;
+  keyEnv: string | null;
+  signupUrl: string | null;
+  keySource: "settings" | "env" | "free" | null;
+}
+
+export interface Meta {
+  recipes: Recipe[];
+  providers: ProviderInfo[];
+  ai: { keySource: "settings" | "env" | null; model: string };
+  auth: boolean;
+}
+
+export interface RunStatus {
+  running: boolean;
+  done: number;
+  total: number;
+}
+
+export interface Snapshot {
+  table: Table;
+  columns: Column[];
+  rows: Row[];
+  runs: Record<string, RunStatus>;
+}
+
+export const api = {
+  meta: () => request<Meta>("GET", "/meta"),
+  updateSettings: (patch: { keys?: Record<string, string | null>; aiModel?: string | null }) =>
+    request<Omit<Meta, "recipes" | "auth">>("PUT", "/settings", patch),
+
+  tables: () => request<Table[]>("GET", "/tables"),
+  createTable: (name: string) => request<Table>("POST", "/tables", { name }),
+  importCsv: (name: string, csv: string) =>
+    request<Table>("POST", `/tables/import?name=${encodeURIComponent(name)}`, undefined, csv),
+  table: (id: string) => request<Snapshot>("GET", `/tables/${id}`),
+  renameTable: (id: string, name: string) => request<Table>("PATCH", `/tables/${id}`, { name }),
+  deleteTable: (id: string) => request<void>("DELETE", `/tables/${id}`),
+
+  addRows: (id: string, count = 1) => request<Row[]>("POST", `/tables/${id}/rows`, { count }),
+  deleteRows: (id: string, ids: string[]) => request<void>("DELETE", `/tables/${id}/rows`, { ids }),
+  editCell: (id: string, rowId: string, columnId: string, value: string | null) =>
+    request<Row>("PATCH", `/tables/${id}/rows/${rowId}`, { columnId, value }),
+
+  addColumn: (id: string, name: string, config: ColumnConfig) =>
+    request<Column>("POST", `/tables/${id}/columns`, { name, config }),
+  updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
+    request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
+  deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  runColumn: (id: string, colId: string, opts: { mode?: "empty" | "all" | "errors"; rowIds?: string[] } = {}) =>
+    request<{ queued: number }>("POST", `/tables/${id}/columns/${colId}/run`, opts),
+  stopColumn: (id: string, colId: string) => request<void>("POST", `/tables/${id}/columns/${colId}/stop`),
+  runAll: (id: string) => request<void>("POST", `/tables/${id}/run-all`),
+
+  exportUrl: (id: string) => `/api/tables/${id}/export.csv`,
+};
+
+/** Downloads the CSV with the auth header (a plain link can't send it). */
+export async function downloadCsv(id: string, name: string) {
+  const res = await fetch(api.exportUrl(id), { headers: authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, "export failed");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${name || "table"}.csv` });
+  a.click();
+  URL.revokeObjectURL(url);
+}

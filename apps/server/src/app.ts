@@ -1,0 +1,329 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { parseCsv, recipeList, sniffDelimiter, toCsv, type Cell, type TableEvent } from "@dust/core";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { streamSSE } from "hono/streaming";
+import type { Store } from "./db.ts";
+import type { EventBus, Runner, RunMode } from "./runner.ts";
+import type { Settings } from "./settings.ts";
+import { validateColumnConfig } from "./validate.ts";
+
+export interface AppDeps {
+  store: Store;
+  settings: Settings;
+  runner: Runner;
+  bus: EventBus;
+  /** When set, every /api call needs `Authorization: Bearer <token>`. */
+  token?: string;
+  /** Built web app to serve at /, if present. */
+  webDir?: string;
+}
+
+const MAX_ROWS = 50_000;
+
+const sha = (s: string) => createHash("sha256").update(s).digest();
+/** Constant-time comparison so the token can't be guessed byte by byte. */
+const safeEqual = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
+
+class HttpError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function createApp(d: AppDeps) {
+  const app = new Hono();
+  const api = new Hono();
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) return c.json({ error: err.message }, err.status);
+    console.error(err);
+    return c.json({ error: "internal error" }, 500);
+  });
+
+  api.use("*", async (c, next) => {
+    if (d.token && !safeEqual(c.req.header("authorization") ?? "", `Bearer ${d.token}`)) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    await next();
+  });
+
+  const body = async <T>(c: Context): Promise<T> => {
+    try {
+      return (await c.req.json()) as T;
+    } catch {
+      throw new HttpError(400, "body must be JSON");
+    }
+  };
+  const table = (id: string) => {
+    const t = d.store.getTable(id);
+    if (!t) throw new HttpError(404, "table not found");
+    return t;
+  };
+  const bad = (fn: () => unknown) => {
+    try {
+      return fn();
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(400, err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  api.get("/health", (c) => c.json({ ok: true }));
+
+  api.get("/meta", (c) => c.json({ recipes: recipeList(), ...d.settings.describe(), auth: Boolean(d.token) }));
+
+  // ------------------------------------------------------------ settings
+
+  api.get("/settings", (c) => c.json(d.settings.describe()));
+  api.put("/settings", async (c) => {
+    const patch = await body<{ keys?: Record<string, string | null>; aiModel?: string | null }>(c);
+    bad(() => d.settings.update(patch));
+    return c.json(d.settings.describe());
+  });
+
+  // ------------------------------------------------------------ tables
+
+  api.get("/tables", (c) => c.json(d.store.listTables()));
+
+  api.post("/tables", async (c) => {
+    const { name } = await body<{ name?: string }>(c);
+    const t = d.store.createTable(name?.trim() || "Untitled table");
+    for (const n of ["First name", "Last name", "Company domain"]) d.store.addColumn(t.id, n, { type: "text" });
+    d.store.addRows(t.id, [{}]);
+    return c.json(t, 201);
+  });
+
+  api.post("/tables/import", bodyLimit({ maxSize: 25 * 1024 * 1024 }), async (c) => {
+    const text = await c.req.text();
+    const rows = parseCsv(text, sniffDelimiter(text));
+    if (rows.length < 1) throw new HttpError(400, "the file is empty");
+    const [header, ...data] = rows as [string[], ...string[][]];
+    if (data.length > MAX_ROWS) throw new HttpError(400, `too many rows (max ${MAX_ROWS})`);
+    const name = c.req.query("name")?.trim() || "Imported table";
+    const t = d.store.createTable(name);
+    const seen = new Map<string, number>();
+    const cols = header.map((h, i) => {
+      let n = h.trim() || `Column ${i + 1}`;
+      const k = n.toLowerCase();
+      const count = seen.get(k) ?? 0;
+      seen.set(k, count + 1);
+      if (count) n = `${n} (${count + 1})`;
+      return d.store.addColumn(t.id, n, { type: "text" });
+    });
+    d.store.addRows(
+      t.id,
+      data.map((r) => {
+        const cells: Record<string, Cell> = {};
+        cols.forEach((col, i) => {
+          const v = r[i]?.trim();
+          if (v) cells[col.id] = { value: v, status: "done" };
+        });
+        return cells;
+      }),
+    );
+    return c.json({ ...t, rowCount: data.length }, 201);
+  });
+
+  api.get("/tables/:id", (c) => {
+    const t = table(c.req.param("id"));
+    const columns = d.store.listColumns(t.id);
+    const runs = Object.fromEntries(columns.map((col) => [col.id, d.runner.status(col.id)]));
+    return c.json({ table: t, columns, rows: d.store.listRows(t.id), runs });
+  });
+
+  api.patch("/tables/:id", async (c) => {
+    const t = table(c.req.param("id"));
+    const { name } = await body<{ name?: string }>(c);
+    if (!name?.trim()) throw new HttpError(400, "name is empty");
+    d.store.renameTable(t.id, name.trim());
+    return c.json({ ...t, name: name.trim() });
+  });
+
+  api.delete("/tables/:id", (c) => {
+    const t = table(c.req.param("id"));
+    for (const col of d.store.listColumns(t.id)) d.runner.stop(col.id);
+    d.store.deleteTable(t.id);
+    return c.body(null, 204);
+  });
+
+  api.get("/tables/:id/export.csv", (c) => {
+    const t = table(c.req.param("id"));
+    const columns = d.store.listColumns(t.id);
+    const rows = d.store.listRows(t.id);
+    const csv = toCsv([columns.map((col) => col.name), ...rows.map((r) => columns.map((col) => r.cells[col.id]?.value ?? ""))]);
+    const file = t.name.replace(/[^\w.-]+/g, "_").slice(0, 80) || "table";
+    return c.body(csv, 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${file}.csv"`,
+    });
+  });
+
+  api.get("/tables/:id/events", (c) => {
+    const t = table(c.req.param("id"));
+    return streamSSE(c, async (stream) => {
+      const pending: TableEvent[] = [];
+      let wake: (() => void) | undefined;
+      const unsubscribe = d.bus.subscribe(t.id, (e) => {
+        pending.push(e);
+        wake?.();
+      });
+      stream.onAbort(() => {
+        unsubscribe();
+        wake?.();
+      });
+      await stream.writeSSE({ event: "ready", data: "{}" });
+      while (!stream.aborted) {
+        if (!pending.length) {
+          // Wait for an event or send a keep-alive every 20s.
+          await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(20_000)]);
+          wake = undefined;
+          if (!pending.length) {
+            await stream.writeSSE({ event: "ping", data: "{}" });
+            continue;
+          }
+        }
+        // Batch everything that piled up into one message.
+        const batch = pending.splice(0, pending.length);
+        await stream.writeSSE({ event: "events", data: JSON.stringify(batch) });
+      }
+      unsubscribe();
+    });
+  });
+
+  // ------------------------------------------------------------ rows
+
+  api.post("/tables/:id/rows", async (c) => {
+    const t = table(c.req.param("id"));
+    const { count = 1, values } = await body<{ count?: number; values?: Record<string, string> }>(c);
+    const n = Math.max(1, Math.min(1000, Math.floor(count)));
+    const cells: Record<string, Cell> = {};
+    for (const [colId, v] of Object.entries(values ?? {})) if (v) cells[colId] = { value: v, status: "done" };
+    const rows = d.store.addRows(t.id, Array.from({ length: n }, () => structuredClone(cells)));
+    d.runner.recomputeFormulas(t.id, rows.map((r) => r.id));
+    return c.json(rows.map((r) => d.store.getRow(r.id)), 201);
+  });
+
+  api.delete("/tables/:id/rows", async (c) => {
+    const t = table(c.req.param("id"));
+    const { ids } = await body<{ ids?: string[] }>(c);
+    if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, "ids is required");
+    d.store.deleteRows(t.id, ids);
+    return c.body(null, 204);
+  });
+
+  api.patch("/tables/:id/rows/:rowId", async (c) => {
+    const t = table(c.req.param("id"));
+    const row = d.store.getRow(c.req.param("rowId"));
+    if (!row || row.tableId !== t.id) throw new HttpError(404, "row not found");
+    const { columnId, value } = await body<{ columnId?: string; value?: string | null }>(c);
+    const col = columnId ? d.store.getColumn(columnId) : undefined;
+    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
+    if (col.config.type === "formula") throw new HttpError(400, "formula cells are computed");
+    const v = value?.trim() ? value : null;
+    // Hand-editing an enriched cell overrides it; keep a note of where it came from.
+    const cell: Cell = { value: v, status: v ? "done" : col.config.type === "text" ? "empty" : "idle", meta: col.config.type === "text" ? undefined : { provider: "manual", updatedAt: new Date().toISOString() } };
+    d.store.setCell(row.id, col.id, cell);
+    d.bus.emit(t.id, { type: "cell", rowId: row.id, columnId: col.id, cell });
+    d.runner.recomputeFormulas(t.id, [row.id]);
+    return c.json(d.store.getRow(row.id));
+  });
+
+  // ------------------------------------------------------------ columns
+
+  api.post("/tables/:id/columns", async (c) => {
+    const t = table(c.req.param("id"));
+    const { name, config } = await body<{ name?: string; config?: unknown }>(c);
+    if (!name?.trim()) throw new HttpError(400, "name is empty");
+    const columns = d.store.listColumns(t.id);
+    if (columns.some((col) => col.name.toLowerCase() === name.trim().toLowerCase())) {
+      throw new HttpError(409, "a column with that name already exists");
+    }
+    const cfg = bad(() => validateColumnConfig(config ?? { type: "text" }, columns)) as ReturnType<typeof validateColumnConfig>;
+    const col = d.store.addColumn(t.id, name.trim(), cfg);
+    if (cfg.type === "formula") d.runner.recomputeFormulas(t.id);
+    return c.json(col, 201);
+  });
+
+  api.patch("/tables/:id/columns/:colId", async (c) => {
+    const t = table(c.req.param("id"));
+    const col = d.store.getColumn(c.req.param("colId"));
+    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
+    const { name, config } = await body<{ name?: string; config?: unknown }>(c);
+    const others = d.store.listColumns(t.id).filter((x) => x.id !== col.id);
+    if (name !== undefined) {
+      if (!name.trim()) throw new HttpError(400, "name is empty");
+      if (others.some((x) => x.name.toLowerCase() === name.trim().toLowerCase())) {
+        throw new HttpError(409, "a column with that name already exists");
+      }
+    }
+    const cfg = config === undefined ? undefined : (bad(() => validateColumnConfig(config, others)) as ReturnType<typeof validateColumnConfig>);
+    d.store.updateColumn(col.id, { name: name?.trim(), config: cfg });
+    if (cfg?.type === "formula" || name !== undefined) d.runner.recomputeFormulas(t.id);
+    return c.json(d.store.getColumn(col.id));
+  });
+
+  api.delete("/tables/:id/columns/:colId", (c) => {
+    const t = table(c.req.param("id"));
+    const col = d.store.getColumn(c.req.param("colId"));
+    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
+    const users = d.store
+      .listColumns(t.id)
+      .filter((x) => x.id !== col.id && JSON.stringify(x.config).includes(`"${col.id}"`))
+      .map((x) => x.name);
+    if (users.length) throw new HttpError(409, `used by: ${users.join(", ")}`);
+    d.runner.stop(col.id);
+    d.store.deleteColumn(t.id, col.id);
+    return c.body(null, 204);
+  });
+
+  api.post("/tables/:id/columns/:colId/run", async (c) => {
+    const t = table(c.req.param("id"));
+    const raw = await c.req.text();
+    let opts: { mode?: RunMode; rowIds?: string[] } = {};
+    try {
+      if (raw) opts = JSON.parse(raw) as typeof opts;
+    } catch {
+      throw new HttpError(400, "body must be JSON");
+    }
+    const mode = (["empty", "all", "errors"] as const).find((m) => m === opts.mode) ?? "empty";
+    let result: { queued: number };
+    try {
+      result = d.runner.run(t.id, c.req.param("colId"), { mode, rowIds: opts.rowIds });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new HttpError(msg.includes("already running") ? 409 : msg.includes("not found") ? 404 : 400, msg);
+    }
+    return c.json(result, 202);
+  });
+
+  api.post("/tables/:id/columns/:colId/stop", (c) => {
+    table(c.req.param("id"));
+    d.runner.stop(c.req.param("colId"));
+    return c.json({ stopped: true });
+  });
+
+  api.post("/tables/:id/run-all", (c) => {
+    const t = table(c.req.param("id"));
+    void d.runner.runAll(t.id);
+    return c.json({ started: true }, 202);
+  });
+
+  app.route("/api", api);
+
+  // ------------------------------------------------------------ web app
+
+  if (d.webDir && existsSync(join(d.webDir, "index.html"))) {
+    const indexHtml = readFileSync(join(d.webDir, "index.html"), "utf8");
+    app.use("/*", serveStatic({ root: d.webDir }));
+    app.get("*", (c) => (c.req.path.startsWith("/api/") ? c.json({ error: "not found" }, 404) : c.html(indexHtml)));
+  }
+
+  return app;
+}

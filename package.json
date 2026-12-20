@@ -1,0 +1,19 @@
+{
+  "name": "dust",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-source, self-hosted lead enrichment spreadsheet: waterfall enrichment across your own provider keys, AI research columns, CSV in and out.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @dust/server --filter @dust/web dev",
+    "build": "pnpm --filter @dust/web build && pnpm --filter @dust/server build",
+    "start": "node apps/server/dist/index.js",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

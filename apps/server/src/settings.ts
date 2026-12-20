@@ -1,0 +1,60 @@
+import { providerList } from "@dust/core";
+import type { Store } from "./db.ts";
+
+export const DEFAULT_AI_MODEL = "claude-opus-5-5";
+
+/**
+ * API keys come from the environment (HUNTER_API_KEY, ...) or from the
+ * Settings page. A key saved in Settings wins over the environment.
+ */
+export class Settings {
+  constructor(
+    private store: Store,
+    private env: Record<string, string | undefined> = process.env,
+  ) {}
+
+  providerKeys(): Record<string, string | undefined> {
+    const keys: Record<string, string | undefined> = {};
+    for (const p of providerList()) {
+      if (!p.keyEnv) continue;
+      keys[p.id] = this.store.getSetting(`key:${p.id}`) ?? this.env[p.keyEnv] ?? undefined;
+    }
+    return keys;
+  }
+
+  anthropicKey(): string | undefined {
+    return this.store.getSetting("key:anthropic") ?? this.env.ANTHROPIC_API_KEY ?? undefined;
+  }
+
+  aiModel(): string {
+    return this.store.getSetting("ai_model") ?? this.env.DUST_AI_MODEL ?? DEFAULT_AI_MODEL;
+  }
+
+  /** What the UI may see: which keys exist and where from, never the keys. */
+  describe() {
+    const source = (id: string, envName?: string) =>
+      this.store.getSetting(`key:${id}`) ? "settings" : envName && this.env[envName] ? "env" : null;
+    return {
+      providers: providerList().map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        recipes: p.recipes,
+        needsKey: Boolean(p.keyEnv),
+        keyEnv: p.keyEnv ?? null,
+        signupUrl: p.signupUrl ?? null,
+        keySource: p.keyEnv ? source(p.id, p.keyEnv) : "free",
+      })),
+      ai: { keySource: source("anthropic", "ANTHROPIC_API_KEY"), model: this.aiModel() },
+    };
+  }
+
+  update(patch: { keys?: Record<string, string | null>; aiModel?: string | null }) {
+    const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic"]);
+    for (const [id, value] of Object.entries(patch.keys ?? {})) {
+      if (!allowed.has(id)) throw new Error(`unknown key: ${id}`);
+      this.store.setSetting(`key:${id}`, value?.trim() || null);
+    }
+    if (patch.aiModel !== undefined) this.store.setSetting("ai_model", patch.aiModel?.trim() || null);
+  }
+}

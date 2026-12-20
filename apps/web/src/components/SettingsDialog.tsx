@@ -1,0 +1,97 @@
+import { ExternalLink } from "lucide-react";
+import { useState } from "react";
+import { api, type Meta } from "../lib/api.ts";
+import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
+
+const sourceBadge = (s: string | null) =>
+  s === "free" ? <Badge tone="green">free, no key</Badge> : s === "settings" ? <Badge tone="blue">saved here</Badge> : s === "env" ? <Badge tone="blue">from server env</Badge> : <Badge>not set</Badge>;
+
+export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose: () => void; onSaved: () => void }) {
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [clear, setClear] = useState<Set<string>>(new Set());
+  const [model, setModel] = useState(meta.ai.model);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const patch: Record<string, string | null> = {};
+      for (const [id, v] of Object.entries(keys)) if (v.trim()) patch[id] = v.trim();
+      for (const id of clear) patch[id] = null;
+      await api.updateSettings({ keys: patch, aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null });
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setSaving(false);
+    }
+  };
+
+  const keyRow = (id: string, label: string, source: string | null, envName: string | null, signup?: string | null, description?: string) => (
+    <div key={id} className="mb-3 rounded-lg border border-stone-200 p-3">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-sm font-medium">{label}</span>
+        {sourceBadge(clear.has(id) ? null : source)}
+        {signup && (
+          <a href={signup} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800">
+            get a key <ExternalLink size={11} />
+          </a>
+        )}
+      </div>
+      {description && <p className="mb-2 text-xs text-stone-500">{description}</p>}
+      <div className="flex gap-2">
+        <input
+          type="password"
+          autoComplete="off"
+          aria-label={`${label} API key`}
+          className={inputClass}
+          placeholder={source === "settings" ? "•••••••• (saved, type to replace)" : envName ? `or set ${envName} on the server` : "API key"}
+          value={keys[id] ?? ""}
+          onChange={(e) => setKeys({ ...keys, [id]: e.target.value })}
+        />
+        {source === "settings" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8"
+            onClick={() => setClear(new Set(clear.has(id) ? [...clear].filter((x) => x !== id) : [...clear, id]))}
+          >
+            {clear.has(id) ? "Keep" : "Remove"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <Dialog
+      wide
+      title="Settings"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={save} disabled={saving}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <ErrorText>{error}</ErrorText>
+      <p className="mb-4 text-sm text-stone-600">
+        Bring your own keys. They stay on this server and are only sent to the provider they belong to. Saved keys are stored in the local database; keys set as environment variables never are.
+      </p>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Data providers</h3>
+      {meta.providers.filter((p) => p.needsKey).map((p) => keyRow(p.id, p.name, p.keySource, p.keyEnv, p.signupUrl, p.description))}
+      <p className="mb-4 text-xs text-stone-500">
+        Free sources (no key): {meta.providers.filter((p) => !p.needsKey).map((p) => p.name).join(", ")}.
+      </p>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">AI research</h3>
+      {keyRow("anthropic", "Anthropic", meta.ai.keySource, "ANTHROPIC_API_KEY", "https://platform.claude.com/", "Used by AI research columns.")}
+      <Field label="Default model" hint="Each AI column can override this.">
+        <input className={inputClass} value={model} onChange={(e) => setModel(e.target.value)} />
+      </Field>
+    </Dialog>
+  );
+}

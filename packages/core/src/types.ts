@@ -1,0 +1,105 @@
+// Shared data model for tables, columns, rows and cells. The server stores
+// these and the web app renders them, so both import from here.
+
+export type ColumnType = "text" | "formula" | "enrich" | "ai";
+
+export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email";
+
+export interface FormulaConfig {
+  /** template: "{{First name}} {{Last name}}"; others read `source`. */
+  op: "template" | "domain" | "first_name" | "last_name" | "lower" | "trim";
+  template?: string;
+  source?: string; // column id
+}
+
+export interface EnrichConfig {
+  recipe: RecipeId;
+  /** Which recipe output this column shows, e.g. "email" or "title". */
+  output: string;
+  /** Recipe input name -> column id. */
+  inputs: Record<string, string>;
+  /** Provider ids, tried in order until one returns the output. */
+  providers: string[];
+  /** Skip a provider's answer below this confidence (0-100). */
+  minConfidence?: number;
+}
+
+export interface AiConfig {
+  /** Prompt with {{Column name}} placeholders filled from the row. */
+  prompt: string;
+  webSearch: boolean;
+  model?: string;
+  effort?: "low" | "medium" | "high";
+}
+
+export type ColumnConfig =
+  | { type: "text" }
+  | ({ type: "formula" } & FormulaConfig)
+  | ({ type: "enrich" } & EnrichConfig)
+  | ({ type: "ai" } & AiConfig);
+
+export interface Column {
+  id: string;
+  tableId: string;
+  name: string;
+  type: ColumnType;
+  config: ColumnConfig;
+  position: number;
+}
+
+export type CellStatus = "idle" | "queued" | "running" | "done" | "empty" | "error";
+
+export type AttemptOutcome = "hit" | "miss" | "error" | "skipped" | "low_confidence";
+
+export interface Attempt {
+  provider: string;
+  outcome: AttemptOutcome;
+  ms: number;
+  cached?: boolean;
+  credits: number;
+  confidence?: number;
+  note?: string;
+}
+
+export interface CellMeta {
+  provider?: string;
+  attempts?: Attempt[];
+  credits?: number;
+  confidence?: number;
+  /** No provider met the minimum confidence; this is the best weaker answer. */
+  lowConfidence?: boolean;
+  error?: string;
+  sources?: string[];
+  updatedAt?: string;
+}
+
+export interface Cell {
+  value: string | null;
+  status: CellStatus;
+  meta?: CellMeta;
+}
+
+export interface Row {
+  id: string;
+  tableId: string;
+  position: number;
+  cells: Record<string, Cell>;
+}
+
+export interface Table {
+  id: string;
+  name: string;
+  createdAt: string;
+  rowCount?: number;
+}
+
+export interface TableSnapshot {
+  table: Table;
+  columns: Column[];
+  rows: Row[];
+}
+
+/** Server -> browser live updates for one table. */
+export type TableEvent =
+  | { type: "cell"; rowId: string; columnId: string; cell: Cell }
+  | { type: "run"; columnId: string; done: number; total: number; running: boolean };

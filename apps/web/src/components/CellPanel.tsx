@@ -1,0 +1,149 @@
+import type { Cell, Column } from "@dust/core";
+import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X } from "lucide-react";
+import { useState } from "react";
+import type { Meta } from "../lib/api.ts";
+import { Badge, Button } from "./ui.tsx";
+
+const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "red" | "stone" }> = {
+  hit: { label: "found", tone: "green" },
+  miss: { label: "no match", tone: "stone" },
+  low_confidence: { label: "low confidence", tone: "amber" },
+  error: { label: "error", tone: "red" },
+  skipped: { label: "skipped", tone: "stone" },
+};
+
+export function CellPanel({
+  column,
+  cell,
+  rowLabel,
+  meta,
+  onClose,
+  onRerun,
+}: {
+  column: Column;
+  cell: Cell | undefined;
+  rowLabel: string;
+  meta: Meta;
+  onClose: () => void;
+  onRerun?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const m = cell?.meta;
+  const name = (id: string) => (id === "claude" ? "Claude" : id === "manual" ? "Typed by hand" : (meta.providers.find((p) => p.id === id)?.name ?? id));
+  const isUrl = cell?.value && /^https?:\/\//.test(cell.value);
+
+  return (
+    <aside className="flex w-80 shrink-0 flex-col border-l border-stone-200 bg-white" aria-label="Cell details">
+      <div className="flex items-center justify-between border-b border-stone-200 px-4 py-2.5">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold">{column.name}</div>
+          <div className="truncate text-xs text-stone-500">{rowLabel}</div>
+        </div>
+        <button aria-label="Close details" onClick={onClose} className="rounded p-1 text-stone-500 hover:bg-stone-100">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3 text-sm">
+        <section>
+          <div className="mb-1 text-xs font-medium text-stone-500">Value</div>
+          {cell?.value ? (
+            <div className="group relative rounded-md bg-stone-50 p-2 pr-8 leading-relaxed whitespace-pre-wrap break-words">
+              {isUrl ? (
+                <a className="text-sky-700 underline" href={cell.value!} target="_blank" rel="noreferrer">
+                  {cell.value}
+                </a>
+              ) : (
+                cell.value
+              )}
+              <button
+                aria-label="Copy value"
+                className="absolute top-1.5 right-1.5 rounded p-1 text-stone-400 hover:bg-stone-200 hover:text-stone-700"
+                onClick={() => {
+                  void navigator.clipboard.writeText(cell.value!);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1200);
+                }}
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-stone-500">
+              <CircleSlash size={14} /> {cell?.status === "queued" || cell?.status === "running" ? "Working…" : "Empty"}
+            </div>
+          )}
+          {m?.lowConfidence && (
+            <p className="mt-2 flex gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
+              <TriangleAlert size={14} className="shrink-0" /> No provider was confident enough; this is the best weaker answer. Check it before you use it.
+            </p>
+          )}
+          {m?.error && (
+            <p className="mt-2 flex gap-1.5 rounded-md bg-red-50 p-2 text-xs text-red-700">
+              <TriangleAlert size={14} className="shrink-0" /> {m.error}
+            </p>
+          )}
+        </section>
+
+        {m?.provider && (
+          <section className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+            <span>
+              Source: <strong className="text-stone-900">{name(m.provider)}</strong>
+            </span>
+            {m.confidence !== undefined && <Badge>confidence {m.confidence}</Badge>}
+            {m.credits ? <Badge tone="amber">{m.credits} credit{m.credits === 1 ? "" : "s"}</Badge> : null}
+          </section>
+        )}
+
+        {m?.attempts && m.attempts.length > 0 && (
+          <section>
+            <div className="mb-1.5 text-xs font-medium text-stone-500">Waterfall</div>
+            <ol className="space-y-1.5">
+              {m.attempts.map((a, i) => {
+                const o = OUTCOME[a.outcome] ?? OUTCOME.miss!;
+                return (
+                  <li key={i} className="flex items-start gap-2 rounded-md border border-stone-200 px-2 py-1.5">
+                    <span className="mt-0.5 w-4 text-xs tabular-nums text-stone-400">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium">{name(a.provider)}</span>
+                        <Badge tone={o.tone}>{o.label}</Badge>
+                        {a.cached && <Badge tone="blue">cached</Badge>}
+                      </div>
+                      {a.note && <div className="mt-0.5 text-xs text-stone-500">{a.note}</div>}
+                    </div>
+                    <span className="text-[11px] tabular-nums text-stone-400">{a.outcome === "skipped" ? "" : `${a.ms} ms`}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
+
+        {m?.sources && m.sources.length > 0 && (
+          <section>
+            <div className="mb-1 text-xs font-medium text-stone-500">Sources</div>
+            <ul className="space-y-1">
+              {m.sources.map((s) => (
+                <li key={s}>
+                  <a href={s} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-xs text-sky-700 hover:underline">
+                    <ExternalLink size={11} className="shrink-0" />
+                    <span className="truncate">{s.replace(/^https?:\/\/(www\.)?/, "")}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {m?.updatedAt && <p className="text-[11px] text-stone-400">Updated {new Date(m.updatedAt).toLocaleString()}</p>}
+      </div>
+      {onRerun && (
+        <div className="border-t border-stone-200 p-3">
+          <Button className="w-full" onClick={onRerun} disabled={cell?.status === "running" || cell?.status === "queued"}>
+            <RotateCw size={14} /> Re-run this cell
+          </Button>
+        </div>
+      )}
+    </aside>
+  );
+}

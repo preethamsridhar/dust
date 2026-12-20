@@ -1,0 +1,41 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
+import { ClaudeResearcher } from "./ai.ts";
+import { createApp } from "./app.ts";
+import { Store } from "./db.ts";
+import { EventBus, Runner } from "./runner.ts";
+import { Settings } from "./settings.ts";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const port = Number(process.env.PORT ?? 8787);
+const host = process.env.HOST ?? "127.0.0.1";
+const dbPath = resolve(process.env.DUST_DB ?? "data/dust.db");
+const webDir = resolve(process.env.DUST_WEB_DIR ?? resolve(here, "../../web/dist"));
+const token = process.env.DUST_TOKEN || undefined;
+
+if (host !== "127.0.0.1" && host !== "localhost" && !token) {
+  console.warn("warning: listening on a public interface without DUST_TOKEN; anyone who can reach it can use your API keys");
+}
+
+const store = new Store(dbPath);
+const reset = store.resetStuckCells();
+if (reset) console.log(`reset ${reset} row(s) left mid-run by the last shutdown`);
+
+const settings = new Settings(store);
+const bus = new EventBus();
+const runner = new Runner({ store, settings, bus, makeResearcher: (key) => new ClaudeResearcher(key) });
+const app = createApp({ store, settings, runner, bus, token, webDir });
+
+const server = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
+  console.log(`dust listening on http://${host === "0.0.0.0" ? "localhost" : host}:${info.port}`);
+  console.log(`database: ${dbPath}`);
+});
+
+const shutdown = () => {
+  server.close();
+  store.close();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

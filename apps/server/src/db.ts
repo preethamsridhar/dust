@@ -1,0 +1,255 @@
+// SQLite storage via Node's built-in node:sqlite (no native addon to build).
+// Each row's cells are one JSON object keyed by column id; single cells are
+// updated in place with json_set so concurrent enrichments don't clobber each other.
+
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Cell, Column, ColumnConfig, ProviderResult, Row, Table } from "@dust/core";
+
+export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS tables (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS columns (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  config TEXT NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rows (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  cells TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS rows_by_table ON rows(table_id, position);
+CREATE INDEX IF NOT EXISTS columns_by_table ON columns(table_id, position);
+CREATE TABLE IF NOT EXISTS provider_cache (
+  key TEXT PRIMARY KEY,
+  result TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+interface ColumnRow {
+  id: string;
+  table_id: string;
+  name: string;
+  type: string;
+  config: string;
+  position: number;
+}
+interface RowRow {
+  id: string;
+  table_id: string;
+  position: number;
+  cells: string;
+}
+
+const toColumn = (r: ColumnRow): Column => ({
+  id: r.id,
+  tableId: r.table_id,
+  name: r.name,
+  type: r.type as Column["type"],
+  config: JSON.parse(r.config) as ColumnConfig,
+  position: r.position,
+});
+const toRow = (r: RowRow): Row => ({
+  id: r.id,
+  tableId: r.table_id,
+  position: r.position,
+  cells: JSON.parse(r.cells) as Record<string, Cell>,
+});
+
+export class Store {
+  readonly db: DatabaseSync;
+
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    this.db.exec(SCHEMA);
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  transaction<T>(fn: () => T): T {
+    this.db.exec("BEGIN");
+    try {
+      const out = fn();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  // ------------------------------------------------------------ tables
+
+  listTables(): Table[] {
+    const rows = this.db
+      .prepare(
+        `SELECT t.id, t.name, t.created_at, (SELECT COUNT(*) FROM rows r WHERE r.table_id = t.id) AS row_count
+         FROM tables t ORDER BY t.created_at DESC`,
+      )
+      .all() as { id: string; name: string; created_at: string; row_count: number }[];
+    return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, rowCount: Number(r.row_count) }));
+  }
+
+  getTable(id: string): Table | undefined {
+    const r = this.db.prepare("SELECT id, name, created_at FROM tables WHERE id = ?").get(id) as
+      | { id: string; name: string; created_at: string }
+      | undefined;
+    return r && { id: r.id, name: r.name, createdAt: r.created_at };
+  }
+
+  createTable(name: string): Table {
+    const t: Table = { id: newId("tbl"), name, createdAt: new Date().toISOString() };
+    this.db.prepare("INSERT INTO tables (id, name, created_at) VALUES (?, ?, ?)").run(t.id, t.name, t.createdAt);
+    return t;
+  }
+
+  renameTable(id: string, name: string) {
+    this.db.prepare("UPDATE tables SET name = ? WHERE id = ?").run(name, id);
+  }
+
+  deleteTable(id: string) {
+    this.db.prepare("DELETE FROM tables WHERE id = ?").run(id);
+  }
+
+  // ------------------------------------------------------------ columns
+
+  listColumns(tableId: string): Column[] {
+    return (
+      this.db.prepare("SELECT * FROM columns WHERE table_id = ? ORDER BY position").all(tableId) as unknown as ColumnRow[]
+    ).map(toColumn);
+  }
+
+  getColumn(id: string): Column | undefined {
+    const r = this.db.prepare("SELECT * FROM columns WHERE id = ?").get(id) as ColumnRow | undefined;
+    return r && toColumn(r);
+  }
+
+  addColumn(tableId: string, name: string, config: ColumnConfig): Column {
+    const max = this.db.prepare("SELECT COALESCE(MAX(position), -1) AS m FROM columns WHERE table_id = ?").get(tableId) as {
+      m: number;
+    };
+    const col: Column = { id: newId("col"), tableId, name, type: config.type, config, position: Number(max.m) + 1 };
+    this.db
+      .prepare("INSERT INTO columns (id, table_id, name, type, config, position) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(col.id, tableId, name, col.type, JSON.stringify(config), col.position);
+    return col;
+  }
+
+  updateColumn(id: string, patch: { name?: string; config?: ColumnConfig }) {
+    if (patch.name !== undefined) this.db.prepare("UPDATE columns SET name = ? WHERE id = ?").run(patch.name, id);
+    if (patch.config !== undefined) {
+      this.db
+        .prepare("UPDATE columns SET config = ?, type = ? WHERE id = ?")
+        .run(JSON.stringify(patch.config), patch.config.type, id);
+    }
+  }
+
+  deleteColumn(tableId: string, id: string) {
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM columns WHERE id = ?").run(id);
+      this.db.prepare("UPDATE rows SET cells = json_remove(cells, ?) WHERE table_id = ?").run(`$."${id}"`, tableId);
+    });
+  }
+
+  // ------------------------------------------------------------ rows
+
+  listRows(tableId: string): Row[] {
+    return (
+      this.db.prepare("SELECT * FROM rows WHERE table_id = ? ORDER BY position").all(tableId) as unknown as RowRow[]
+    ).map(toRow);
+  }
+
+  getRow(id: string): Row | undefined {
+    const r = this.db.prepare("SELECT * FROM rows WHERE id = ?").get(id) as RowRow | undefined;
+    return r && toRow(r);
+  }
+
+  addRows(tableId: string, cellsList: Record<string, Cell>[]): Row[] {
+    const max = this.db.prepare("SELECT COALESCE(MAX(position), -1) AS m FROM rows WHERE table_id = ?").get(tableId) as {
+      m: number;
+    };
+    let pos = Number(max.m);
+    const insert = this.db.prepare("INSERT INTO rows (id, table_id, position, cells) VALUES (?, ?, ?, ?)");
+    return this.transaction(() =>
+      cellsList.map((cells) => {
+        const row: Row = { id: newId("row"), tableId, position: ++pos, cells };
+        insert.run(row.id, tableId, row.position, JSON.stringify(cells));
+        return row;
+      }),
+    );
+  }
+
+  deleteRows(tableId: string, ids: string[]) {
+    const del = this.db.prepare("DELETE FROM rows WHERE id = ? AND table_id = ?");
+    this.transaction(() => ids.forEach((id) => del.run(id, tableId)));
+  }
+
+  setCell(rowId: string, columnId: string, cell: Cell) {
+    this.db
+      .prepare("UPDATE rows SET cells = json_set(cells, ?, json(?)) WHERE id = ?")
+      .run(`$."${columnId}"`, JSON.stringify(cell), rowId);
+  }
+
+  /** After a restart nothing is running: put queued/running cells back to idle. */
+  resetStuckCells(): number {
+    const rows = this.db
+      .prepare(`SELECT id, cells FROM rows WHERE cells LIKE '%"status":"queued"%' OR cells LIKE '%"status":"running"%'`)
+      .all() as { id: string; cells: string }[];
+    const update = this.db.prepare("UPDATE rows SET cells = ? WHERE id = ?");
+    this.transaction(() => {
+      for (const r of rows) {
+        const cells = JSON.parse(r.cells) as Record<string, Cell>;
+        for (const cell of Object.values(cells)) if (cell.status === "queued" || cell.status === "running") cell.status = "idle";
+        update.run(JSON.stringify(cells), r.id);
+      }
+    });
+    return rows.length;
+  }
+
+  // ------------------------------------------------------------ cache + settings
+
+  getCached(key: string, maxAgeMs: number): ProviderResult | undefined {
+    const r = this.db.prepare("SELECT result, created_at FROM provider_cache WHERE key = ?").get(key) as
+      | { result: string; created_at: number }
+      | undefined;
+    if (!r || Date.now() - Number(r.created_at) > maxAgeMs) return undefined;
+    return JSON.parse(r.result) as ProviderResult;
+  }
+
+  setCached(key: string, result: ProviderResult) {
+    this.db
+      .prepare("INSERT OR REPLACE INTO provider_cache (key, result, created_at) VALUES (?, ?, ?)")
+      .run(key, JSON.stringify(result), Date.now());
+  }
+
+  getSetting(key: string): string | undefined {
+    const r = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+    return r?.value;
+  }
+
+  setSetting(key: string, value: string | null) {
+    if (value === null || value === "") this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+    else this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
+  }
+}
