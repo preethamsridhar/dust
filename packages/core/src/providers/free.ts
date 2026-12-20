@@ -2,9 +2,26 @@
 // waterfalls so paid providers only see the rows these can't answer.
 
 import { extractDomain } from "../template.ts";
+import { isPrivateIp, readTextLimited } from "./net.ts";
 import { ProviderError, type Provider, type ProviderContext, type ProviderResult } from "./types.ts";
 
 const MISS: ProviderResult = { fields: {}, credits: 0 };
+const MAX_REDIRECTS = 4;
+const MAX_HTML_BYTES = 1_000_000;
+
+/** A host is safe to fetch if it's a public name and every address it resolves to is public. */
+async function isSafeHost(ctx: ProviderContext, host: string): Promise<boolean> {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (/^[\d.]+$/.test(h) || h.includes(":")) return !isPrivateIp(h);
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(h)) return false;
+  if (!ctx.resolveHost) return true;
+  try {
+    const ips = await ctx.resolveHost(h);
+    return ips.length > 0 && ips.every((ip) => !isPrivateIp(ip));
+  } catch {
+    return false;
+  }
+}
 
 /** Rejects IP literals and local names so the server can't be pointed at its own network. */
 export function isPublicDomain(domain: string): boolean {
@@ -88,18 +105,30 @@ export const website: Provider = {
     if (!isPublicDomain(domain)) throw new ProviderError("not a public domain");
     const timeout = AbortSignal.timeout(ctx.timeoutMs ?? 10_000);
     const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
-    let res: Response;
-    try {
-      res = await ctx.fetch(`https://${domain}`, {
-        signal,
-        redirect: "follow",
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; dust-enrichment/0.1)", Accept: "text/html" },
-      });
-    } catch {
-      return MISS; // unreachable site: a miss, not a provider failure
+
+    // Follow redirects by hand so every hop is checked against private networks.
+    let url = new URL(`https://${domain}`);
+    let res: Response | undefined;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (url.protocol !== "https:" && url.protocol !== "http:") return MISS;
+      if (!(await isSafeHost(ctx, url.hostname))) throw new ProviderError("site resolves to a private address");
+      try {
+        res = await ctx.fetch(url.toString(), {
+          signal,
+          redirect: "manual",
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; dust-enrichment/0.1)", Accept: "text/html" },
+        });
+      } catch {
+        return MISS; // unreachable site: a miss, not a provider failure
+      }
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (!location) break;
+      await res.body?.cancel().catch(() => undefined);
+      url = new URL(location, url);
+      res = undefined;
     }
-    if (!res.ok || !(res.headers.get("content-type") ?? "").includes("html")) return MISS;
-    const html = (await res.text()).slice(0, 1_000_000);
+    if (!res || !res.ok || !(res.headers.get("content-type") ?? "").includes("html")) return MISS;
+    const html = await readTextLimited(res, MAX_HTML_BYTES);
     return { fields: parseHomepage(html, domain), confidence: 60, credits: 0 };
   },
 };

@@ -21,6 +21,8 @@ export interface ProviderContext {
   /** API keys by provider id. */
   keys: Record<string, string | undefined>;
   resolveMx: (domain: string) => Promise<MxRecord[]>;
+  /** All IP addresses a host resolves to. Used to refuse private networks. */
+  resolveHost?: (host: string) => Promise<string[]>;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -42,6 +44,8 @@ export class ProviderError extends Error {
     message: string,
     readonly status?: number,
     readonly retryable = false,
+    /** From a Retry-After header, when the provider sent one. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ProviderError";

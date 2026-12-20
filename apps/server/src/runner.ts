@@ -1,7 +1,7 @@
 // Runs enrichment and AI columns over rows in the background and streams
 // every cell change to connected browsers through the event bus.
 
-import { resolveMx as dnsResolveMx } from "node:dns/promises";
+import { lookup as dnsLookup, resolveMx as dnsResolveMx } from "node:dns/promises";
 import {
   createLimiter,
   evaluateFormula,
@@ -53,6 +53,7 @@ export interface RunnerOptions {
   makeResearcher: (apiKey: string | undefined) => Researcher;
   fetch?: typeof fetch;
   resolveMx?: ProviderContext["resolveMx"];
+  resolveHost?: ProviderContext["resolveHost"];
   /** How long a provider answer is reused before it's fetched again. */
   cacheTtlMs?: number;
   /** Rows processed at once per column. */
@@ -204,6 +205,7 @@ export class Runner {
             fetch: this.o.fetch ?? fetch,
             keys: this.o.settings.providerKeys(),
             resolveMx: this.o.resolveMx ?? dnsResolveMx,
+            resolveHost: this.o.resolveHost ?? (async (h) => (await dnsLookup(h, { all: true })).map((a) => a.address)),
             signal,
           },
           cache: {

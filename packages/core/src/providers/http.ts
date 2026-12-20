@@ -35,12 +35,21 @@ export async function getJson<T>(
   }
   if (res.status === 401 || res.status === 403) throw new ProviderError("API key rejected", res.status);
   if (res.status === 402) throw new ProviderError("out of credits", res.status);
-  if (res.status === 429) throw new ProviderError("rate limited", res.status, true);
+  if (res.status === 429) throw new ProviderError("rate limited", res.status, true, parseRetryAfter(res.headers.get("retry-after")));
   if (res.status >= 500) throw new ProviderError(`server error ${res.status}`, res.status, true);
   if (res.status >= 400 && res.status !== 404) {
     throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);
   }
   return { status: res.status, body };
+}
+
+/** Retry-After as seconds or an HTTP date, in ms. */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const secs = Number(value);
+  if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
 export function requireKey(ctx: ProviderContext, id: string): string {

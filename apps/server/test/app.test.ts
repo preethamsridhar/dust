@@ -24,7 +24,7 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
       const email = q.get("first_name") === "Nobody" ? null : `${q.get("first_name")!.toLowerCase()}@${q.get("domain")}`;
       return Response.json({ data: { email, score: 91, verification: { status: "valid" } } });
     }
-    if (u === "https://acme.io") {
+    if (u === "https://acme.io/") {
       return new Response('<title>Acme | Rockets</title><meta name="description" content="Rockets.">', {
         headers: { "content-type": "text/html" },
       });
@@ -45,6 +45,7 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
     makeResearcher: () => researcher,
     fetch: fetchFn as unknown as typeof fetch,
     resolveMx: async (d) => (d === "acme.io" ? [{ exchange: "mx.acme.io", priority: 1 }] : []),
+    resolveHost: async () => ["93.184.215.14"],
   });
   const app = createApp({ store, settings, runner, bus, token: opts.token });
 

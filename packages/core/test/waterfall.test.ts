@@ -66,8 +66,10 @@ describe("runWaterfall", () => {
       providers: ["paid", "broken", "ok"],
       ctx: ctx(),
       registry: { paid, broken, ok },
+      sleep: async () => undefined,
     });
     expect(paid.calls).toBe(0);
+    expect(broken.calls).toBe(3); // first try + 2 retries for a retryable error
     expect(res.attempts.map((a) => [a.provider, a.outcome, a.note])).toEqual([
       ["paid", "skipped", "no API key"],
       ["broken", "error", "rate limited"],
@@ -130,6 +132,71 @@ describe("runWaterfall", () => {
       registry: { paid },
     });
     expect(res.error).toMatch(/add an API key/);
+  });
+});
+
+describe("retries", () => {
+  function flaky(id: string, failures: ProviderError[]): Provider & { calls: number } {
+    const p = {
+      id,
+      name: id,
+      description: "",
+      recipes: ["work_email" as const],
+      calls: 0,
+      async run(): Promise<ProviderResult> {
+        const err = failures[p.calls++];
+        if (err) throw err;
+        return hit("ada@acme.io", 90);
+      },
+    };
+    return p;
+  }
+
+  it("retries rate limits with backoff, honouring Retry-After, and then succeeds", async () => {
+    const waits: number[] = [];
+    const p = flaky("p", [new ProviderError("rate limited", 429, true, 3000), new ProviderError("server error 503", 503, true)]);
+    const res = await runWaterfall({
+      recipe: "work_email",
+      output: "email",
+      input,
+      providers: ["p"],
+      ctx: ctx(),
+      registry: { p },
+      backoffMs: 100,
+      sleep: async (ms) => void waits.push(ms),
+    });
+    expect(res.value).toBe("ada@acme.io");
+    expect(p.calls).toBe(3);
+    expect(waits).toEqual([3000, 200]);
+  });
+
+  it("caps a huge Retry-After so one row can't stall a run", async () => {
+    const waits: number[] = [];
+    const p = flaky("p", [new ProviderError("rate limited", 429, true, 3_600_000)]);
+    await runWaterfall({ recipe: "work_email", output: "email", input, providers: ["p"], ctx: ctx(), registry: { p }, sleep: async (ms) => void waits.push(ms) });
+    expect(waits).toEqual([15_000]);
+  });
+
+  it("does not retry a rejected key", async () => {
+    const p = flaky("p", [new ProviderError("API key rejected", 401)]);
+    const res = await runWaterfall({ recipe: "work_email", output: "email", input, providers: ["p"], ctx: ctx(), registry: { p }, sleep: async () => undefined });
+    expect(p.calls).toBe(1);
+    expect(res.attempts[0]).toMatchObject({ outcome: "error", note: "API key rejected" });
+  });
+
+  it("stops retrying once the run is stopped", async () => {
+    const ac = new AbortController();
+    const p = flaky("p", [new ProviderError("rate limited", 429, true), new ProviderError("rate limited", 429, true)]);
+    await runWaterfall({
+      recipe: "work_email",
+      output: "email",
+      input,
+      providers: ["p"],
+      ctx: { ...ctx(), signal: ac.signal },
+      registry: { p },
+      sleep: async () => ac.abort(),
+    });
+    expect(p.calls).toBe(1);
   });
 });
 

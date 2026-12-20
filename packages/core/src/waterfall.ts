@@ -26,6 +26,30 @@ export interface WaterfallOptions {
   cache?: ResultCache;
   limiter?: Limiter;
   now?: () => number;
+  /** Extra attempts for rate limits, timeouts and 5xx. Default 2. */
+  retries?: number;
+  /** Base backoff in ms, doubled per retry. Default 500. */
+  backoffMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const MAX_RETRY_WAIT_MS = 15_000;
+
+async function withRetries<T>(fn: () => Promise<T>, opts: WaterfallOptions): Promise<T> {
+  const retries = opts.retries ?? 2;
+  const base = opts.backoffMs ?? 500;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const retryable = err instanceof ProviderError && err.retryable;
+      if (!retryable || attempt >= retries || opts.ctx.signal?.aborted) throw err;
+      const wait = Math.min(err.retryAfterMs ?? base * 2 ** attempt, MAX_RETRY_WAIT_MS);
+      await sleep(wait);
+      if (opts.ctx.signal?.aborted) throw err;
+    }
+  }
 }
 
 export interface WaterfallResult {
@@ -81,7 +105,7 @@ export async function runWaterfall(opts: WaterfallOptions): Promise<WaterfallRes
     const cached = result !== undefined;
     if (!result) {
       try {
-        result = await limiter(id, () => provider.run(opts.recipe, input, opts.ctx));
+        result = await withRetries(() => limiter(id, () => provider.run(opts.recipe, input, opts.ctx)), opts);
       } catch (err) {
         const note = err instanceof ProviderError || err instanceof Error ? err.message : String(err);
         attempts.push({ provider: id, outcome: "error", ms: Math.round(now() - started), credits: 0, note });

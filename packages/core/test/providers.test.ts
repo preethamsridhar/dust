@@ -121,7 +121,7 @@ describe("website", () => {
   it("fetches the homepage over https", async () => {
     const { ctx, calls } = ctxWith({ "https://acme.io": { body: html, type: "text/html; charset=utf-8" } });
     const res = await PROVIDERS.website!.run("company_profile", { domain: "acme.io" }, ctx);
-    expect(calls[0]!.url).toBe("https://acme.io");
+    expect(calls[0]!.url).toBe("https://acme.io/");
     expect(res.fields.name).toBe("Acme");
     expect(res.credits).toBe(0);
   });
