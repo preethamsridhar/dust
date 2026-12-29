@@ -1,15 +1,17 @@
 import type { Column, TableEvent } from "@dust/core";
 import { Download, Loader2, Play, Plus, Trash2, Upload, Wand2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, setToken, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
 import { applyEvents } from "./lib/state.ts";
+import { applyView, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "./lib/view.ts";
 
 const tableFromHash = () => location.hash.match(/^#\/t\/([\w-]+)/)?.[1] ?? null;
 
@@ -33,6 +35,17 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [editingName, setEditingName] = useState(false);
+  const [view, setViewState] = useState<View>(() => (currentId ? loadView(currentId) : EMPTY_VIEW));
+  // Typing in search stays responsive on big tables: the grid catches up a frame later.
+  const deferredView = useDeferredValue(view);
+  const setView = useCallback(
+    (v: View) => {
+      setViewState(v);
+      setActive(null);
+      if (currentId) saveView(currentId, v);
+    },
+    [currentId],
+  );
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
     const id = Date.now() + Math.random();
@@ -86,6 +99,7 @@ export function App() {
     setSelected(new Set());
     setActive(null);
     setPanel(null);
+    setViewState(currentId ? loadView(currentId) : EMPTY_VIEW);
     if (!currentId) return;
     setLoading(true);
     void loadSnap(currentId).finally(() => setLoading(false));
@@ -130,6 +144,8 @@ export function App() {
     for (const r of snap.rows) for (const c of Object.values(r.cells)) n += c.meta?.credits ?? 0;
     return n;
   }, [snap]);
+  const viewRows = useMemo(() => (snap ? applyView(snap.rows, snap.columns, deferredView) : []), [snap, deferredView]);
+  const filtered = isFiltered(deferredView);
   const anyRunning = snap ? Object.values(snap.runs).some((r) => r.running) : false;
 
   const actions: GridActions = useMemo(
@@ -141,9 +157,15 @@ export function App() {
       onSelectCell: (rowId, columnId) => setPanel({ rowId, columnId }),
       onRun: (columnId, mode) => {
         if (!currentId) return;
+        // With a search or filter on, a run only touches the rows you can see.
+        const rowIds = filtered ? viewRows.map((r) => r.id) : undefined;
+        if (rowIds && rowIds.length === 0) return toast("No rows match the current filters.");
         api
-          .runColumn(currentId, columnId, { mode })
-          .then((r) => r.queued === 0 && toast(mode === "errors" ? "No errors to retry." : "Nothing to run: every row already has a value."))
+          .runColumn(currentId, columnId, { mode, rowIds })
+          .then((r) => {
+            if (r.queued === 0) toast(mode === "errors" ? "No errors to retry." : "Nothing to run: every row already has a value.");
+            else if (rowIds) toast(`Running on ${r.queued} of the ${rowIds.length} visible rows.`);
+          })
           .catch(handle);
       },
       onStop: (columnId) => currentId && api.stopColumn(currentId, columnId).catch(handle),
@@ -171,9 +193,10 @@ export function App() {
           else next.delete(rowId);
           return next;
         }),
-      onToggleAll: (on) => setSelected(on && snap ? new Set(snap.rows.map((r) => r.id)) : new Set()),
+      onToggleAll: (on) => setSelected(on ? new Set(viewRows.map((r) => r.id)) : new Set()),
+      onSort: (columnId, dir) => setView({ ...view, sort: dir ? { columnId, dir } : null }),
     }),
-    [currentId, handle, loadSnap, snap, toast],
+    [currentId, handle, loadSnap, toast, filtered, viewRows, view, setView],
   );
 
   const createTable = async () => {
@@ -297,11 +320,22 @@ export function App() {
                 </Button>
               </div>
             </header>
+            {snap.columns.length > 0 && <ViewBar view={view} onChange={setView} columns={snap.columns} shown={viewRows.length} total={snap.rows.length} />}
             <div className="flex min-h-0 flex-1">
               {snap.columns.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
               ) : (
-                <Grid columns={snap.columns} rows={snap.rows} runs={snap.runs} selected={selected} active={active} setActive={setActive} actions={actions} />
+                <Grid
+                  columns={snap.columns}
+                  rows={viewRows}
+                  runs={snap.runs}
+                  selected={selected}
+                  active={active}
+                  setActive={setActive}
+                  actions={actions}
+                  sort={deferredView.sort}
+                  emptyText={filtered && snap.rows.length > 0 ? "No rows match your search and filters." : undefined}
+                />
               )}
               {panelColumn && panelRow && meta && (
                 <CellPanel

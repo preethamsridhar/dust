@@ -1,5 +1,9 @@
 import type { Cell, Column, Row } from "@dust/core";
 import {
+  ArrowDown,
+  ArrowDownAZ,
+  ArrowUp,
+  ArrowUpZA,
   Calculator,
   ChevronDown,
   CircleAlert,
@@ -33,9 +37,12 @@ export interface GridActions {
   onAddRow: () => void;
   onToggleRow: (rowId: string, selected: boolean) => void;
   onToggleAll: (selected: boolean) => void;
+  onSort: (columnId: string, dir: "asc" | "desc" | null) => void;
 }
 
-function HeaderMenu({ column, run, actions }: { column: Column; run?: RunStatus; actions: GridActions }) {
+export type GridSort = { columnId: string; dir: "asc" | "desc" } | null;
+
+function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunStatus; sort: GridSort; actions: GridActions }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,6 +84,10 @@ function HeaderMenu({ column, run, actions }: { column: Column; run?: RunStatus;
           {runnable && !run?.running && item("Retry errors", RotateCw, () => actions.onRun(column.id, "errors"))}
           {runnable && !run?.running && item("Re-run every row", RotateCw, () => actions.onRun(column.id, "all"))}
           {runnable && run?.running && item("Stop", Square, () => actions.onStop(column.id))}
+          {item("Sort A → Z", ArrowDownAZ, () => actions.onSort(column.id, "asc"))}
+          {item("Sort Z → A", ArrowUpZA, () => actions.onSort(column.id, "desc"))}
+          {sort?.columnId === column.id && item("Clear sort", RotateCw, () => actions.onSort(column.id, null))}
+          <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
         </div>
@@ -165,7 +176,11 @@ export function Grid({
   active,
   setActive,
   actions,
+  sort = null,
+  emptyText,
 }: {
+  emptyText?: string;
+  sort?: GridSort;
   columns: Column[];
   rows: Row[];
   runs: Record<string, RunStatus>;
@@ -282,9 +297,15 @@ export function Grid({
             const Icon = TYPE_ICON[c.type];
             const run = runs[c.id];
             return (
-              <div role="columnheader" key={c.id} style={{ width: width(c), minWidth: width(c) }} className="relative flex h-9 items-center gap-1.5 border-r border-b border-stone-200 px-2 text-xs font-medium text-stone-700">
+              <div role="columnheader" aria-sort={sort?.columnId === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} key={c.id} style={{ width: width(c), minWidth: width(c) }} className="relative flex h-9 items-center gap-1.5 border-r border-b border-stone-200 px-2 text-xs font-medium text-stone-700">
                 <Icon size={13} className={cx("shrink-0", c.type === "text" ? "text-stone-400" : "text-accent")} />
                 <span className="truncate" title={c.name}>{c.name}</span>
+                {sort?.columnId === c.id &&
+                  (sort.dir === "asc" ? (
+                    <ArrowDown size={12} aria-label="sorted ascending" className="shrink-0 text-accent" />
+                  ) : (
+                    <ArrowUp size={12} aria-label="sorted descending" className="shrink-0 text-accent" />
+                  ))}
                 <span className="ml-auto flex items-center gap-1">
                   {run?.running && (
                     <span className="text-[10px] tabular-nums text-stone-500">
@@ -296,7 +317,7 @@ export function Grid({
                       <Play size={12} />
                     </button>
                   )}
-                  <HeaderMenu column={c} run={run} actions={actions} />
+                  <HeaderMenu column={c} run={run} sort={sort} actions={actions} />
                 </span>
                 {run?.running && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-stone-200">
@@ -352,6 +373,7 @@ export function Grid({
             );
           })}
         </div>
+        {rows.length === 0 && emptyText && <div className="sticky left-0 px-4 py-6 text-sm text-stone-500">{emptyText}</div>}
         <button onClick={actions.onAddRow} className="sticky left-0 flex h-9 items-center gap-1 px-3 text-xs font-medium text-stone-500 hover:text-stone-900">
           <Plus size={14} /> Add row
         </button>

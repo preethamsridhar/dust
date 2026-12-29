@@ -131,6 +131,63 @@ test("an open tab picks up columns added elsewhere (API or another tab)", async 
   expect(Date.now() - started, "API change -> visible in the open tab").toBeLessThan(1500);
 });
 
+test("sort, filter and search, and the view survives a reload", async ({ page }) => {
+  await importCsv(page, "Views", CSV);
+  const names = () => page.getByRole("row").filter({ has: page.getByRole("gridcell") }).evaluateAll((rows) => rows.map((r) => r.querySelector("[role=gridcell]")?.textContent ?? ""));
+  const firstNames = () => expect.poll(names, { timeout: 2000 });
+
+  await page.getByRole("button", { name: "First name column menu" }).click();
+  await page.getByRole("menuitem", { name: "Sort Z → A" }).click();
+  await firstNames().toEqual(["Grace", "Alan", "Ada"]);
+  await expect(page.getByRole("columnheader", { name: /First name/ })).toHaveAttribute("aria-sort", "descending");
+
+  // Search narrows as you type, fast.
+  const started = Date.now();
+  await page.getByLabel("Search rows").fill("globex");
+  await expect(page.getByText("Showing 1 of 3 rows")).toBeVisible();
+  expect(Date.now() - started, "keystroke -> filtered grid").toBeLessThan(500);
+  await firstNames().toEqual(["Grace"]);
+  await page.getByLabel("Search rows").fill("");
+
+  await page.getByRole("button", { name: /^Filter/ }).click();
+  await page.getByLabel("Filter 1 column").selectOption({ label: "Last name" });
+  await page.getByLabel("Filter 1 condition").selectOption("is_empty");
+  await expect(page.getByText("Showing 1 of 3 rows")).toBeVisible();
+  await firstNames().toEqual(["Alan"]);
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await expect(page.getByText("Showing 1 of 3 rows")).toBeVisible();
+  await expect(page.getByText("Sorted by First name")).toBeVisible();
+
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await firstNames().toEqual(["Ada", "Grace", "Alan"]);
+  await page.getByLabel("Search rows").fill("nobody-matches-this");
+  await expect(page.getByText("No rows match your search and filters.")).toBeVisible();
+});
+
+test("with a filter on, running a column only touches the visible rows", async ({ page }) => {
+  await importCsv(page, "Scoped run", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  await dialog.getByLabel("Run on empty rows after saving").uncheck();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(page.getByRole("columnheader", { name: /Check/ })).toBeVisible();
+
+  await page.getByLabel("Search rows").fill("grace");
+  await expect(page.getByText("Showing 1 of 3 rows")).toBeVisible();
+  await page.getByRole("button", { name: "Run Check" }).click();
+  await expect(page.getByText("Running on 1 of the 1 visible rows.")).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText("invalid");
+
+  await page.getByLabel("Search rows").fill("");
+  await expect(cell(page, 1, 0)).toHaveText("Ada");
+  await expect(cell(page, 1, 4)).toHaveText("—"); // never run
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

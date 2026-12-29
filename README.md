@@ -247,7 +247,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] AI research columns with web search and citations
 - [x] CSV import and export
 - [x] Docker image, CI, browser tests
-- [ ] Sort, filter and search
+- [x] Sort, filter and search
 - [ ] Auto-run enrichment on new rows
 - [ ] HTTP request column (call any API per row)
 - [ ] More providers (Prospeo, Dropcontact, more company-data sources)

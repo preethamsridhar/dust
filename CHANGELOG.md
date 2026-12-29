@@ -3,6 +3,16 @@
 All notable changes to Dust are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Sort any column A → Z or Z → A from its menu. Numbers sort by value, text naturally, and empty cells always go last.
+- Search across every column, and filters: contains, doesn't contain, is, is empty, is not empty, greater than,
+  less than, has an error, is low confidence. Rows must match every filter.
+- Each table's view (search, filters, sort) is saved in the browser and restored on reload.
+- With a search or filter on, running a column and "select all" only apply to the visible rows.
+
 ## [0.1.0] - 2026-12-29
 
 First public release.
