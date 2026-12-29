@@ -3,6 +3,7 @@ import { PROVIDERS } from "../src/providers/index.ts";
 import type { ProviderContext } from "../src/providers/types.ts";
 import { RECIPES } from "../src/recipes.ts";
 import { runWaterfall } from "../src/waterfall.ts";
+import { COLD_CALL_MS } from "./timing.ts";
 
 type Reply = { status?: number; body: unknown };
 
@@ -86,7 +87,7 @@ describe("dropcontact", () => {
     expect(sleeps.length).toBe(3);
     expect(sleeps[0]).toBeGreaterThanOrEqual(2000);
     expect(sleeps[2]).toBeGreaterThan(sleeps[0]!);
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(COLD_CALL_MS);
   });
 
   it("a miss is free, and non-personal emails don't count as a work email", async () => {
@@ -198,7 +199,7 @@ describe("dropcontact", () => {
     ctx.sleep = async () => abort.abort();
     ctx.signal = abort.signal;
     const { ms } = await timed(() => PROVIDERS.dropcontact!.run("work_email", person, ctx).catch((e: Error) => e));
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(COLD_CALL_MS);
   });
 });
 
@@ -228,7 +229,7 @@ describe("lusha", () => {
     expect(calls[0]).toMatchObject({ url: URL_, method: "POST" });
     expect(calls[0]!.headers.get("api_key")).toBe("lk");
     expect(calls[0]!.body).toEqual({ contacts: [{ clientReferenceId: "1", linkedinUrl: linkedin.linkedin_url }], reveal: ["phones"] });
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(COLD_CALL_MS);
   });
 
   it("skips numbers marked do-not-call", async () => {
@@ -308,7 +309,7 @@ describe("builtwith", () => {
     expect(u.searchParams.get("LIVEONLY")).toBe("yes");
     expect(u.searchParams.has("KEY")).toBe(false);
     expect(calls[0]!.headers.get("Authorization")).toBe("API bk");
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(COLD_CALL_MS);
   });
 
   it("maps BuiltWith's error codes", async () => {

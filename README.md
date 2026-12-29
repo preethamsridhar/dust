@@ -246,6 +246,23 @@ Values are keyed by column name (any case) or column id. Auto-run columns also r
 changes, and chain: an AI column that reads *Email* runs once the email is found. Values typed in by hand are
 never overwritten.
 
+**A signed webhook per table.** For tools that shouldn't hold your Dust token, click **Webhook** on a table to
+get a URL of its own (`/hooks/hk_…`) and a secret. Post one JSON object, a list, or `{"rows": [...]}`: fields
+are matched to columns by name, nested objects become `company.name`, and new fields can add columns.
+Pick a column such as *Email* and a row that's already there is updated instead of duplicated (a blank never
+clears a value).
+
+- **Signed (recommended):** `X-Dust-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.
+  Requests more than 5 minutes old are refused, so a captured request can't be replayed.
+- **For tools that can't sign:** `X-Dust-Secret: <secret>`. Simpler, but anyone who sees one request can send more.
+- `X-Dust-Delivery: <id>` applies a resent request only once. A new secret works at once and the old one keeps
+  working for 24 hours. The dialog lists recent deliveries, refused ones with the reason. Up to 1 MB and 1,000 rows
+  per request.
+
+If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
+
+<img alt="Inbound webhook dialog: the table's URL, the end of its secret, a Node signing snippet, and recent deliveries including one refused because the signature didn't match" src="docs/images/inbound-webhook.png" width="560">
+
 ## Configuration
 
 | Variable | Default | What it does |
@@ -343,7 +360,8 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
 - [x] Push rows to HubSpot as contacts or companies
-- [ ] Salesforce push, and a signed inbound webhook per table
+- [x] A signed inbound webhook per table
+- [ ] Salesforce push
 - [ ] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run

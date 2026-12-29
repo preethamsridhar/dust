@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Inbound webhook per table:** a URL of its own (`/hooks/hk_…`) that other tools POST rows to without the Dust
+  token. Requests are signed (`X-Dust-Signature`, HMAC-SHA256 over timestamp and body, 5-minute replay window) or
+  carry the secret (`X-Dust-Secret`). Optional upsert on a chosen column, new columns for new fields, nested JSON
+  flattened to `a.b`, `X-Dust-Delivery` de-duplication, secret rotation with a 24-hour overlap, and a log of recent
+  deliveries with the reason for each refusal. 1 MB / 1,000 rows per request.
 - **Push to HubSpot:** send all, selected or filtered rows to HubSpot as contacts (matched by email) or companies
   (matched by domain, then by the record ID from the last push). Columns are matched to HubSpot properties by name
   and the mapping is remembered per table. Values are cleaned for each property's type, empty cells are never sent,

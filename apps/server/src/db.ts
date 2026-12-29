@@ -68,6 +68,33 @@ CREATE TABLE IF NOT EXISTS crm_pushes (
   summary TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS crm_pushes_by_table ON crm_pushes(table_id, started_at DESC);
+CREATE TABLE IF NOT EXISTS table_hooks (
+  table_id TEXT PRIMARY KEY REFERENCES tables(id) ON DELETE CASCADE,
+  hook_id TEXT NOT NULL UNIQUE,
+  secret TEXT NOT NULL,
+  old_secret TEXT,
+  old_secret_until INTEGER,
+  match_column_id TEXT,
+  add_columns INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hook_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  status INTEGER NOT NULL,
+  added INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  delivery_id TEXT
+);
+CREATE INDEX IF NOT EXISTS hook_deliveries_by_table ON hook_deliveries(table_id, id DESC);
+CREATE TABLE IF NOT EXISTS hook_seen (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  delivery_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (table_id, delivery_id)
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -104,6 +131,47 @@ const toRow = (r: RowRow): Row => ({
   cells: JSON.parse(r.cells) as Record<string, Cell>,
 });
 
+export interface TableHook {
+  tableId: string;
+  hookId: string;
+  secret: string;
+  /** Still accepted until oldSecretUntil (ms), after a rotation. */
+  oldSecret: string | null;
+  oldSecretUntil: number | null;
+  matchColumnId: string | null;
+  addColumns: boolean;
+  createdAt: string;
+}
+export interface HookDelivery {
+  id: number;
+  at: number;
+  status: number;
+  added: number;
+  updated: number;
+  error: string | null;
+  deliveryId: string | null;
+}
+interface HookRow {
+  table_id: string;
+  hook_id: string;
+  secret: string;
+  old_secret: string | null;
+  old_secret_until: number | null;
+  match_column_id: string | null;
+  add_columns: number;
+  created_at: string;
+}
+const toHook = (r: HookRow): TableHook => ({
+  tableId: r.table_id,
+  hookId: r.hook_id,
+  secret: r.secret,
+  oldSecret: r.old_secret,
+  oldSecretUntil: r.old_secret_until === null ? null : Number(r.old_secret_until),
+  matchColumnId: r.match_column_id,
+  addColumns: Boolean(r.add_columns),
+  createdAt: r.created_at,
+});
+
 export class Store {
   readonly db: DatabaseSync;
 
@@ -118,7 +186,27 @@ export class Store {
     this.db.close();
   }
 
+  private depth = 0;
+
+  /** Nests: an inner call joins the outer transaction. */
   transaction<T>(fn: () => T): T {
+    if (this.depth > 0) {
+      this.depth++;
+      try {
+        return fn();
+      } finally {
+        this.depth--;
+      }
+    }
+    this.depth = 1;
+    try {
+      return this.run(fn);
+    } finally {
+      this.depth = 0;
+    }
+  }
+
+  private run<T>(fn: () => T): T {
     this.db.exec("BEGIN");
     try {
       const out = fn();
@@ -407,6 +495,56 @@ export class Store {
     this.db
       .prepare("INSERT OR REPLACE INTO provider_cache (key, result, created_at) VALUES (?, ?, ?)")
       .run(key, JSON.stringify(result), Date.now());
+  }
+
+  // ------------------------------------------------------------ inbound webhooks
+
+  getHook(tableId: string): TableHook | undefined {
+    const r = this.db.prepare("SELECT * FROM table_hooks WHERE table_id = ?").get(tableId) as HookRow | undefined;
+    return r && toHook(r);
+  }
+
+  findHook(hookId: string): TableHook | undefined {
+    const r = this.db.prepare("SELECT * FROM table_hooks WHERE hook_id = ?").get(hookId) as HookRow | undefined;
+    return r && toHook(r);
+  }
+
+  saveHook(h: TableHook) {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO table_hooks (table_id, hook_id, secret, old_secret, old_secret_until, match_column_id, add_columns, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(h.tableId, h.hookId, h.secret, h.oldSecret, h.oldSecretUntil, h.matchColumnId, h.addColumns ? 1 : 0, h.createdAt);
+  }
+
+  deleteHook(tableId: string) {
+    this.transaction(() => {
+      for (const t of ["table_hooks", "hook_deliveries", "hook_seen"]) this.db.prepare(`DELETE FROM ${t} WHERE table_id = ?`).run(tableId);
+    });
+  }
+
+  /** Keeps the newest 50 per table. */
+  logDelivery(tableId: string, d: Omit<HookDelivery, "id">) {
+    this.db
+      .prepare("INSERT INTO hook_deliveries (table_id, at, status, added, updated, error, delivery_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(tableId, d.at, d.status, d.added, d.updated, d.error, d.deliveryId);
+    this.db
+      .prepare("DELETE FROM hook_deliveries WHERE table_id = ? AND id NOT IN (SELECT id FROM hook_deliveries WHERE table_id = ? ORDER BY id DESC LIMIT 50)")
+      .run(tableId, tableId);
+  }
+
+  listDeliveries(tableId: string): HookDelivery[] {
+    const rows = this.db.prepare("SELECT * FROM hook_deliveries WHERE table_id = ? ORDER BY id DESC").all(tableId) as unknown as {
+      id: number; at: number; status: number; added: number; updated: number; error: string | null; delivery_id: string | null;
+    }[];
+    return rows.map((r) => ({ id: Number(r.id), at: Number(r.at), status: Number(r.status), added: Number(r.added), updated: Number(r.updated), error: r.error, deliveryId: r.delivery_id }));
+  }
+
+  /** True the first time a delivery id is seen in 24 hours. */
+  markDelivery(tableId: string, deliveryId: string, now: number): boolean {
+    this.db.prepare("DELETE FROM hook_seen WHERE at < ?").run(now - 24 * 3600_000);
+    const r = this.db.prepare("INSERT OR IGNORE INTO hook_seen (table_id, delivery_id, at) VALUES (?, ?, ?)").run(tableId, deliveryId, now);
+    return Number(r.changes) > 0;
   }
 
   getSetting(key: string): string | undefined {

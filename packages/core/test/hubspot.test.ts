@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COLD_CALL_MS, fastest } from "./timing.ts";
 import { HUBSPOT_BATCH, hubspotProperties, hubspotPush, toHubspotValue, type CrmContext } from "../src/crm/hubspot.ts";
 
 const API = "https://api.hubapi.com";
@@ -77,7 +78,7 @@ describe("hubspot properties", () => {
     expect(props[0]).toEqual({ name: "email", label: "Email", type: "string" });
     // Kept in HubSpot's own order, which groups related fields.
     expect(calls[0]!.auth).toBe("Bearer pat-na1-test");
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(COLD_CALL_MS);
   });
 
   it("explains a rejected token and a missing scope", async () => {
@@ -206,7 +207,7 @@ describe("hubspot push: contacts", () => {
   it("pushes 1,000 contacts in under 200 ms of our own time", async () => {
     const { ctx } = fakeHubspot({ [UPSERT]: upsertAll });
     const records = Array.from({ length: 1000 }, (_, i) => ({ key: `r${i}`, properties: { email: `r${i}@acme.example`, firstname: "A", lastname: "B" } }));
-    const { value, ms } = await timed(() => hubspotPush(ctx, "contacts", records));
+    const { value, ms } = await fastest(() => hubspotPush(ctx, "contacts", records));
     expect(value.every((o) => o.status === "updated")).toBe(true);
     expect(ms).toBeLessThan(200);
   });

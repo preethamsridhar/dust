@@ -1,9 +1,10 @@
 import { isRunnable, type Column, type TableEvent } from "@dust/core";
-import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2 } from "lucide-react";
+import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
+import { HookDialog } from "./components/HookDialog.tsx";
 import { pushProgress } from "./lib/crm.ts";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
@@ -39,6 +40,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState(false);
+  const [hookOpen, setHookOpen] = useState(false);
   const [signalCount, setSignalCount] = useState(0);
   /** A signal opened from the feed: show its cell once that table has loaded. */
   const pendingPanel = useRef<{ tableId: string; rowId: string; columnId: string } | null>(null);
@@ -354,6 +356,9 @@ export function App() {
                 <Button size="sm" onClick={() => downloadCsv(snap.table.id, snap.table.name).catch(handle)}>
                   <Download size={13} /> Export CSV
                 </Button>
+                <Button size="sm" onClick={() => setHookOpen(true)}>
+                  <Webhook size={13} /> Webhook
+                </Button>
                 <Button size="sm" onClick={() => setCrmOpen(true)}>
                   <Send size={13} /> Push to HubSpot
                 </Button>
@@ -433,6 +438,7 @@ export function App() {
           }}
         />
       )}
+      {hookOpen && snap && <HookDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setHookOpen(false)} />}
       {crmOpen && snap && (
         <CrmDialog
           tableId={snap.table.id}

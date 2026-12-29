@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { isCrmObject, PushRequestError, type CrmPusher, type PushRequest } from "./crm.ts";
 import type { Store } from "./db.ts";
+import { HOOK_MAX_BYTES, HookError, type InboundHooks } from "./hooks.ts";
 import type { EventBus, Runner, RunMode } from "./runner.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { Settings } from "./settings.ts";
@@ -22,6 +23,8 @@ export interface AppDeps {
   scheduler?: Scheduler;
   /** Pushes rows to HubSpot. */
   crm?: CrmPusher;
+  /** Signed inbound webhook per table (POST /hooks/<id>). */
+  hooks?: InboundHooks;
   /** When set, every /api call needs `Authorization: Bearer <token>`. */
   token?: string;
   /** Built web app to serve at /, if present. */
@@ -48,7 +51,7 @@ export function createApp(d: AppDeps) {
   const api = new Hono();
 
   app.onError((err, c) => {
-    if (err instanceof HttpError) return c.json({ error: err.message }, err.status);
+    if (err instanceof HttpError || err instanceof HookError) return c.json({ error: err.message }, err.status);
     console.error(err);
     return c.json({ error: "internal error" }, 500);
   });
@@ -419,7 +422,68 @@ export function createApp(d: AppDeps) {
     return c.json(push);
   });
 
+  // ------------------------------------------------------------ inbound webhook
+
+  const hooks = () => {
+    if (!d.hooks) throw new HttpError(400, "inbound webhooks are off on this server");
+    return d.hooks;
+  };
+  const hookOpts = async (c: Context) => {
+    const raw = await c.req.text();
+    let o: { matchColumnId?: unknown; addColumns?: unknown };
+    try {
+      o = raw.trim() ? (JSON.parse(raw) as typeof o) : {};
+    } catch {
+      throw new HttpError(400, "body must be JSON");
+    }
+    if (o.matchColumnId !== undefined && o.matchColumnId !== null && typeof o.matchColumnId !== "string") throw new HttpError(400, "matchColumnId must be a column id or null");
+    if (o.addColumns !== undefined && typeof o.addColumns !== "boolean") throw new HttpError(400, "addColumns must be true or false");
+    return o as { matchColumnId?: string | null; addColumns?: boolean };
+  };
+
+  api.get("/tables/:id/hook", (c) => c.json(hooks().describe(table(c.req.param("id")).id)));
+  api.post("/tables/:id/hook", async (c) => {
+    const t = table(c.req.param("id"));
+    const opts = await hookOpts(c);
+    const { created, ...info } = hooks().enable(t.id, opts);
+    return c.json(info, created ? 201 : 200);
+  });
+  api.patch("/tables/:id/hook", async (c) => {
+    const t = table(c.req.param("id"));
+    return c.json(hooks().update(t.id, await hookOpts(c)));
+  });
+  api.post("/tables/:id/hook/rotate", (c) => c.json(hooks().rotate(table(c.req.param("id")).id)));
+  api.delete("/tables/:id/hook", (c) => {
+    hooks().disable(table(c.req.param("id")).id);
+    return c.body(null, 204);
+  });
+
   app.route("/api", api);
+
+  // Outside /api: the hook's own secret is the auth, so senders never hold DUST_TOKEN.
+  app.post(
+    "/hooks/:hookId",
+    // Stops reading at 1 MB, chunked bodies included.
+    bodyLimit({
+      maxSize: HOOK_MAX_BYTES,
+      onError: (c) => {
+        hooks().refuse(hooks().find(c.req.param("hookId") ?? ""), 413, "body over 1 MB", c.req.header("x-dust-delivery"));
+        return c.json({ error: "body over 1 MB; send fewer rows per request" }, 413);
+      },
+    }),
+    async (c) => {
+    const h = hooks().find(c.req.param("hookId"));
+    const deliveryId = c.req.header("x-dust-delivery");
+    const buf = await c.req.arrayBuffer();
+    const raw = new TextDecoder().decode(buf);
+    const result = hooks().deliver(h, raw, {
+      signature: c.req.header("x-dust-signature"),
+      secret: c.req.header("x-dust-secret"),
+      deliveryId,
+    });
+    return c.json(result, "duplicate" in result ? 200 : 202);
+  },
+  );
 
   // ------------------------------------------------------------ web app
 

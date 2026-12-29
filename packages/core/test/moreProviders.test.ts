@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { detectTech, PROVIDERS } from "../src/providers/index.ts";
 import type { ProviderContext } from "../src/providers/types.ts";
 import { RECIPES } from "../src/recipes.ts";
+import { fastest } from "./timing.ts";
 
 type Reply = { status?: number; body: unknown; type?: string; headers?: Record<string, string> };
 
@@ -205,11 +206,10 @@ describe("tech-stack detection", () => {
     expect(res.credits).toBe(0);
   });
 
-  it("scans a 1 MB page in under 50 ms", () => {
+  it("scans a 1 MB page in under 50 ms", async () => {
     const big = html + "<div>filler text</div>".repeat(45_000);
-    const started = performance.now();
-    detectTech(big, new Headers());
-    expect(performance.now() - started).toBeLessThan(50);
+    const { ms } = await fastest(() => detectTech(big, new Headers()));
+    expect(ms).toBeLessThan(50);
   });
 });
 

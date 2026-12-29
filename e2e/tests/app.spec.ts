@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 // Fictional people; .example and .invalid domains never resolve, so nothing
@@ -370,4 +371,37 @@ test("push rows to HubSpot, then push again to update them", async ({ page, requ
   await expect(dialog).toContainText("Last push: 1 created, 1 skipped");
   await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
   await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+});
+
+test("an outside tool posts signed rows to the table's webhook and they appear live", async ({ page, request }) => {
+  await importCsv(page, "Inbound", "Email,First name\nada@acme.example,Ada\n");
+  await page.getByRole("button", { name: "Webhook" }).click();
+  const dialog = page.getByRole("dialog", { name: "Inbound webhook" });
+  await dialog.getByRole("button", { name: "Turn on the webhook" }).click();
+  const url = (await dialog.getByLabel("Webhook URL").textContent())!;
+  const secret = (await dialog.getByLabel("Webhook secret").textContent())!;
+  expect(url).toMatch(/\/hooks\/hk_[a-f0-9]{32}$/);
+  expect(secret).toMatch(/^whsec_/);
+  await dialog.getByLabel("Match rows on").selectOption({ label: "Update the row with the same Email" });
+
+  // Signed the way the dialog's snippet does, with no Dust token.
+  const send = (rows: unknown) => {
+    const body = JSON.stringify(rows);
+    const t = Math.floor(Date.now() / 1000);
+    const sig = createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");
+    return request.post(url, { headers: { "Content-Type": "application/json", "X-Dust-Signature": `t=${t},v1=${sig}` }, data: body });
+  };
+  const started = Date.now();
+  const res = await send([{ email: "grace@navy.example", "First name": "Grace", company: { name: "Navy" } }, { email: "ada@acme.example", "First name": "Augusta" }]);
+  expect(res.status()).toBe(202);
+  await expect(cell(page, 2, 0)).toHaveText("grace@navy.example");
+  expect(Date.now() - started, "delivery -> row on screen").toBeLessThan(1500);
+  await expect(cell(page, 1, 1)).toHaveText("Augusta");
+  await expect(page.getByRole("columnheader", { name: /company\.name/ })).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Recent deliveries" })).toContainText("1 added, 1 updated");
+
+  // A forged request is refused and shows in the log.
+  const forged = await request.post(url, { headers: { "X-Dust-Signature": `t=${Math.floor(Date.now() / 1000)},v1=00` }, data: "{}" });
+  expect(forged.status()).toBe(401);
+  await expect(dialog.getByRole("list", { name: "Recent deliveries" })).toContainText("refused: signature doesn't match");
 });

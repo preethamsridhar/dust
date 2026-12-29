@@ -1,3 +1,4 @@
+import type { HookDeliveryInfo } from "./hook.ts";
 import type { Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
@@ -93,6 +94,22 @@ export interface RefreshInfo {
   nextAt: string;
 }
 
+export type HookInfo =
+  | { enabled: false }
+  | {
+      enabled: true;
+      hookId: string;
+      path: string;
+      /** Only right after the hook is turned on or the secret is replaced. */
+      secret?: string;
+      secretHint: string;
+      previousSecretUntil: string | null;
+      matchColumnId: string | null;
+      addColumns: boolean;
+      createdAt: string;
+      deliveries: HookDeliveryInfo[];
+    };
+
 export const api = {
   meta: () => request<Meta>("GET", "/meta"),
   updateSettings: (patch: { keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }) =>
@@ -130,6 +147,12 @@ export const api = {
   pushToHubspot: (id: string, object: CrmObjectName, body: { mapping: Record<string, string>; rowIds?: string[]; writeBack: boolean }) =>
     request<CrmPushSummary>("POST", `/tables/${id}/crm/hubspot/${object}/push`, body),
   crmPush: (pushId: string) => request<CrmPushSummary>("GET", `/crm/pushes/${pushId}`),
+
+  hook: (id: string) => request<HookInfo>("GET", `/tables/${id}/hook`),
+  enableHook: (id: string) => request<HookInfo>("POST", `/tables/${id}/hook`, {}),
+  updateHook: (id: string, patch: { matchColumnId?: string | null; addColumns?: boolean }) => request<HookInfo>("PATCH", `/tables/${id}/hook`, patch),
+  rotateHook: (id: string) => request<HookInfo>("POST", `/tables/${id}/hook/rotate`),
+  disableHook: (id: string) => request<void>("DELETE", `/tables/${id}/hook`),
 
   exportUrl: (id: string) => `/api/tables/${id}/export.csv`,
 };

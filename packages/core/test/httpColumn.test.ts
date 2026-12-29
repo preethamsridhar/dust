@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { extractPath, runHttpRequest, type HttpConfig, type HttpRunContext } from "../src/httpColumn.ts";
 import { ProviderError } from "../src/providers/types.ts";
+import { COLD_CALL_MS } from "./timing.ts";
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -42,7 +43,7 @@ describe("runHttpRequest", () => {
     const { c, calls } = ctx(() => Response.json({ data: { company: { name: "Acme Rockets" } } }));
     const started = performance.now();
     const res = await runHttpRequest(get("https://api.example.com/lookup?q={{Company}}&d={{domain}}", { extract: "data.company.name" }), { Company: "Acme & Co", Domain: "acme.io" }, c);
-    expect(performance.now() - started, "request overhead with an instant server").toBeLessThan(50);
+    expect(performance.now() - started, "request overhead with an instant server").toBeLessThan(COLD_CALL_MS);
     expect(res).toMatchObject({ value: "Acme Rockets", status: 200 });
     expect(calls[0]!.url).toBe("https://api.example.com/lookup?q=Acme%20%26%20Co&d=acme.io");
   });

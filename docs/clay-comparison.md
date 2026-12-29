@@ -33,7 +33,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 | --- | --- | --- | --- |
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ❌ |
-| **Webhooks** | Start workflows from incoming webhooks | Growth+ | 🟡 `POST /api/tables/:id/rows` plus auto-run columns does the same job. There's no per-table signed webhook URL yet |
+| **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
 | **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | 🟡 REST API. No CLI or MCP server yet |
 
 ## Data sync and segments
@@ -75,7 +75,7 @@ platform fee. The biggest gaps, in the order they unlock the most:
 
 1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Signals with presets, a feed and a webhook are built on top of it.
 2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Then Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks).
-3. ~~**CRM push**~~ Done for HubSpot. Still to add: Salesforce, and a signed inbound webhook URL per table.
+3. ~~**CRM push**~~ Done for HubSpot, and each table has a signed inbound webhook. Still to add: Salesforce.
 4. **An MCP server,** so coding agents and Claude can read and fill tables.
 5. **Prompt presets for AI columns** (categorise, summarise, personalise), plus run history per cell.
 6. **Credit tracking** per column and per run.

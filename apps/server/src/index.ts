@@ -5,6 +5,7 @@ import { ClaudeResearcher } from "./ai.ts";
 import { createApp } from "./app.ts";
 import { CrmPusher } from "./crm.ts";
 import { Store } from "./db.ts";
+import { InboundHooks } from "./hooks.ts";
 import { EventBus, Runner } from "./runner.ts";
 import { Scheduler } from "./scheduler.ts";
 import { Settings } from "./settings.ts";
@@ -35,7 +36,8 @@ const cutOff = store.failRunningPushes();
 if (cutOff) console.log(`marked ${cutOff} CRM push(es) cut off by the last shutdown as failed`);
 // DUST_HUBSPOT_API_URL points pushes at a stand-in HubSpot (the browser tests use one). Server-side only.
 const crm = new CrmPusher({ store, settings, bus, baseUrl: process.env.DUST_HUBSPOT_API_URL || undefined });
-const app = createApp({ store, settings, runner, bus, scheduler, crm, token, webDir });
+const hooks = new InboundHooks({ store, runner, bus });
+const app = createApp({ store, settings, runner, bus, scheduler, crm, hooks, token, webDir });
 
 const server = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
   console.log(`dust listening on http://${host === "0.0.0.0" ? "localhost" : host}:${info.port}`);
