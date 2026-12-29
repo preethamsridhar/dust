@@ -10,6 +10,9 @@ export default defineConfig({
   sourcemap: true,
   // Keep "node:" prefixes: node:sqlite has no bare "sqlite" alias.
   removeNodeProtocol: false,
-  // Bundle the workspace package (it ships TypeScript source); keep npm deps external.
-  noExternal: ["@dust/core"],
+  // Bundle everything (workspace TS source and npm deps) into one file, so
+  // the Docker image needs no node_modules.
+  noExternal: [/.*/],
+  // Some bundled CommonJS deps call require(); give ESM output one.
+  banner: { js: "import { createRequire as __dustCreateRequire } from 'node:module'; const require = __dustCreateRequire(import.meta.url);" },
 });

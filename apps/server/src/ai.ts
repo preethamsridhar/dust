@@ -25,6 +25,16 @@ Keep it short (a phrase or one to three sentences) unless the request asks for m
 If you can't find a reliable answer, reply exactly: Not found
 Never invent people, numbers, emails or URLs.`;
 
+export const NO_KEY_MESSAGE = "No Anthropic API key: add one in Settings or set ANTHROPIC_API_KEY";
+
+/** Turns the SDK's credential errors into something a spreadsheet user can act on. */
+export function explainAuthError(err: unknown): never {
+  if (err instanceof Anthropic.AuthenticationError) throw new Error("Anthropic rejected the API key: check it in Settings");
+  if (err instanceof Anthropic.PermissionDeniedError) throw new Error("This Anthropic key can't use that model");
+  if (err instanceof Error && /resolve authentication method|apiKey|authToken/i.test(err.message)) throw new Error(NO_KEY_MESSAGE);
+  throw err;
+}
+
 export class ClaudeResearcher implements Researcher {
   private client: Anthropic;
 
@@ -57,12 +67,12 @@ export class ClaudeResearcher implements Researcher {
         { signal: req.signal },
       );
 
-    let response = await send();
+    let response = await send().catch(explainAuthError);
     // Server tools can pause a long turn; send it back unchanged to resume.
     for (let i = 0; i < 5 && response.stop_reason === "pause_turn"; i++) {
       if (response.container?.id) container = response.container.id;
       messages.push({ role: "assistant", content: response.content });
-      response = await send();
+      response = await send().catch(explainAuthError);
     }
     if (response.stop_reason === "refusal") throw new Error("the model declined this request");
     if (response.stop_reason === "pause_turn") throw new Error("research did not finish");

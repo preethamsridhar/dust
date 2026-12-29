@@ -318,15 +318,18 @@ export function Grid({
             const r = first + k;
             return (
               <div role="row" key={row.id} className={cx("absolute left-0 flex", selected.has(row.id) && "bg-amber-50/60")} style={{ top: r * ROW_H }}>
-                <div style={{ width: 48, minWidth: 48, height: ROW_H }} className="group sticky left-0 z-10 flex items-center justify-center gap-1 border-r border-b border-stone-200 bg-stone-50 text-[11px] tabular-nums text-stone-400">
+                <div style={{ width: 48, minWidth: 48, height: ROW_H }} className="group sticky left-0 z-10 flex items-center justify-center border-r border-b border-stone-200 bg-stone-50 text-[11px] tabular-nums text-stone-400">
+                  {/* The number shows until hover/focus; the checkbox stays in the DOM for keyboards and screen readers. */}
+                  <span aria-hidden className={cx("absolute", selected.has(row.id) ? "opacity-0" : "group-focus-within:opacity-0 group-hover:opacity-0")}>
+                    {r + 1}
+                  </span>
                   <input
                     type="checkbox"
                     aria-label={`Select row ${r + 1}`}
-                    className={cx(!selected.has(row.id) && "hidden group-hover:block")}
+                    className={cx("relative", !selected.has(row.id) && "opacity-0 group-hover:opacity-100 focus:opacity-100")}
                     checked={selected.has(row.id)}
                     onChange={(e) => actions.onToggleRow(row.id, e.target.checked)}
                   />
-                  <span className={cx(selected.has(row.id) ? "hidden" : "group-hover:hidden")}>{r + 1}</span>
                 </div>
                 {columns.map((c, ci) => (
                   <GridCell

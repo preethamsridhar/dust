@@ -1,0 +1,130 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Fictional people; .example and .invalid domains never resolve, so nothing
+// here reaches a real company or a paid provider.
+const CSV = [
+  "First name,Last name,Website,Email",
+  "Ada,Lovelace,https://www.acme.example/about,not-an-email",
+  "Grace,Hopper,globex.example,grace@@globex.example",
+  "Alan,,initech.example,",
+].join("\n");
+
+async function importCsv(page: Page, name: string, csv: string) {
+  await page.goto("/");
+  await page.getByLabel("CSV file", { exact: true }).setInputFiles({ name: `${name}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+const cell = (page: Page, row: number, col: number) => page.getByRole("row").nth(row).getByRole("gridcell").nth(col);
+
+async function addColumn(page: Page, kind: string, name: string) {
+  await page.getByRole("button", { name: "Add column" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: new RegExp(`^${kind}`) }).click();
+  await dialog.getByLabel("Column name").fill(name);
+  return dialog;
+}
+
+test("import a CSV, derive a column, edit a cell and export the result", async ({ page }) => {
+  await importCsv(page, "Leads", CSV);
+  await expect(cell(page, 1, 0)).toHaveText("Ada");
+  await expect(page.getByText("3 rows · 4 columns")).toBeVisible();
+
+  const dialog = await addColumn(page, "Formula", "Domain");
+  await dialog.getByLabel("Formula").selectOption("domain");
+  await dialog.getByLabel("From column").selectOption({ label: "Website" });
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(cell(page, 1, 4)).toHaveText("acme.example");
+  await expect(cell(page, 2, 4)).toHaveText("globex.example");
+
+  // Editing the source updates the formula live.
+  await cell(page, 3, 2).dblclick();
+  const started = Date.now();
+  await page.getByLabel("Edit Website").fill("https://hooli.example/jobs");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 3, 4)).toHaveText("hooli.example");
+  expect(Date.now() - started, "edit -> recomputed formula on screen").toBeLessThan(1500);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const file = await download;
+  const text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
+  expect(text.split("\r\n")[0]).toBe("First name,Last name,Website,Email,Domain");
+  expect(text).toContain("Alan,,https://hooli.example/jobs,,hooli.example");
+});
+
+test("verify-email enrichment runs live and explains each cell", async ({ page }) => {
+  await importCsv(page, "Verify", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Email check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  // Only the free MX check, so the test never calls a paid API.
+  await dialog.getByLabel("Use Hunter").uncheck();
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+
+  await expect(cell(page, 1, 4)).toHaveText("invalid");
+  await expect(cell(page, 2, 4)).toHaveText("invalid");
+  expect(Date.now() - started, "save -> first enriched cells on screen").toBeLessThan(3000);
+  await expect(cell(page, 3, 4)).toHaveText("missing input");
+
+  await cell(page, 1, 4).click();
+  const panel = page.getByRole("complementary", { name: "Cell details" });
+  await expect(panel.getByText("MX check").first()).toBeVisible();
+  await expect(panel.getByText("found")).toBeVisible();
+});
+
+test("an AI column without an API key fails clearly instead of hanging", async ({ page }) => {
+  await importCsv(page, "AI", CSV);
+  const dialog = await addColumn(page, "AI research", "Summary");
+  await dialog.getByLabel("Prompt").fill("What does {{Website}} do?");
+  await expect(dialog.getByText("No Anthropic API key is set")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(cell(page, 1, 4)).toContainText("No Anthropic API key", { timeout: 5000 });
+});
+
+test("settings save a key without ever showing it again", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByLabel("Hunter API key").fill("hunter-secret-123");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await expect(page.getByRole("dialog").getByText("saved here").first()).toBeVisible();
+  await expect(page.getByLabel("Hunter API key")).toHaveValue("");
+  const meta = await page.request.get("/api/meta");
+  expect(await meta.text()).not.toContain("hunter-secret-123");
+
+  // Clean up so other tests see no key.
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+});
+
+test("large tables stay fast: 2,000 rows render virtualized", async ({ page }) => {
+  const rows = Array.from({ length: 2000 }, (_, i) => `Person${i},Test,company${i}.example,`);
+  const started = Date.now();
+  await importCsv(page, "Big", ["First name,Last name,Website,Email", ...rows].join("\n"));
+  await expect(cell(page, 1, 0)).toHaveText("Person0");
+  expect(Date.now() - started, "import 2,000 rows -> first rows on screen").toBeLessThan(5000);
+  // Only the visible window is in the DOM.
+  expect(await page.getByRole("row").count()).toBeLessThan(80);
+
+  await page.getByRole("grid").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(page.getByRole("gridcell", { name: "Person1999" })).toBeVisible();
+});
+
+test("delete rows and columns", async ({ page }) => {
+  await importCsv(page, "Cleanup", CSV);
+  await page.getByRole("checkbox", { name: "Select row 1" }).check();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete 1" }).click();
+  await expect(cell(page, 1, 0)).toHaveText("Grace");
+
+  await page.getByRole("button", { name: "Email column menu" }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("menuitem", { name: "Delete column" }).click();
+  await expect(page.getByRole("columnheader", { name: "Email" })).toHaveCount(0);
+});

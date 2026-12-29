@@ -141,7 +141,16 @@ export class Runner {
     this.jobs.set(columnId, job);
     this.o.bus.emit(tableId, { type: "run", columnId, done: 0, total: job.total, running: true });
 
-    job.promise = this.process(tableId, column, rows.map((r) => r.id), job).finally(() => {
+    job.promise = this.process(tableId, column, rows.map((r) => r.id), job)
+      .catch((err: unknown) => {
+        // Never let a run take the server down; put any cell left mid-flight back to idle.
+        console.error(`run of column ${columnId} failed:`, err);
+        for (const r of this.o.store.listRows(tableId)) {
+          const c = r.cells[columnId];
+          if (c?.status === "queued" || c?.status === "running") this.setCell(tableId, r.id, columnId, { ...c, status: "idle" });
+        }
+      })
+      .finally(() => {
       this.jobs.delete(columnId);
       this.o.bus.emit(tableId, { type: "run", columnId, done: job.done, total: job.total, running: false });
     });
@@ -164,8 +173,22 @@ export class Runner {
 
   private async process(tableId: string, column: Column, rowIds: string[], job: Job) {
     const queue = [...rowIds];
-    const researcher =
-      column.config.type === "ai" ? this.o.makeResearcher(this.o.settings.anthropicKey()) : undefined;
+    let researcher: Researcher | undefined;
+    if (column.config.type === "ai") {
+      try {
+        researcher = this.o.makeResearcher(this.o.settings.anthropicKey());
+      } catch (err) {
+        // No usable credentials: fail every queued cell with a fix-it message.
+        const detail = err instanceof Error ? err.message : String(err);
+        const error = `No Anthropic API key: add one in Settings or set ANTHROPIC_API_KEY (${detail})`;
+        const updatedAt = new Date().toISOString();
+        for (const id of rowIds) {
+          this.setCell(tableId, id, column.id, { value: null, status: "error", meta: { error, updatedAt } });
+          job.done++;
+        }
+        return;
+      }
+    }
     const worker = async () => {
       for (let id = queue.shift(); id; id = queue.shift()) {
         if (job.abort.signal.aborted) {

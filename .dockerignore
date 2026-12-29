@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+.git
+.github
+data
+*.db
+*.db-*
+.env
+.env.*
+!.env.example

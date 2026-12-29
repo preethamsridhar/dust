@@ -13,7 +13,8 @@
     "dev": "pnpm --parallel --filter @dust/server --filter @dust/web dev",
     "build": "pnpm --filter @dust/web build && pnpm --filter @dust/server build",
     "start": "node apps/server/dist/index.js",
-    "test": "pnpm -r test",
+    "test": "pnpm --filter @dust/core --filter @dust/server --filter @dust/web test",
+    "e2e": "pnpm --filter @dust/e2e test",
     "typecheck": "pnpm -r typecheck",
     "smoke": "node scripts/smoke.mjs"
   }

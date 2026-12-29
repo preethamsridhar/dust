@@ -243,6 +243,33 @@ describe("AI research column", () => {
   });
 });
 
+describe("AI column without credentials", () => {
+  it("marks every queued cell as an error instead of leaving them stuck", async () => {
+    const t = setup();
+    // Same wiring as setup(), but the AI client can't be created (no API key anywhere).
+    const runner = new Runner({
+      store: t.store,
+      settings: t.settings,
+      bus: t.bus,
+      makeResearcher: () => {
+        throw new Error("Could not resolve authentication method");
+      },
+    });
+    const app = createApp({ store: t.store, settings: t.settings, runner, bus: t.bus });
+    const { id } = await importTable(t);
+    const col = await t.call<Column>("POST", `/tables/${id}/columns`, { name: "Notes", config: { type: "ai", prompt: "About {{Website}}", webSearch: false } });
+    const res = await app.request(`/api/tables/${id}/columns/${col.json.id}/run`, { method: "POST", body: "{}" });
+    expect(res.status).toBe(202);
+    await runner.wait(col.json.id);
+    const rows = (await t.call<Snapshot>("GET", `/tables/${id}`)).json.rows;
+    for (const r of rows) {
+      expect(r.cells[col.json.id]).toMatchObject({ status: "error", meta: { error: expect.stringMatching(/Anthropic API key/) } });
+    }
+    expect(runner.status(col.json.id).running).toBe(false);
+    t.store.close();
+  });
+});
+
 describe("settings and auth", () => {
   it("never returns key values, and keys saved in Settings win over env", async () => {
     const t = setup({ env: { APOLLO_API_KEY: "env-apollo" } });

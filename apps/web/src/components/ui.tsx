@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -74,10 +74,15 @@ export function Dialog({
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  // Name the control explicitly: a wrapping <label> would also absorb a <select>'s option text.
+  const control =
+    isValidElement<{ "aria-label"?: string }>(children) && !children.props["aria-label"]
+      ? cloneElement(children, { "aria-label": label })
+      : children;
   return (
     <label className="mb-3 block">
       <span className="mb-1 block text-xs font-medium text-stone-600">{label}</span>
-      {children}
+      {control}
       {hint && <span className="mt-1 block text-xs text-stone-500">{hint}</span>}
     </label>
   );
@@ -92,15 +97,17 @@ export function Select({
   options,
   placeholder,
   ariaLabel,
+  "aria-label": ariaLabelAttr,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
   placeholder?: string;
   ariaLabel?: string;
+  "aria-label"?: string;
 }) {
   return (
-    <select aria-label={ariaLabel} className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select aria-label={ariaLabel ?? ariaLabelAttr}className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>

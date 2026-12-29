@@ -1,0 +1,17 @@
+services:
+  dust:
+    build: .
+    image: dust:local
+    restart: unless-stopped
+    ports:
+      # Published on localhost only. To expose it on your network, change this
+      # to "8787:8787" AND set DUST_TOKEN in .env.
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - dust-data:/data
+
+volumes:
+  dust-data:
