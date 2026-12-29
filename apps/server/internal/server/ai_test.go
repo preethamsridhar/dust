@@ -1,0 +1,102 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
+)
+
+func TestExplainAuthError(t *testing.T) {
+	t.Run("explainAuthError > turns the SDK's missing-credentials error into a fix-it message", func(t *testing.T) {
+		sdk := errors.New("Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set.")
+		start := time.Now()
+		got := ExplainAuthError(sdk)
+		testutil.Within(t, "explain", time.Since(start), time.Millisecond)
+		if got.Error() != NoKeyMessage {
+			t.Fatal(got)
+		}
+	})
+
+	t.Run("explainAuthError > passes other errors through unchanged", func(t *testing.T) {
+		other := errors.New("socket hang up")
+		if got := ExplainAuthError(other); got != other {
+			t.Fatal(got)
+		}
+	})
+}
+
+// A fake Messages API: checks the request Dust sends, pauses once, then answers with a citation.
+func TestClaudeResearcher(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []map[string]any
+	var betas []string
+	status := 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		betas = append(betas, r.Header.Get("anthropic-beta"))
+		n := len(bodies)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if status != 200 {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
+			return
+		}
+		if n == 1 {
+			_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","container":{"id":"ctr_1","expires_at":"2026-12-30T00:00:00Z"},"content":[{"type":"text","text":"Searching"}],"stop_reason":"pause_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"msg_2","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":" Series B, 2025 ","citations":[{"type":"web_search_result_location","url":"https://news.example/acme","title":"Acme","cited_text":"x","encrypted_index":"e"}]}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+
+	r := must(NewClaudeResearcher("sk-ant-test", option.WithBaseURL(srv.URL), option.WithMaxRetries(0)))
+	start := time.Now()
+	out, err := r.Research(context.Background(), ResearchRequest{Prompt: "Funding of Acme", WebSearch: true, Model: "claude-opus-5-5", Effort: "low"})
+	testutil.Within(t, "research against a local fake", time.Since(start), testutil.ColdCall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Text != "Searching Series B, 2025" && out.Text != "Series B, 2025" {
+		t.Fatalf("text %q", out.Text)
+	}
+	if len(out.Sources) != 1 || out.Sources[0] != "https://news.example/acme" {
+		t.Fatal(out.Sources)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("%d requests", len(bodies))
+	}
+	first := bodies[0]
+	if path(first, "tools", 0, "type") != "web_search_20260318" || path(first, "tools", 0, "max_uses") != 5.0 {
+		t.Fatal(first["tools"])
+	}
+	if first["fallbacks"] != "default" || path(first, "output_config", "effort") != "low" || first["model"] != "claude-opus-5-5" {
+		t.Fatal(first)
+	}
+	if !strings.Contains(betas[0], "server-side-fallback-2026-07-01") {
+		t.Fatal(betas[0])
+	}
+	// The paused turn goes back unchanged, in the same container.
+	if bodies[1]["container"] != "ctr_1" || len(path(bodies[1], "messages").([]any)) != 2 {
+		t.Fatal(bodies[1])
+	}
+
+	status = 401
+	if _, err := r.Research(context.Background(), ResearchRequest{Prompt: "x", Model: "claude-opus-5-5"}); err == nil || !strings.Contains(err.Error(), "rejected the API key") {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,884 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log"
+	"math"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/store"
+)
+
+// RunMode picks which cells a run touches: empty ones, all, or the ones that failed.
+type RunMode = string
+
+const maxChainDepth = 5
+
+// RunOptions narrows a run.
+type RunOptions struct {
+	Mode   RunMode
+	RowIDs []string // nil means every row
+	// Depth is how many auto-run hops led here; stops runaway chains between columns.
+	Depth int
+	// Refresh is a scheduled re-run: skip the cache, record changes, keep old values on failure.
+	Refresh bool
+}
+
+// SignalInput is a change from a scheduled re-run that matched the column's signal rule.
+type SignalInput struct {
+	TableID, ColumnID, RowID, Previous, Value, At string
+}
+
+// RunnerOptions wires the runner. Only Store, Settings and Bus are required.
+type RunnerOptions struct {
+	Store    *store.Store
+	Settings *Settings
+	Bus      *EventBus
+	// MakeResearcher builds the AI client from the Anthropic key ("" when none is set).
+	MakeResearcher func(apiKey string) (Researcher, error)
+	Fetch          func(req *http.Request) (*http.Response, error)
+	ResolveMx      func(ctx context.Context, domain string) ([]core.MX, error)
+	ResolveHost    func(ctx context.Context, host string) ([]string, error)
+	// CacheTTL is how long a provider answer is reused (default 30 days).
+	CacheTTL time.Duration
+	// Concurrency is how many rows run at once per column (default 8).
+	Concurrency int
+	Limiter     core.Limiter
+	OnSignal    func(SignalInput)
+	// HTTPRetryBase is the first retry wait of HTTP columns (tests make it short).
+	HTTPRetryBase *time.Duration
+}
+
+type job struct {
+	depth   int
+	rowIDs  []string
+	refresh bool
+	cancel  context.CancelFunc
+	ctx     context.Context
+	total   int
+	mu      sync.Mutex
+	done    int
+	end     chan struct{}
+}
+
+func (j *job) progress() int {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.done
+}
+
+type pendingRun struct {
+	tableID string
+	rowIDs  []string
+	seen    map[string]bool
+	depth   int
+}
+
+// Runner runs enrichment, AI and HTTP columns over rows in the background and streams every cell
+// change to connected browsers through the event bus.
+type Runner struct {
+	o       RunnerOptions
+	limiter core.Limiter
+	mu      sync.Mutex
+	jobs    map[string]*job
+	// pending are rows waiting for a column that was busy when they asked to run.
+	pending map[string]*pendingRun
+}
+
+// NewRunner makes a runner.
+func NewRunner(o RunnerOptions) *Runner {
+	l := o.Limiter
+	if l == nil {
+		// Paid APIs rate-limit per key; keep a few calls in flight per provider. Dropcontact holds a
+		// slot while it polls, and allows 60 requests a second; Lusha plans allow ~40 a minute.
+		l = core.NewLimiter(map[string]int{"hunter": 3, "apollo": 3, "pdl": 5, "website": 8, "ai": 4, "http": 4, "dropcontact": 10, "lusha": 2, "builtwith": 4}, 4)
+	}
+	if o.ResolveHost == nil {
+		o.ResolveHost = core.DNSResolveHost
+	}
+	if o.ResolveMx == nil {
+		o.ResolveMx = core.DNSResolveMx
+	}
+	return &Runner{o: o, limiter: l, jobs: map[string]*job{}, pending: map[string]*pendingRun{}}
+}
+
+// RunStatus is a column's run progress.
+type RunStatus struct {
+	Running bool `json:"running"`
+	Done    int  `json:"done"`
+	Total   int  `json:"total"`
+}
+
+// Status is a column's run progress.
+func (r *Runner) Status(columnID string) RunStatus {
+	r.mu.Lock()
+	j := r.jobs[columnID]
+	r.mu.Unlock()
+	if j == nil {
+		return RunStatus{}
+	}
+	return RunStatus{Running: true, Done: j.progress(), Total: j.total}
+}
+
+// Wait waits for a column's current run, and the follow-up run of rows queued meanwhile.
+func (r *Runner) Wait(columnID string) {
+	for {
+		r.mu.Lock()
+		j := r.jobs[columnID]
+		r.mu.Unlock()
+		if j == nil {
+			return
+		}
+		<-j.end
+	}
+}
+
+// Dependencies are the column ids an enrichment, AI or HTTP column reads from.
+func Dependencies(column core.Column, columns []core.Column) []string {
+	cfg := column.Config
+	switch cfg.Type {
+	case "enrich":
+		out := []string{}
+		for _, id := range cfg.Inputs {
+			out = append(out, id)
+		}
+		return out
+	case "ai", "http":
+		byName := map[string]string{}
+		for _, c := range columns {
+			if _, ok := byName[strings.ToLower(c.Name)]; !ok {
+				byName[strings.ToLower(c.Name)] = c.ID
+			}
+		}
+		// Later columns with the same name win, as a JavaScript Map built in order does.
+		for _, c := range columns {
+			byName[strings.ToLower(c.Name)] = c.ID
+		}
+		var refs []string
+		if cfg.Type == "ai" {
+			refs = core.TemplateRefs(cfg.Prompt)
+		} else {
+			refs, _ = core.HTTPRefs(cfg)
+		}
+		out := []string{}
+		for _, n := range refs {
+			if id, ok := byName[strings.ToLower(n)]; ok {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	return []string{}
+}
+
+func hasValue(row core.Row, id string) bool {
+	if id == "" {
+		return false
+	}
+	c, ok := row.Cells[id]
+	return ok && strings.TrimSpace(c.Str()) != ""
+}
+
+// Ready is true when a row has what the column needs, so running it won't just say "missing input".
+func Ready(column core.Column, columns []core.Column, row core.Row) bool {
+	cfg := column.Config
+	switch cfg.Type {
+	case "enrich":
+		recipe, ok := core.Recipes[cfg.Recipe]
+		if !ok {
+			return false
+		}
+		for _, in := range recipe.Inputs {
+			if in.Required && !hasValue(row, cfg.Inputs[in.Name]) {
+				return false
+			}
+		}
+		return true
+	case "http":
+		for _, d := range Dependencies(column, columns) {
+			if !hasValue(row, d) {
+				return false
+			}
+		}
+		return true
+	case "ai":
+		deps := Dependencies(column, columns)
+		if len(deps) == 0 {
+			for id := range row.Cells {
+				if hasValue(row, id) {
+					return true
+				}
+			}
+			return false
+		}
+		for _, d := range deps {
+			if !hasValue(row, d) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func (r *Runner) emit(tableID string, e Event) { r.o.Bus.Emit(tableID, e) }
+
+func (r *Runner) setCell(tableID, rowID, columnID string, cell core.Cell) {
+	if err := r.o.Store.SetCell(rowID, columnID, cell); err != nil {
+		log.Printf("saving cell %s/%s: %v", rowID, columnID, err)
+	}
+	c := cell
+	r.emit(tableID, Event{Type: "cell", RowID: rowID, ColumnID: columnID, Cell: &c})
+}
+
+func (r *Runner) rows(tableID string, ids []string) []core.Row {
+	if ids == nil {
+		rows, _ := r.o.Store.ListRows(tableID)
+		return rows
+	}
+	out := []core.Row{}
+	for _, id := range ids {
+		if row, _ := r.o.Store.GetRow(id); row != nil {
+			out = append(out, *row)
+		}
+	}
+	return out
+}
+
+// AutoRun starts auto-run columns for rows that were just added (changed nil) or whose cells in
+// the changed columns just changed. Only columns with autoRun on, only rows that have the inputs,
+// and never over a value typed in by hand.
+func (r *Runner) AutoRun(tableID string, rowIDs []string, changed map[string]bool, depth int) {
+	if len(rowIDs) == 0 || depth > maxChainDepth {
+		return
+	}
+	columns, _ := r.o.Store.ListColumns(tableID)
+	var auto []core.Column
+	for _, c := range columns {
+		if core.IsRunnable(c.Config.Type) && c.Config.AutoRun {
+			auto = append(auto, c)
+		}
+	}
+	if len(auto) == 0 {
+		return
+	}
+	rows := r.rows(tableID, rowIDs)
+	for _, col := range auto {
+		if changed != nil {
+			hit := false
+			for _, d := range Dependencies(col, columns) {
+				hit = hit || changed[d]
+			}
+			if !hit {
+				continue
+			}
+		}
+		var ids []string
+		for _, row := range rows {
+			cell, has := row.Cells[col.ID]
+			if has && cell.Meta != nil && cell.Meta.Provider == "manual" && cell.Str() != "" {
+				continue
+			}
+			if !Ready(col, columns, row) {
+				continue
+			}
+			// New rows: only fill what's empty. Changed inputs: the old answer is stale.
+			if changed == nil && (cell.Str() != "" || cell.Status == "queued" || cell.Status == "running") {
+				continue
+			}
+			ids = append(ids, row.ID)
+		}
+		if len(ids) > 0 {
+			r.schedule(tableID, col.ID, ids, depth)
+		}
+	}
+}
+
+func (r *Runner) schedule(tableID, columnID string, rowIDs []string, depth int) {
+	r.mu.Lock()
+	if r.jobs[columnID] != nil {
+		p := r.pending[columnID]
+		if p == nil {
+			p = &pendingRun{tableID: tableID, seen: map[string]bool{}, depth: depth}
+			r.pending[columnID] = p
+		}
+		for _, id := range rowIDs {
+			if !p.seen[id] {
+				p.seen[id] = true
+				p.rowIDs = append(p.rowIDs, id)
+			}
+		}
+		p.depth = max(p.depth, depth)
+		r.mu.Unlock()
+		return
+	}
+	r.mu.Unlock()
+	if _, err := r.Run(tableID, columnID, RunOptions{Mode: "all", RowIDs: rowIDs, Depth: depth}); err != nil {
+		log.Printf("auto-run of column %s: %v", columnID, err)
+	}
+}
+
+// Stop stops a column's run; its cells go back to what they held.
+func (r *Runner) Stop(columnID string) {
+	r.mu.Lock()
+	j := r.jobs[columnID]
+	r.mu.Unlock()
+	if j != nil {
+		j.cancel()
+	}
+}
+
+// RecomputeFormulas recomputes formula columns for the rows (all rows when nil) and returns the
+// formula columns that changed.
+func (r *Runner) RecomputeFormulas(tableID string, rowIDs []string) map[string]bool {
+	changed := map[string]bool{}
+	columns, _ := r.o.Store.ListColumns(tableID)
+	var formulas []core.Column
+	for _, c := range columns {
+		if c.Config.Type == "formula" {
+			formulas = append(formulas, c)
+		}
+	}
+	if len(formulas) == 0 {
+		return changed
+	}
+	for _, row := range r.rows(tableID, rowIDs) {
+		for _, col := range formulas {
+			value := core.EvaluateFormula(col.Config, columns, row)
+			// Unchanged: skip. A missing cell is always written, as the TypeScript server did.
+			if prev, had := row.Cells[col.ID]; had && (value == "" && prev.Value == nil || value != "" && prev.Str() == value) {
+				continue
+			}
+			cell := core.Cell{Status: "empty"}
+			if value != "" {
+				v := value
+				cell = core.Cell{Value: &v, Status: "done"}
+			}
+			row.Cells[col.ID] = cell // later formulas in this row can read it
+			r.setCell(tableID, row.ID, col.ID, cell)
+			changed[col.ID] = true
+		}
+	}
+	return changed
+}
+
+// ErrColumnBusy is returned when a column is already running.
+var ErrColumnBusy = errors.New("this column is already running")
+
+// Run starts a run in the background and returns how many rows were queued.
+func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
+	column, _ := r.o.Store.GetColumn(columnID)
+	if column == nil || column.TableID != tableID {
+		return 0, errors.New("column not found")
+	}
+	switch column.Config.Type {
+	case "text":
+		return 0, errors.New("text columns have nothing to run")
+	case "formula":
+		r.RecomputeFormulas(tableID, o.RowIDs)
+		return 0, nil
+	}
+	r.mu.Lock()
+	if r.jobs[columnID] != nil {
+		r.mu.Unlock()
+		return 0, ErrColumnBusy
+	}
+	// Hold the slot while choosing rows, so two callers can't both start this column.
+	ctx, cancel := context.WithCancel(context.Background())
+	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{})}
+	r.jobs[columnID] = j
+	r.mu.Unlock()
+
+	mode := o.Mode
+	if mode == "" {
+		mode = "empty"
+	}
+	var wanted map[string]bool
+	if o.RowIDs != nil {
+		wanted = map[string]bool{}
+		for _, id := range o.RowIDs {
+			wanted[id] = true
+		}
+	}
+	all, _ := r.o.Store.ListRows(tableID)
+	var rows []core.Row
+	for _, row := range all {
+		if wanted != nil && !wanted[row.ID] {
+			continue
+		}
+		cell, has := row.Cells[columnID]
+		switch mode {
+		case "all":
+		case "errors":
+			if cell.Status != "error" {
+				continue
+			}
+		default:
+			if has && cell.Status != "idle" && cell.Status != "error" && cell.Status != "queued" {
+				continue
+			}
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) == 0 {
+		r.mu.Lock()
+		delete(r.jobs, columnID)
+		r.mu.Unlock()
+		cancel()
+		close(j.end)
+		return 0, nil
+	}
+
+	before := map[string]*string{}
+	for _, row := range rows {
+		old := row.Cells[columnID]
+		before[row.ID] = old.Value
+		old.Status = "queued"
+		r.setCell(tableID, row.ID, columnID, old)
+		j.rowIDs = append(j.rowIDs, row.ID)
+	}
+	j.total = len(rows)
+	r.emit(tableID, Event{Type: "run", ColumnID: columnID, Total: j.total, Running: true})
+
+	go r.finish(tableID, *column, j, before)
+	return len(rows), nil
+}
+
+func (r *Runner) finish(tableID string, column core.Column, j *job, before map[string]*string) {
+	columnID := column.ID
+	func() {
+		defer func() {
+			// Never let a run take the server down; put any cell left mid-flight back to idle.
+			if p := recover(); p != nil {
+				log.Printf("run of column %s failed: %v", columnID, p)
+				rows, _ := r.o.Store.ListRows(tableID)
+				for _, row := range rows {
+					if c, ok := row.Cells[columnID]; ok && (c.Status == "queued" || c.Status == "running") {
+						c.Status = "idle"
+						r.setCell(tableID, row.ID, columnID, c)
+					}
+				}
+			}
+		}()
+		r.process(tableID, column, j)
+	}()
+
+	r.mu.Lock()
+	delete(r.jobs, columnID)
+	aborted := j.ctx.Err() != nil
+	waiting := r.pending[columnID]
+	delete(r.pending, columnID) // a stop cancels what was waiting too
+	r.mu.Unlock()
+	j.cancel()
+	r.emit(tableID, Event{Type: "run", ColumnID: columnID, Done: j.progress(), Total: j.total})
+	defer close(j.end)
+	if aborted {
+		return
+	}
+	// Rows that asked while this run was busy go next.
+	if waiting != nil {
+		if _, err := r.Run(waiting.tableID, columnID, RunOptions{Mode: "all", RowIDs: waiting.rowIDs, Depth: waiting.depth}); err != nil {
+			log.Printf("queued auto-run of column %s failed: %v", columnID, err)
+		}
+	}
+	// Columns that read this one can now run for the rows whose value changed.
+	var changedRows []string
+	for _, id := range j.rowIDs {
+		row, _ := r.o.Store.GetRow(id)
+		var now *string
+		if row != nil {
+			if c, ok := row.Cells[columnID]; ok {
+				now = c.Value
+			}
+		}
+		if !sameValue(now, before[id]) {
+			changedRows = append(changedRows, id)
+		}
+	}
+	if len(changedRows) > 0 {
+		changed := r.RecomputeFormulas(tableID, changedRows)
+		changed[columnID] = true
+		r.AutoRun(tableID, changedRows, changed, j.depth+1)
+	}
+}
+
+func sameValue(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
+// RunAll runs every enrichment, AI and HTTP column left to right, each on its empty cells.
+func (r *Runner) RunAll(tableID string) {
+	columns, _ := r.o.Store.ListColumns(tableID)
+	for _, col := range columns {
+		if col.Config.Type == "formula" {
+			r.RecomputeFormulas(tableID, nil)
+		}
+		if !core.IsRunnable(col.Config.Type) {
+			continue
+		}
+		_, _ = r.Run(tableID, col.ID, RunOptions{Mode: "empty"}) // already running: just wait for it
+		r.Wait(col.ID)
+	}
+}
+
+func (r *Runner) process(tableID string, column core.Column, j *job) {
+	var researcher Researcher
+	if column.Config.Type == "ai" {
+		var err error
+		if r.o.MakeResearcher == nil {
+			err = errors.New("AI columns are off on this server")
+		} else {
+			researcher, err = r.o.MakeResearcher(r.o.Settings.AnthropicKey())
+		}
+		if err != nil {
+			// No usable credentials: fail every queued cell with a fix-it message.
+			msg := NoKeyMessage + " (" + err.Error() + ")"
+			at := store.NowISO()
+			for _, id := range j.rowIDs {
+				cell := core.Cell{Status: "error", Meta: &core.CellMeta{Error: msg, UpdatedAt: at}}
+				r.logRun(id, column.ID, cell, j.refresh, 0)
+				if j.refresh {
+					row, _ := r.o.Store.GetRow(id)
+					var old *core.Cell
+					if row != nil {
+						if c, ok := row.Cells[column.ID]; ok {
+							old = &c
+						}
+					}
+					cell = core.MergeRefresh(old, cell, at)
+				}
+				r.setCell(tableID, id, column.ID, cell)
+				j.mu.Lock()
+				j.done++
+				j.mu.Unlock()
+			}
+			return
+		}
+	}
+	queue := make(chan string, len(j.rowIDs))
+	for _, id := range j.rowIDs {
+		queue <- id
+	}
+	close(queue)
+	n := r.o.Concurrency
+	if n <= 0 {
+		n = 8
+	}
+	n = min(n, len(j.rowIDs))
+	var wg sync.WaitGroup
+	var panicked any
+	var pmu sync.Mutex
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				if p := recover(); p != nil {
+					pmu.Lock()
+					panicked = p
+					pmu.Unlock()
+				}
+			}()
+			for id := range queue {
+				if j.ctx.Err() != nil {
+					row, _ := r.o.Store.GetRow(id)
+					var old *core.Cell
+					if row != nil {
+						if c, ok := row.Cells[column.ID]; ok {
+							old = &c
+						}
+					}
+					r.restore(tableID, id, column.ID, old)
+					continue
+				}
+				r.processRow(tableID, column, id, j, researcher)
+				j.mu.Lock()
+				j.done++
+				done := j.done
+				j.mu.Unlock()
+				r.emit(tableID, Event{Type: "run", ColumnID: column.ID, Done: done, Total: j.total, Running: true})
+			}
+		}()
+	}
+	wg.Wait()
+	if panicked != nil {
+		panic(panicked)
+	}
+}
+
+// logRun keeps a finished run in the cell's history.
+func (r *Runner) logRun(rowID, columnID string, cell core.Cell, refresh bool, ms float64) {
+	m := core.CellMeta{}
+	if cell.Meta != nil {
+		m = *cell.Meta
+	}
+	kind := "run"
+	if refresh {
+		kind = "refresh"
+	}
+	at := m.UpdatedAt
+	if at == "" {
+		at = store.NowISO()
+	}
+	run := core.CellRun{At: at, Kind: kind, Status: cell.Status, Value: cell.Value, Provider: m.Provider, Error: m.Error, Ms: &ms}
+	if m.Credits != 0 {
+		c := m.Credits
+		run.Credits = &c
+	}
+	if err := r.o.Store.LogCellRun(rowID, columnID, run); err != nil {
+		log.Printf("logging run of %s/%s: %v", rowID, columnID, err)
+	}
+}
+
+// restore puts a stopped cell back to what it held before the run.
+func (r *Runner) restore(tableID, rowID, columnID string, cell *core.Cell) {
+	if cell != nil && cell.Str() != "" {
+		c := *cell
+		c.Status = "done"
+		r.setCell(tableID, rowID, columnID, c)
+		return
+	}
+	r.setCell(tableID, rowID, columnID, core.Cell{Status: "idle"})
+}
+
+var notFound = regexp.MustCompile(`(?i)^not found\.?$`)
+
+func msSince(t time.Time) float64 { return math.Round(float64(time.Since(t).Microseconds()) / 1000) }
+
+type cacheAdapter struct {
+	r       *Runner
+	refresh bool
+}
+
+func (c cacheAdapter) Get(key string) (core.ProviderResult, bool) {
+	if c.refresh {
+		return core.ProviderResult{}, false
+	}
+	ttl := c.r.o.CacheTTL
+	if ttl == 0 {
+		ttl = 30 * 24 * time.Hour
+	}
+	return c.r.o.Store.GetCached(key, ttl)
+}
+
+func (c cacheAdapter) Set(key string, v core.ProviderResult) {
+	if err := c.r.o.Store.SetCached(key, v); err != nil {
+		log.Printf("caching %s: %v", key, err)
+	}
+}
+
+func (r *Runner) providerContext() core.ProviderContext {
+	return core.ProviderContext{Fetch: r.o.Fetch, Keys: r.o.Settings.ProviderKeys(), ResolveMx: r.o.ResolveMx, ResolveHost: r.o.ResolveHost}
+}
+
+func (r *Runner) processRow(tableID string, column core.Column, rowID string, j *job, researcher Researcher) {
+	// Re-read the row and columns: earlier columns may have filled inputs meanwhile.
+	row, _ := r.o.Store.GetRow(rowID)
+	if row == nil {
+		return
+	}
+	ctx := j.ctx
+	var old *core.Cell
+	if c, ok := row.Cells[column.ID]; ok {
+		old = &c
+	}
+	columns, _ := r.o.Store.ListColumns(tableID)
+	running := core.Cell{Status: "running"}
+	if old != nil {
+		running = *old
+		running.Status = "running"
+	}
+	r.setCell(tableID, rowID, column.ID, running)
+	updatedAt := store.NowISO()
+	started := time.Now()
+	// A scheduled re-run merges with the value already there (see MergeRefresh).
+	put := func(cell core.Cell) {
+		r.logRun(rowID, column.ID, cell, j.refresh, msSince(started))
+		if !j.refresh {
+			r.setCell(tableID, rowID, column.ID, cell)
+			return
+		}
+		merged := core.MergeRefresh(old, cell, updatedAt)
+		rule := column.Config.Signal
+		if rule != nil && merged.Meta != nil && merged.Meta.ChangedAt == updatedAt && merged.Str() != "" &&
+			core.SignalFires(*rule, merged.Meta.Previous, merged.Str()) {
+			meta := *merged.Meta
+			meta.SignalAt = updatedAt
+			merged.Meta = &meta
+			r.setCell(tableID, rowID, column.ID, merged)
+			if r.o.OnSignal != nil {
+				r.o.OnSignal(SignalInput{TableID: tableID, ColumnID: column.ID, RowID: rowID, Previous: meta.Previous, Value: merged.Str(), At: updatedAt})
+			}
+			return
+		}
+		r.setCell(tableID, rowID, column.ID, merged)
+	}
+	fail := func(err error) {
+		if ctx.Err() != nil {
+			r.restore(tableID, rowID, column.ID, old)
+			return
+		}
+		put(core.Cell{Status: "error", Meta: &core.CellMeta{Error: err.Error(), UpdatedAt: updatedAt}})
+	}
+	str := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+
+	cfg := column.Config
+	switch cfg.Type {
+	case "enrich":
+		input := map[string]string{}
+		for name, colID := range cfg.Inputs {
+			c := row.Cells[colID]
+			input[name] = c.Str()
+		}
+		pc := r.providerContext()
+		res := core.RunWaterfall(ctx, core.WaterfallOptions{
+			Recipe: cfg.Recipe, Output: cfg.Output, Input: input, Providers: cfg.Providers, MinConfidence: cfg.MinConfidence,
+			PC: &pc, Cache: cacheAdapter{r, j.refresh}, Limiter: r.limiter,
+		})
+		if ctx.Err() != nil {
+			r.restore(tableID, rowID, column.ID, old)
+			return
+		}
+		status := "empty"
+		if res.Value != "" {
+			status = "done"
+		} else if res.Error != "" && !strings.HasPrefix(res.Error, "missing input") {
+			status = "error"
+		}
+		put(core.Cell{Value: str(res.Value), Status: status, Meta: &core.CellMeta{
+			Provider: res.Provider, Attempts: res.Attempts, Credits: res.Credits, Confidence: res.Confidence,
+			LowConfidence: res.LowConfidence, Error: res.Error, UpdatedAt: updatedAt,
+		}})
+
+	case "ai":
+		if researcher == nil {
+			return
+		}
+		values := core.RowValuesByName(columns, *row)
+		refs := core.TemplateRefs(cfg.Prompt)
+		lower := map[string]string{}
+		for k, v := range values {
+			lower[strings.ToLower(k)] = v
+		}
+		if len(refs) > 0 {
+			missing := true
+			for _, ref := range refs {
+				if lower[strings.ToLower(ref)] != "" {
+					missing = false
+				}
+			}
+			if missing {
+				put(core.Cell{Status: "empty", Meta: &core.CellMeta{Error: "missing input", UpdatedAt: updatedAt}})
+				return
+			}
+		}
+		model := cfg.Model
+		if model == "" {
+			model = r.o.Settings.AIModel()
+		}
+		callStart := time.Now()
+		var out ResearchResult
+		err := r.limiter(ctx, "ai", func() error {
+			var err error
+			out, err = researcher.Research(ctx, ResearchRequest{Prompt: core.RenderTemplate(cfg.Prompt, values), WebSearch: cfg.WebSearch, Model: model, Effort: cfg.Effort})
+			return err
+		})
+		if err != nil {
+			fail(err)
+			return
+		}
+		miss := out.Text == "" || notFound.MatchString(out.Text)
+		cell := core.Cell{Status: "done", Value: str(out.Text)}
+		outcome := "hit"
+		if miss {
+			cell = core.Cell{Status: "empty"}
+			outcome = "miss"
+		}
+		sources := out.Sources
+		if sources == nil {
+			sources = []string{}
+		}
+		cell.Meta = &core.CellMeta{Provider: "claude", Sources: sources, UpdatedAt: updatedAt,
+			Attempts: []core.Attempt{{Provider: "claude", Outcome: outcome, Ms: msSince(callStart), Credits: 0}}}
+		put(cell)
+
+	case "http":
+		callStart := time.Now()
+		var res core.HTTPRunResult
+		err := r.limiter(ctx, "http", func() error {
+			var err error
+			res, err = core.RunHTTPRequest(ctx, cfg, core.RowValuesByName(columns, *row), &core.HTTPRunContext{
+				ProviderContext: r.providerContext(), Secret: r.o.Settings.Secret, RetryBase: r.o.HTTPRetryBase,
+			})
+			return err
+		})
+		if err != nil {
+			fail(err)
+			return
+		}
+		ms := msSince(callStart)
+		if len(res.Missing) > 0 {
+			put(core.Cell{Status: "empty", Meta: &core.CellMeta{Error: "missing input: " + strings.Join(res.Missing, ", "), UpdatedAt: updatedAt}})
+			return
+		}
+		cell := core.Cell{Value: res.Value, Status: "empty"}
+		outcome := "miss"
+		if res.Value != nil && *res.Value != "" {
+			cell.Status, outcome = "done", "hit"
+		} else {
+			cell.Value = nil
+		}
+		cell.Meta = &core.CellMeta{Provider: "http", Sources: []string{res.URL}, Raw: res.Raw, UpdatedAt: updatedAt,
+			Attempts: []core.Attempt{{Provider: "http", Outcome: outcome, Ms: ms, Credits: 0}}}
+		put(cell)
+	}
+}
+
+// PreviewResult is an HTTP column's request tried on one row.
+type PreviewResult struct {
+	Value    *string  `json:"value,omitempty"`
+	Status   int      `json:"status,omitempty"`
+	URL      string   `json:"url,omitempty"`
+	Missing  []string `json:"missing,omitempty"`
+	Raw      string   `json:"raw,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	RowLabel string   `json:"rowLabel,omitempty"`
+}
+
+// PreviewHTTP runs an HTTP config on the first row that has its inputs, without saving anything.
+func (r *Runner) PreviewHTTP(ctx context.Context, tableID string, cfg core.ColumnConfig) PreviewResult {
+	columns, _ := r.o.Store.ListColumns(tableID)
+	fake := core.Column{ID: "preview", TableID: tableID, Name: "preview", Type: "http", Config: cfg}
+	rows, _ := r.o.Store.ListRows(tableID)
+	for i, row := range rows {
+		if !Ready(fake, columns, row) {
+			continue
+		}
+		label := "Row " + strconv.Itoa(i+1)
+		retries := 0
+		res, err := core.RunHTTPRequest(ctx, cfg, core.RowValuesByName(columns, row), &core.HTTPRunContext{
+			ProviderContext: core.ProviderContext{Fetch: r.o.Fetch, ResolveHost: r.o.ResolveHost, Timeout: 10 * time.Second},
+			Secret:          r.o.Settings.Secret, Retries: &retries,
+		})
+		if err != nil {
+			return PreviewResult{Error: err.Error(), RowLabel: label}
+		}
+		return PreviewResult{Value: res.Value, Status: res.Status, URL: res.URL, Missing: res.Missing, Raw: res.Raw, RowLabel: label}
+	}
+	return PreviewResult{Error: "No row has all the columns this request uses yet."}
+}

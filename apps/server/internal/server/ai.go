@@ -1,0 +1,137 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/anthropics/anthropic-sdk-go/packages/param"
+	"github.com/anthropics/anthropic-sdk-go/shared/constant"
+)
+
+// ResearchRequest is one AI cell.
+type ResearchRequest struct {
+	Prompt    string
+	WebSearch bool
+	Model     string
+	Effort    string // low, medium, high or ""
+}
+
+// ResearchResult is the model's answer and the pages it cited.
+type ResearchResult struct {
+	Text    string
+	Sources []string
+}
+
+// Researcher fills an AI cell. The ctx ends when the run is stopped.
+type Researcher interface {
+	Research(ctx context.Context, req ResearchRequest) (ResearchResult, error)
+}
+
+const researchSystem = `You fill in one cell of a sales research spreadsheet.
+Answer with only the value for the cell: no preamble, no restating the question, no markdown headings.
+Keep it short (a phrase or one to three sentences) unless the request asks for more.
+If you can't find a reliable answer, reply exactly: Not found
+Never invent people, numbers, emails or URLs.`
+
+// NoKeyMessage tells a spreadsheet user how to give Dust an Anthropic key.
+const NoKeyMessage = "No Anthropic API key: add one in Settings or set ANTHROPIC_API_KEY"
+
+var credentialsError = regexp.MustCompile(`(?i)resolve authentication method|apiKey|authToken|x-api-key`)
+
+// ExplainAuthError turns the SDK's credential errors into something a spreadsheet user can act on,
+// and passes other errors through unchanged.
+func ExplainAuthError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var apiErr *anthropic.Error
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return errors.New("Anthropic rejected the API key: check it in Settings")
+		case http.StatusForbidden:
+			return errors.New("This Anthropic key can't use that model")
+		}
+		return err
+	}
+	if credentialsError.MatchString(err.Error()) {
+		return errors.New(NoKeyMessage)
+	}
+	return err
+}
+
+// ClaudeResearcher answers with Claude, optionally searching the web.
+type ClaudeResearcher struct {
+	client anthropic.Client
+}
+
+// NewClaudeResearcher uses apiKey, or without one ANTHROPIC_API_KEY. Extra options are for tests.
+func NewClaudeResearcher(apiKey string, opts ...option.RequestOption) (*ClaudeResearcher, error) {
+	if apiKey != "" {
+		opts = append([]option.RequestOption{option.WithAPIKey(apiKey)}, opts...)
+	}
+	return &ClaudeResearcher{client: anthropic.NewClient(opts...)}, nil
+}
+
+// Research asks Claude for one cell.
+func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (ResearchResult, error) {
+	messages := []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(req.Prompt))}
+	params := anthropic.BetaMessageNewParams{
+		Model:     anthropic.Model(req.Model),
+		MaxTokens: 16000,
+		System:    []anthropic.BetaTextBlockParam{{Text: researchSystem}},
+		// Retry a safety decline on another model instead of failing the cell.
+		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
+		Fallbacks: anthropic.BetaFallbacksParamUnion{OfDefault: constant.ValueOf[constant.Default]()},
+	}
+	if req.WebSearch {
+		params.Tools = []anthropic.BetaToolUnionParam{{OfWebSearchTool20260318: &anthropic.BetaWebSearchTool20260318Param{MaxUses: param.NewOpt[int64](5)}}}
+	}
+	if req.Effort != "" {
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffort(req.Effort)}
+	}
+	send := func() (*anthropic.BetaMessage, error) {
+		params.Messages = messages
+		msg, err := r.client.Beta.Messages.New(ctx, params)
+		return msg, ExplainAuthError(err)
+	}
+	msg, err := send()
+	// Server tools can pause a long turn; send it back unchanged to resume.
+	for i := 0; err == nil && i < 5 && msg.StopReason == anthropic.BetaStopReasonPauseTurn; i++ {
+		if msg.Container.ID != "" {
+			params.Container = anthropic.BetaMessageNewParamsContainerUnion{OfString: param.NewOpt(msg.Container.ID)}
+		}
+		messages = append(messages, msg.ToParam())
+		msg, err = send()
+	}
+	if err != nil {
+		return ResearchResult{}, err
+	}
+	switch msg.StopReason {
+	case anthropic.BetaStopReasonRefusal:
+		return ResearchResult{}, errors.New("the model declined this request")
+	case anthropic.BetaStopReasonPauseTurn:
+		return ResearchResult{}, errors.New("research did not finish")
+	}
+	var text strings.Builder
+	sources := []string{}
+	seen := map[string]bool{}
+	for _, b := range msg.Content {
+		if b.Type != "text" {
+			continue
+		}
+		text.WriteString(b.Text)
+		for _, c := range b.Citations {
+			if c.URL != "" && !seen[c.URL] && len(sources) < 5 {
+				seen[c.URL] = true
+				sources = append(sources, c.URL)
+			}
+		}
+	}
+	return ResearchResult{Text: strings.TrimSpace(text.String()), Sources: sources}, nil
+}

@@ -1,0 +1,310 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+)
+
+// The JSON a column config arrives as, decoded with encoding/json: strings, float64s, bools,
+// []any and map[string]any.
+
+func signalOf(v any) (*core.SignalRule, error) {
+	if v == nil || v == "" {
+		return nil, nil
+	}
+	r, _ := v.(map[string]any)
+	when := ""
+	ids := []string{}
+	for _, w := range core.SignalWhen {
+		ids = append(ids, w.ID)
+		if r != nil && r["when"] == w.ID {
+			when = w.ID
+		}
+	}
+	if when == "" {
+		return nil, fmt.Errorf(`signal: "when" must be one of: %s`, strings.Join(ids, ", "))
+	}
+	rule := &core.SignalRule{When: when}
+	if pct, ok := r["minChangePct"]; ok && pct != nil {
+		n, isNum := pct.(float64)
+		if !isNum || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > 10_000 {
+			return nil, errors.New("signal: minChangePct must be a number from 0 to 10000")
+		}
+		if when != "changed" && n > 0 {
+			rule.MinChangePct = &n
+		}
+	} else if ok {
+		return nil, errors.New("signal: minChangePct must be a number from 0 to 10000")
+	}
+	return rule, nil
+}
+
+func refreshOf(v any) (string, error) {
+	if v == nil || v == "" || v == "never" {
+		return "", nil
+	}
+	ids := []string{}
+	for _, r := range core.RefreshEvery {
+		if r.ID == v {
+			return r.ID, nil
+		}
+		ids = append(ids, r.ID)
+	}
+	return "", fmt.Errorf("refresh must be one of: %s", strings.Join(ids, ", "))
+}
+
+var (
+	headerName  = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
+	httpURL     = regexp.MustCompile(`(?i)^https?://[^\s/{}]`)
+	extractPath = regexp.MustCompile(`^(\$\.?)?([A-Za-z0-9_-]+|\[\d+\])(\[\d+\])*(\.[A-Za-z0-9_-]+(\[\d+\])*)*$`)
+	lineBreak   = regexp.MustCompile(`[\r\n]`)
+)
+
+// jsString is String(v) as JavaScript writes it, for the few fields read that way.
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return core.JSNumber(fmt.Sprint(x))
+	}
+	return fmt.Sprint(v)
+}
+
+// ValidateColumnConfig checks a column config from the browser and fills in defaults.
+func ValidateColumnConfig(raw any, columns []core.Column) (core.ColumnConfig, error) {
+	c, ok := raw.(map[string]any)
+	if !ok {
+		return core.ColumnConfig{}, errors.New("config is required")
+	}
+	ids := map[string]bool{}
+	for _, col := range columns {
+		ids[col.ID] = true
+	}
+	colRef := func(v any, what string) (string, error) {
+		s, ok := v.(string)
+		if !ok || !ids[s] {
+			return "", fmt.Errorf("%s: pick a column", what)
+		}
+		return s, nil
+	}
+	str := func(k string) (string, bool) { s, ok := c[k].(string); return s, ok }
+	autoRun := c["autoRun"] == true
+	schedule := func(cfg core.ColumnConfig) (core.ColumnConfig, error) {
+		var err error
+		if cfg.Refresh, err = refreshOf(c["refresh"]); err != nil {
+			return core.ColumnConfig{}, err
+		}
+		if cfg.Signal, err = signalOf(c["signal"]); err != nil {
+			return core.ColumnConfig{}, err
+		}
+		return cfg, nil
+	}
+
+	switch c["type"] {
+	case "text":
+		return core.ColumnConfig{Type: "text"}, nil
+
+	case "formula":
+		op, _ := str("op")
+		switch op {
+		case "template":
+			t, ok := str("template")
+			if !ok || strings.TrimSpace(t) == "" {
+				return core.ColumnConfig{}, errors.New("template is empty")
+			}
+			return core.ColumnConfig{Type: "formula", Op: op, Template: t}, nil
+		case "domain", "first_name", "last_name", "lower", "trim":
+			src, err := colRef(c["source"], "source")
+			if err != nil {
+				return core.ColumnConfig{}, err
+			}
+			return core.ColumnConfig{Type: "formula", Op: op, Source: src}, nil
+		}
+		return core.ColumnConfig{}, errors.New("unknown formula")
+
+	case "enrich":
+		id, _ := str("recipe")
+		recipe, ok := core.Recipes[id]
+		if !ok {
+			return core.ColumnConfig{}, errors.New("unknown enrichment")
+		}
+		output, _ := str("output")
+		known := false
+		for _, o := range recipe.Outputs {
+			known = known || o.Name == output
+		}
+		if !known {
+			return core.ColumnConfig{}, errors.New("unknown output for this enrichment")
+		}
+		inputsRaw, _ := c["inputs"].(map[string]any)
+		inputs := map[string]string{}
+		for _, spec := range recipe.Inputs {
+			v := inputsRaw[spec.Name]
+			if v == nil || v == "" {
+				if spec.Required {
+					return core.ColumnConfig{}, fmt.Errorf("%s: pick a column", spec.Label)
+				}
+				continue
+			}
+			ref, err := colRef(v, spec.Label)
+			if err != nil {
+				return core.ColumnConfig{}, err
+			}
+			inputs[spec.Name] = ref
+		}
+		var order []string
+		if list, ok := c["providers"].([]any); ok {
+			for _, p := range list {
+				if s, ok := p.(string); ok {
+					order = append(order, s)
+				}
+			}
+		}
+		if len(order) == 0 {
+			order = recipe.DefaultProviders
+		}
+		providers := []string{}
+		seen := map[string]bool{}
+		for _, p := range order {
+			prov, ok := core.Providers[p]
+			if !ok || !prov.Info().Supports(recipe.ID) {
+				return core.ColumnConfig{}, fmt.Errorf(`%s can't do "%s"`, p, recipe.Label)
+			}
+			if !seen[p] {
+				seen[p] = true
+				providers = append(providers, p)
+			}
+		}
+		cfg := core.ColumnConfig{Type: "enrich", Recipe: recipe.ID, Output: output, Inputs: inputs, Providers: providers, AutoRun: autoRun}
+		if min, ok := c["minConfidence"].(float64); ok && min >= 0 && min <= 100 {
+			cfg.MinConfidence = &min
+		}
+		return schedule(cfg)
+
+	case "ai":
+		prompt, ok := str("prompt")
+		if !ok || strings.TrimSpace(prompt) == "" {
+			return core.ColumnConfig{}, errors.New("prompt is empty")
+		}
+		if utf16Len(prompt) > 8000 {
+			return core.ColumnConfig{}, errors.New("prompt is too long")
+		}
+		cfg := core.ColumnConfig{Type: "ai", Prompt: prompt, WebSearch: truthy(c["webSearch"]), AutoRun: autoRun}
+		if e, _ := str("effort"); e == "low" || e == "medium" || e == "high" {
+			cfg.Effort = e
+		}
+		if m, _ := str("model"); strings.TrimSpace(m) != "" {
+			cfg.Model = strings.TrimSpace(m)
+		}
+		return schedule(cfg)
+
+	case "http":
+		m := "GET"
+		if c["method"] != nil {
+			m = strings.ToUpper(jsString(c["method"]))
+		}
+		method := ""
+		for _, h := range core.HTTPMethods {
+			if h == m {
+				method = h
+			}
+		}
+		if method == "" {
+			return core.ColumnConfig{}, fmt.Errorf("method must be one of %s", strings.Join(core.HTTPMethods, ", "))
+		}
+		u, _ := str("url")
+		u = strings.TrimSpace(u)
+		if !httpURL.MatchString(u) {
+			return core.ColumnConfig{}, errors.New("URL must start with http:// or https:// and a host")
+		}
+		if utf16Len(u) > 4000 {
+			return core.ColumnConfig{}, errors.New("URL is too long")
+		}
+		rawHeaders, _ := c["headers"].([]any)
+		if len(rawHeaders) > 20 {
+			return core.ColumnConfig{}, errors.New("at most 20 headers")
+		}
+		headers := []core.HTTPHeader{}
+		for _, h := range rawHeaders {
+			hm, _ := h.(map[string]any)
+			name := strings.TrimSpace(jsString(hm["name"]))
+			value := jsString(hm["value"])
+			if name == "" && value == "" {
+				continue
+			}
+			if !headerName.MatchString(name) {
+				return core.ColumnConfig{}, fmt.Errorf(`invalid header name: "%s"`, name)
+			}
+			if utf16Len(value) > 4000 || lineBreak.MatchString(value) {
+				return core.ColumnConfig{}, fmt.Errorf("header %s: value is too long or has line breaks", name)
+			}
+			headers = append(headers, core.HTTPHeader{Name: name, Value: value})
+		}
+		cfg := core.ColumnConfig{Type: "http", Method: method, URL: u, Headers: headers, AutoRun: autoRun}
+		if b, ok := str("body"); ok && strings.TrimSpace(b) != "" && method != "GET" && method != "DELETE" {
+			if utf16Len(b) > 20_000 {
+				return core.ColumnConfig{}, errors.New("body is too long")
+			}
+			cfg.Body = &b
+		}
+		extract, _ := str("extract")
+		extract = strings.TrimSpace(extract)
+		if extract != "" && !extractPath.MatchString(extract) {
+			return core.ColumnConfig{}, errors.New("extract path should look like data.company.name or items[0].id")
+		}
+		cfg.Extract = extract
+		names := map[string]bool{}
+		for _, col := range columns {
+			names[strings.ToLower(col.Name)] = true
+		}
+		refs, _ := core.HTTPRefs(cfg)
+		for _, ref := range refs {
+			if !names[strings.ToLower(ref)] {
+				return core.ColumnConfig{}, fmt.Errorf(`no column named "%s"`, ref)
+			}
+		}
+		return schedule(cfg)
+	}
+	return core.ColumnConfig{}, errors.New("unknown column type")
+}
+
+// truthy is JavaScript's Boolean(v) for JSON values.
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	}
+	return true
+}
+
+// utf16Len is a string's JavaScript length.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
