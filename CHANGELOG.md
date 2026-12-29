@@ -13,6 +13,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **AI prompt presets:** start an AI column from Summarise, Categorise, Personalised opener, Fit score, Seniority or
+  Extract from text. The prompt is filled in with the table's own columns; what only you can decide is left in
+  `<angle brackets>`. MCP agents get them from `list_enrichments` and pass `ai.preset` to `add_column`.
+- **Run history per cell:** each run, scheduled re-run and edit of an enrichment, AI or HTTP cell is kept (the last 20),
+  with its value or error, source, time taken and credits. Shown in the cell panel, served at
+  `GET /api/tables/:id/rows/:rowId/history?column=`, and in MCP `get_cell`.
 - **MCP server** at `/mcp`: Claude Code, Claude Desktop, Cursor and other MCP clients can list, read and write
   tables (upsert by a key column), add formula, enrichment, AI and HTTP columns by name, run them and wait for the
   result. Same token as the API; without one it only answers localhost (`DUST_ALLOWED_HOSTS` adds names).

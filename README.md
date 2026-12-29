@@ -68,7 +68,8 @@ columns, and order the providers. Reorder, disable, and set a minimum confidence
 
 ### 🔎 See where every value came from
 Click any cell for its full trail: each provider that was tried, in order, what it returned, its
-confidence, how long it took and the credits it cost. Re-run a single cell in one click.
+confidence, how long it took and the credits it cost. Its history keeps the last 20 runs, re-runs and edits, so
+you can see what it said before. Re-run a single cell in one click.
 
 </td>
 </tr>
@@ -80,8 +81,9 @@ confidence, how long it took and the credits it cost. Re-run a single cell in on
 <td width="50%" valign="top">
 
 ### ✨ AI research columns
-Write a prompt with `{{Column}}` references. Each row gets its own answer from Claude, with optional web search,
-adjustable effort, and source links kept with the cell.
+Write a prompt with `{{Column}}` references, or start from a preset (summarise, categorise, personalised opener,
+fit score, seniority, extract from text) filled in with your own columns. Each row gets its own answer from Claude,
+with optional web search, adjustable effort, and source links kept with the cell.
 
 </td>
 <td width="50%" valign="top">
@@ -293,9 +295,9 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | Tool | What it does |
 | --- | --- |
 | `list_tables`, `describe_table` | Tables, their columns (what each computes or calls) and how full each column is |
-| `read_rows`, `get_cell` | Rows a page at a time with a simple filter; one cell in full, with its source, confidence and waterfall |
+| `read_rows`, `get_cell` | Rows a page at a time with a simple filter; one cell in full, with its source, confidence, waterfall and recent runs |
 | `create_table`, `write_rows`, `update_cell` | Make a table, add rows or update them by a key column (blanks never clear a value), fix one cell |
-| `list_enrichments`, `add_column` | What can run and which providers have keys; add a formula, enrichment, AI or HTTP column |
+| `list_enrichments`, `add_column` | What can run, which providers have keys and the AI prompt presets; add a formula, enrichment, AI or HTTP column |
 | `run_column`, `run_status` | Run a column on empty, all or failed cells, wait for it, and report filled / empty / failed |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
@@ -407,7 +409,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts
 - [x] MCP server, so Claude and coding agents can read and fill tables
-- [ ] AI prompt presets and per-cell run history
+- [x] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.

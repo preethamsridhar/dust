@@ -11,7 +11,7 @@
 // change goes through ./ops.ts, so it behaves exactly like the same change in the app.
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { providerList, recipeList, RECIPES, type Cell, type Column, type ColumnConfig, type RecipeId, type Row, type Table } from "@dust/core";
+import { AI_PRESETS, fillAiPreset, providerList, recipeList, RECIPES, type Cell, type Column, type ColumnConfig, type RecipeId, type Row, type Table } from "@dust/core";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import type { Context } from "hono";
 import * as z from "zod/v4";
@@ -156,6 +156,7 @@ export function createMcpServer(d: McpDeps): McpServer {
       previous: m.previous,
       changed_at: m.changedAt,
       attempts: m.attempts?.map((a) => ({ provider: a.provider, outcome: a.outcome, ms: a.ms, cached: a.cached, credits: a.credits, note: a.note })),
+      history: col.config.type === "text" ? undefined : store.listCellRuns(row.id, col.id).slice(0, 10).map((r) => ({ at: r.at, kind: r.kind, status: r.status, value: r.value, source: r.provider, credits: r.credits, error: r.error, ms: r.ms })),
     };
     return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
   };
@@ -270,7 +271,7 @@ export function createMcpServer(d: McpDeps): McpServer {
     {
       title: "Explain a cell",
       description:
-        "Shows one cell in full: its value and status, which provider or source it came from, the confidence, the web sources an AI answer used, every provider tried in the waterfall, and the error if it failed.",
+        "Shows one cell in full: its value and status, which provider or source it came from, the confidence, the web sources an AI answer used, every provider tried in the waterfall, the error if it failed, and its last 10 runs and edits (newest first), so you can see what it said before.",
       inputSchema: z.object({ table: tableArg, row: z.string().describe("Row id"), column: z.string().describe("Column name or id") }),
       annotations: READ,
     },
@@ -287,7 +288,7 @@ export function createMcpServer(d: McpDeps): McpServer {
     {
       title: "List enrichments",
       description:
-        "Lists the enrichments add_column can create (find a work email, enrich a person or a company, verify an email, find a phone, detect a tech stack...), with their inputs and outputs, and which providers are ready (free, or with an API key set). Also says whether AI columns can run.",
+        "Lists the enrichments add_column can create (find a work email, enrich a person or a company, verify an email, find a phone, detect a tech stack...), with their inputs and outputs, and which providers are ready (free, or with an API key set). Also says whether AI columns can run, and lists ready-made AI prompts (ai_presets: summarise, categorise, personalised opener, fit score...) that add_column takes as ai.preset.",
       annotations: READ,
     },
     handle(() => {
@@ -303,6 +304,7 @@ export function createMcpServer(d: McpDeps): McpServer {
           providers: rec.defaultProviders.map((id) => ({ id, name: names.get(id)?.name ?? id, ready: r.providers.get(id) ?? false, free: !names.get(id)?.keyEnv })),
         })),
         ai: { ready: r.ai, model: r.model },
+        ai_presets: AI_PRESETS.map((p) => ({ id: p.id, label: p.label, description: p.description, column_name: p.name, web_search: p.webSearch, prompt: p.template.replace(/\{\{@(\w+)\}\}/g, "{{<$1 column>}}") })),
       };
     }),
   );
@@ -395,7 +397,7 @@ export function createMcpServer(d: McpDeps): McpServer {
     "add_column",
     {
       title: "Add a column",
-      description: `Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
+      description: `Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
       inputSchema: z.object({
         table: tableArg,
         name: z.string().min(1),
@@ -410,7 +412,15 @@ export function createMcpServer(d: McpDeps): McpServer {
             min_confidence: z.number().int().min(0).max(100).optional(),
           })
           .optional(),
-        ai: z.object({ prompt: z.string(), web_search: z.boolean().default(true), model: z.string().optional(), effort: z.enum(["low", "medium", "high"]).optional() }).optional(),
+        ai: z
+          .object({
+            prompt: z.string().optional(),
+            preset: z.string().optional().describe("A preset id from list_enrichments' ai_presets; used when there's no prompt"),
+            web_search: z.boolean().optional().describe("Default: true, or the preset's choice"),
+            model: z.string().optional(),
+            effort: z.enum(["low", "medium", "high"]).optional(),
+          })
+          .optional(),
         http: z
           .object({
             url: z.string(),
@@ -461,10 +471,20 @@ export function createMcpServer(d: McpDeps): McpServer {
           };
           break;
         }
-        case "ai":
-          if (!a.ai) throw need("ai", `{"prompt": "What does {{Company}} sell?", "web_search": true}`);
-          config = { type: "ai", prompt: a.ai.prompt, webSearch: a.ai.web_search, model: a.ai.model, effort: a.ai.effort, ...extra };
+        case "ai": {
+          if (!a.ai || (!a.ai.prompt?.trim() && !a.ai.preset)) throw new ToolError(`an ai column needs a prompt or a preset: {"prompt": "What does {{Company}} sell?"} or {"preset": "summarise"}`);
+          const preset = a.ai.preset && !a.ai.prompt?.trim() ? AI_PRESETS.find((p) => p.id === a.ai!.preset) : undefined;
+          if (a.ai.preset && !a.ai.prompt?.trim() && !preset) throw new ToolError(`no preset "${a.ai.preset}". Presets: ${AI_PRESETS.map((p) => p.id).join(", ")}`);
+          config = {
+            type: "ai",
+            prompt: preset ? fillAiPreset(preset, columns) : a.ai.prompt!,
+            webSearch: a.ai.web_search ?? preset?.webSearch ?? true,
+            model: a.ai.model,
+            effort: a.ai.effort ?? preset?.effort,
+            ...extra,
+          };
           break;
+        }
         case "http":
           if (!a.http) throw need("http", `{"url": "https://api.example.com/companies?domain={{Domain}}", "extract": "data.name"}`);
           config = {
@@ -541,7 +561,7 @@ interface AddColumnArgs {
   type: "text" | "formula" | "enrichment" | "ai" | "http";
   formula?: { op: "template" | "domain" | "first_name" | "last_name" | "lower" | "trim"; source?: string; template?: string };
   enrichment?: { recipe: string; output: string; inputs: Record<string, string>; providers?: string[]; min_confidence?: number };
-  ai?: { prompt: string; web_search: boolean; model?: string; effort?: "low" | "medium" | "high" };
+  ai?: { prompt?: string; preset?: string; web_search?: boolean; model?: string; effort?: "low" | "medium" | "high" };
   http?: { url: string; method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; headers?: Record<string, string>; body?: string; extract?: string };
   auto_run?: boolean;
   schedule?: "hourly" | "daily" | "weekly";

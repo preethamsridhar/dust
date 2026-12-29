@@ -1,5 +1,5 @@
 import type { HookDeliveryInfo } from "./hook.ts";
-import type { Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, SignalItem } from "@dust/core";
+import type { CellRun, Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
 
@@ -121,6 +121,8 @@ export const api = {
     request<Omit<Meta, "recipes" | "auth">>("PUT", "/settings", patch),
 
   tables: () => request<Table[]>("GET", "/tables"),
+  cellHistory: (tableId: string, rowId: string, columnId: string) =>
+    request<{ runs: CellRun[] }>("GET", `/tables/${tableId}/rows/${rowId}/history?column=${encodeURIComponent(columnId)}`).then((r) => r.runs),
   createTable: (name: string) => request<Table>("POST", "/tables", { name }),
   importCsv: (name: string, csv: string) =>
     request<Table>("POST", `/tables/import?name=${encodeURIComponent(name)}`, undefined, csv),

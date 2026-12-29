@@ -559,3 +559,31 @@ test("an agent writes rows over MCP and the open table shows them live", async (
   await expect(cell(page, 2, 4)).toHaveText("Rear Admiral");
   expect(Date.now() - started, "MCP write to visible in the browser").toBeLessThan(1500);
 });
+
+test("an AI preset fills the prompt from the table's columns, and the cell panel keeps each run", async ({ page }) => {
+  await importCsv(page, "Presets", CSV);
+  await page.getByRole("button", { name: "Add column" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^AI research/ }).click();
+  const started = Date.now();
+  await dialog.getByRole("group", { name: "Presets" }).getByRole("button", { name: "Summarise a company" }).click();
+  await expect(dialog.getByLabel("Prompt")).toHaveValue(/\{\{Website\}\}/);
+  expect(Date.now() - started, "preset applied").toBeLessThan(500);
+  await expect(dialog.getByLabel("Column name")).toHaveValue("Summary");
+  await dialog.getByRole("group", { name: "Presets" }).getByRole("button", { name: "Categorise" }).click();
+  await expect(dialog.getByLabel("Column name")).toHaveValue("Category");
+  await expect(dialog.getByText("Replace the parts in <angle brackets>")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  // No Anthropic key in this server: each run fails, and each failure is kept.
+  await expect(cell(page, 1, 4)).toContainText("No Anthropic API key", { timeout: 5000 });
+
+  await cell(page, 1, 4).click();
+  const panel = page.getByRole("complementary", { name: "Cell details" });
+  const history = panel.getByRole("list", { name: "Run history" });
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history).toContainText("Run failed");
+  const rerun = Date.now();
+  await panel.getByRole("button", { name: "Re-run this cell" }).click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  expect(Date.now() - rerun, "re-run shows up in the history").toBeLessThan(1500);
+});

@@ -213,6 +213,33 @@ describe("MCP server", () => {
     expect(status.columns).toEqual([expect.objectContaining({ column: "Summary", running: false, filled: 2, empty: 0, errors: 0 })]);
   });
 
+  it("adds an AI column from a preset and shows a cell's run history", async () => {
+    t = setup();
+    const c = await t.connect();
+    await t.call(c, "create_table", { name: "Accounts", columns: ["Company name", "Website"] });
+    await t.call(c, "write_rows", { table: "Accounts", rows: [{ "Company name": "Acme", Website: "acme.example" }] });
+    const presets = (await t.call(c, "list_enrichments")).ai_presets;
+    expect(presets.map((p: any) => p.id)).toContain("summarise");
+    expect(presets.find((p: any) => p.id === "summarise").prompt).toContain("{{<company column>}}");
+    expect(presets[0]).toEqual(expect.objectContaining({ id: expect.any(String), label: expect.any(String), description: expect.any(String), web_search: expect.any(Boolean) }));
+
+    const col = await t.call(c, "add_column", { table: "Accounts", name: "Summary", type: "ai", ai: { preset: "summarise", web_search: false } });
+    expect(col.prompt).toContain("{{Company name}}");
+    expect(await t.fail(c, "add_column", { table: "Accounts", name: "X", type: "ai", ai: { preset: "nope" } })).toMatch(/no preset "nope".*summarise/s);
+    expect(await t.fail(c, "add_column", { table: "Accounts", name: "Y", type: "ai", ai: {} })).toMatch(/prompt or a preset/);
+
+    await t.call(c, "run_column", { table: "Accounts", column: "Summary" });
+    const row = (await t.call(c, "read_rows", { table: "Accounts" })).rows[0].id;
+    await t.call(c, "update_cell", { table: "Accounts", row, column: "Summary", value: "Makes anvils" });
+    const started = performance.now();
+    const cell = await t.call(c, "get_cell", { table: "Accounts", row, column: "Summary" });
+    expect(performance.now() - started, "get_cell with history").toBeLessThan(COLD_CALL_MS);
+    expect(cell.history.map((h: any) => [h.kind, h.value, h.source])).toEqual([
+      ["edit", "Makes anvils", "mcp"],
+      ["run", expect.any(String), "claude"],
+    ]);
+  });
+
   it("describes tables and enrichments so an agent can plan", async () => {
     t = setup();
     const c = await t.connect();

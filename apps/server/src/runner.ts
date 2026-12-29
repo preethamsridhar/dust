@@ -320,6 +320,7 @@ export class Runner {
         const updatedAt = new Date().toISOString();
         for (const id of rowIds) {
           const cell: Cell = { value: null, status: "error", meta: { error, updatedAt } };
+          this.logRun(id, column.id, cell, job.refresh ? "refresh" : "run", 0);
           const old = this.o.store.getRow(id)?.cells[column.id];
           this.setCell(tableId, id, column.id, job.refresh ? mergeRefresh(old, cell, updatedAt) : cell);
           job.done++;
@@ -342,6 +343,21 @@ export class Runner {
     await Promise.all(Array.from({ length: n }, worker));
   }
 
+  /** Keeps a finished run in the cell's history (see Store.logCellRun). */
+  private logRun(rowId: string, columnId: string, cell: Cell, kind: "run" | "refresh", ms: number) {
+    const m = cell.meta ?? {};
+    this.o.store.logCellRun(rowId, columnId, {
+      at: m.updatedAt ?? new Date().toISOString(),
+      kind,
+      status: cell.status,
+      value: cell.value,
+      provider: m.provider,
+      credits: m.credits || undefined,
+      error: m.error,
+      ms,
+    });
+  }
+
   /** A stopped cell goes back to what it held before the run. */
   private restore(tableId: string, rowId: string, columnId: string, cell: Cell | undefined) {
     this.setCell(tableId, rowId, columnId, cell?.value ? { ...cell, status: "done" } : { value: null, status: "idle" });
@@ -356,8 +372,10 @@ export class Runner {
     const columns = this.o.store.listColumns(tableId);
     this.setCell(tableId, rowId, column.id, { ...old, value: old?.value ?? null, status: "running" });
     const updatedAt = new Date().toISOString();
+    const started = performance.now();
     // A scheduled re-run merges with the value already there (see mergeRefresh).
     const put = (cell: Cell) => {
+      this.logRun(rowId, column.id, cell, job.refresh ? "refresh" : "run", Math.round(performance.now() - started));
       if (!job.refresh) return this.setCell(tableId, rowId, column.id, cell);
       const merged = mergeRefresh(old, cell, updatedAt);
       const rule = "signal" in column.config ? column.config.signal : undefined;

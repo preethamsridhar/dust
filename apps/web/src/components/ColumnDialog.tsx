@@ -1,4 +1,4 @@
-import { isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
+import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
 import { ArrowDown, ArrowUp, Bell, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
@@ -145,6 +145,16 @@ export function ColumnDialog({
     ? { when: signalWhen as SignalRule["when"], ...(signalWhen !== "changed" && signalPct.trim() && pct > 0 ? { minChangePct: pct } : {}) }
     : undefined;
   const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly", ...(signal ? { signal } : {}) } : {};
+
+  /** A ready-made AI prompt, filled with this table's columns. */
+  const [aiPreset, setAiPreset] = useState("");
+  const applyAiPreset = (p: AiPreset) => {
+    setAiPreset(p.id);
+    setPrompt(fillAiPreset(p, others));
+    setWebSearch(p.webSearch);
+    setEffort(p.effort ?? "");
+    if (!name.trim() || AI_PRESETS.some((x) => x.name === name)) setName(p.name);
+  };
 
   const applyPreset = (p: SignalPreset) => {
     setPickSignal(false);
@@ -386,7 +396,28 @@ export function ColumnDialog({
 
       {kind === "ai" && (
         <>
-          <Field label="Prompt" hint="Runs once per row. Click a column to insert it.">
+          {!existing && (
+            <div className="mb-3">
+              <div className="mb-1 text-xs font-medium text-stone-500">Start from a preset</div>
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Presets">
+                {AI_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    title={p.description}
+                    aria-pressed={aiPreset === p.id}
+                    onClick={() => applyAiPreset(p)}
+                    className={cx(
+                      "rounded-full border px-2 py-0.5 text-xs",
+                      aiPreset === p.id ? "border-stone-900 bg-stone-900 text-white" : "border-stone-200 text-stone-700 hover:border-stone-400",
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <Field label="Prompt" hint={/<[^>]+>/.test(prompt) ? "Replace the parts in <angle brackets> with your own, then save." : "Runs once per row. Click a column to insert it."}>
             <textarea
               ref={promptRef}
               className={cx(inputClass, "h-28 py-1.5 font-mono text-[13px] leading-snug")}

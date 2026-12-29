@@ -22,8 +22,8 @@ each other (noted below), so check clay.com for anything that matters to a decis
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Claygent** | AI web-research agent that returns structured data, with a reasoning trace and a prompt builder with rollback | All | 🟡 AI research column: Claude with web search and source citations per cell. No reasoning trace or prompt version history |
-| **Use AI** | Offline AI tasks (categorise, write copy) | All | 🟡 The AI column with web search off does this; no ready-made presets |
+| **Claygent** | AI web-research agent that returns structured data, with a reasoning trace and a prompt builder with rollback | All | 🟡 AI research column: Claude with web search and source citations per cell, and each cell keeps its last 20 answers. No reasoning trace or prompt version history |
+| **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
 | **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ❌ |
 | **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | ❌ |
 
@@ -77,7 +77,7 @@ platform fee. The biggest gaps, in the order they unlock the most:
 2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Then Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks).
 3. ~~**CRM push**~~ Done: HubSpot and Salesforce, and each table has a signed inbound webhook.
 4. ~~**An MCP server**~~ Done: Claude and coding agents can read, fill, enrich and run tables at `/mcp`.
-5. **Prompt presets for AI columns** (categorise, summarise, personalise), plus run history per cell.
+5. ~~**Prompt presets for AI columns**~~ Done: six presets filled with your columns, and each cell keeps its last 20 runs and edits.
 6. **Credit tracking** per column and per run.
 
 Workflows on a canvas, outreach sequencing, ad syncing and website de-anonymization are deliberately left to other

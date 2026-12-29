@@ -1,8 +1,10 @@
 import { prettyJson } from "./HttpFields.tsx";
-import type { Cell, Column } from "@dust/core";
+import type { Cell, CellRun, Column } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Meta } from "../lib/api.ts";
+import { describeRun } from "../lib/history.ts";
+import { timeAgo } from "../lib/signals.ts";
 import { sourceName } from "../lib/source.ts";
 import { Badge, Button } from "./ui.tsx";
 
@@ -21,6 +23,7 @@ export function CellPanel({
   meta,
   onClose,
   onRerun,
+  history,
 }: {
   column: Column;
   cell: Cell | undefined;
@@ -28,8 +31,24 @@ export function CellPanel({
   meta: Meta;
   onClose: () => void;
   onRerun?: () => void;
+  /** Loads the cell's run history; `key` changes when the cell does, so it reloads after a run. */
+  history?: { key: string; load: () => Promise<CellRun[]> };
 }) {
   const [copied, setCopied] = useState(false);
+  const [runs, setRuns] = useState<CellRun[] | null>(null);
+  const historyKey = history?.key;
+  useEffect(() => {
+    if (!history) return setRuns(null);
+    let live = true;
+    history.load().then(
+      (r) => live && setRuns(r),
+      () => live && setRuns(null),
+    );
+    return () => {
+      live = false;
+    };
+    // Reload when the cell changes (its key), not on every render.
+  }, [historyKey]);
   const m = cell?.meta;
   const name = (id: string) => sourceName(id, meta.providers);
   const isUrl = cell?.value && /^https?:\/\//.test(cell.value);
@@ -155,6 +174,34 @@ export function CellPanel({
             <summary className="cursor-pointer text-xs font-medium text-stone-500">API response</summary>
             <pre className="mt-1 max-h-72 overflow-auto rounded bg-stone-50 p-2 font-mono text-[11px] whitespace-pre-wrap text-stone-700">{prettyJson(m.raw)}</pre>
           </details>
+        )}
+
+        {runs && runs.length > 0 && (
+          <section>
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-stone-500">
+              <History size={13} /> History
+            </div>
+            <ol className="space-y-1.5" aria-label="Run history">
+              {runs.map((r, i) => {
+                const line = describeRun(r, meta.providers);
+                return (
+                  <li key={i} className="rounded-md border border-stone-200 px-2 py-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone={line.tone}>{line.title}</Badge>
+                      {line.by && <span className="truncate text-xs text-stone-600">{line.by}</span>}
+                      <span className="ml-auto shrink-0 text-[11px] text-stone-400" title={new Date(r.at).toLocaleString()}>
+                        {timeAgo(r.at)}
+                      </span>
+                    </div>
+                    {(r.value || r.error) && (
+                      <div className={`mt-1 line-clamp-2 text-xs break-words ${r.error && !r.value ? "text-red-700" : "text-stone-800"}`}>{r.value ?? r.error}</div>
+                    )}
+                    {line.detail && <div className="mt-0.5 text-[11px] tabular-nums text-stone-400">{line.detail}</div>}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
         )}
 
         {m?.updatedAt && <p className="text-[11px] text-stone-400">Updated {new Date(m.updatedAt).toLocaleString()}</p>}

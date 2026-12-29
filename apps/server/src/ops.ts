@@ -137,8 +137,18 @@ export function upsertRows(
 
     const have = store.listRows(tableId).length;
     if (have + fresh.length > MAX_ROWS) throw new OpsError(400, `the table would pass ${MAX_ROWS.toLocaleString("en")} rows`);
-    for (const [rowId, cells] of updates) for (const [colId, cell] of cells) store.setCell(rowId, colId, cell);
-    const added = store.addRows(tableId, fresh).map((r) => r.id);
+    const edit = (rowId: string, colId: string, cell: Cell) => {
+      if (cell.meta) store.logCellRun(rowId, colId, { at: cell.meta.updatedAt!, kind: "edit", status: cell.status, value: cell.value, provider: o.provider });
+    };
+    for (const [rowId, cells] of updates) {
+      for (const [colId, cell] of cells) {
+        store.setCell(rowId, colId, cell);
+        edit(rowId, colId, cell);
+      }
+    }
+    const addedRows = store.addRows(tableId, fresh);
+    for (const r of addedRows) for (const [colId, cell] of Object.entries(r.cells)) edit(r.id, colId, cell);
+    const added = addedRows.map((r) => r.id);
 
     queueMicrotask(() => {
       if (updates.size) {
@@ -174,6 +184,7 @@ export function setCellValue(d: OpsDeps, tableId: string, rowId: string, columnI
     meta: col.config.type === "text" ? undefined : { provider, updatedAt: new Date((d.now ?? Date.now)()).toISOString() },
   };
   d.store.setCell(row.id, col.id, cell);
+  if (col.config.type !== "text") d.store.logCellRun(row.id, col.id, { at: cell.meta!.updatedAt!, kind: "edit", status: cell.status, value: cell.value, provider });
   d.bus.emit(tableId, { type: "cell", rowId: row.id, columnId: col.id, cell });
   const changed = d.runner.recomputeFormulas(tableId, [row.id]);
   changed.add(col.id);

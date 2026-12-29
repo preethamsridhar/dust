@@ -256,6 +256,15 @@ export function createApp(d: AppDeps) {
     return c.body(null, 204);
   });
 
+  api.get("/tables/:id/rows/:rowId/history", (c) => {
+    const t = table(c.req.param("id"));
+    const row = d.store.getRow(c.req.param("rowId"));
+    if (!row || row.tableId !== t.id) throw new HttpError(404, "row not found");
+    const col = d.store.getColumn(c.req.query("column") ?? "");
+    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
+    return c.json({ runs: d.store.listCellRuns(row.id, col.id) });
+  });
+
   api.patch("/tables/:id/rows/:rowId", async (c) => {
     const t = table(c.req.param("id"));
     const { columnId, value } = await body<{ columnId?: string; value?: string | null }>(c);

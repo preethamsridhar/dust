@@ -6,9 +6,12 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Cell, Column, ColumnConfig, CrmPushSummary, ProviderResult, Row, Table, SignalItem } from "@dust/core";
+import type { CellRun, Cell, Column, ColumnConfig, CrmPushSummary, ProviderResult, Row, Table, SignalItem } from "@dust/core";
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+
+/** Runs kept per cell for its history. */
+export const CELL_RUNS_KEPT = 20;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tables (
@@ -95,6 +98,21 @@ CREATE TABLE IF NOT EXISTS hook_seen (
   at INTEGER NOT NULL,
   PRIMARY KEY (table_id, delivery_id)
 );
+CREATE TABLE IF NOT EXISTS cell_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  row_id TEXT NOT NULL REFERENCES rows(id) ON DELETE CASCADE,
+  column_id TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  value TEXT,
+  provider TEXT,
+  credits REAL,
+  error TEXT,
+  ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS cell_runs_by_cell ON cell_runs(row_id, column_id, id DESC);
+CREATE INDEX IF NOT EXISTS cell_runs_by_column ON cell_runs(column_id);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -524,6 +542,33 @@ export class Store {
   }
 
   /** Keeps the newest 50 per table. */
+  /** Keeps one run of a cell; only the last CELL_RUNS_KEPT per cell stay. */
+  logCellRun(rowId: string, columnId: string, r: CellRun) {
+    this.db
+      .prepare("INSERT INTO cell_runs (row_id, column_id, at, kind, status, value, provider, credits, error, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(rowId, columnId, r.at, r.kind, r.status, r.value, r.provider ?? null, r.credits ?? null, r.error ?? null, r.ms ?? null);
+    this.db
+      .prepare(
+        "DELETE FROM cell_runs WHERE row_id = ? AND column_id = ? AND id <= (SELECT id FROM cell_runs WHERE row_id = ? AND column_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)",
+      )
+      .run(rowId, columnId, rowId, columnId, CELL_RUNS_KEPT);
+  }
+
+  /** A cell's kept runs, newest first. */
+  listCellRuns(rowId: string, columnId: string): CellRun[] {
+    const rows = this.db.prepare("SELECT * FROM cell_runs WHERE row_id = ? AND column_id = ? ORDER BY id DESC LIMIT ?").all(rowId, columnId, CELL_RUNS_KEPT) as unknown as {
+      at: string; kind: CellRun["kind"]; status: CellRun["status"]; value: string | null; provider: string | null; credits: number | null; error: string | null; ms: number | null;
+    }[];
+    return rows.map((r) => {
+      const out: CellRun = { at: r.at, kind: r.kind, status: r.status, value: r.value };
+      if (r.provider !== null) out.provider = r.provider;
+      if (r.credits !== null) out.credits = Number(r.credits);
+      if (r.error !== null) out.error = r.error;
+      if (r.ms !== null) out.ms = Number(r.ms);
+      return out;
+    });
+  }
+
   logDelivery(tableId: string, d: Omit<HookDelivery, "id">) {
     this.db
       .prepare("INSERT INTO hook_deliveries (table_id, at, status, added, updated, error, delivery_id) VALUES (?, ?, ?, ?, ?, ?, ?)")

@@ -110,6 +110,20 @@ export interface Cell {
   meta?: CellMeta;
 }
 
+/** One run, scheduled re-run or hand edit of a cell, kept so its history can be shown. */
+export interface CellRun {
+  at: string;
+  kind: "run" | "refresh" | "edit";
+  status: CellStatus;
+  value: string | null;
+  /** Who answered: a provider id, "claude", "http", "manual", "mcp" or "webhook". */
+  provider?: string;
+  credits?: number;
+  error?: string;
+  /** How long the run took. */
+  ms?: number;
+}
+
 export interface Row {
   id: string;
   tableId: string;

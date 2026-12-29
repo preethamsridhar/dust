@@ -430,6 +430,14 @@ export function App() {
                   rowLabel={`Row ${panelRowIndex + 1}`}
                   meta={meta}
                   onClose={() => setPanel(null)}
+                  history={
+                    isRunnable(panelColumn.type)
+                      ? {
+                          key: `${panelRow.id}:${panelColumn.id}:${panelRow.cells[panelColumn.id]?.status}:${panelRow.cells[panelColumn.id]?.meta?.updatedAt}`,
+                          load: () => api.cellHistory(snap.table.id, panelRow.id, panelColumn.id),
+                        }
+                      : undefined
+                  }
                   onRerun={
                     isRunnable(panelColumn.type)
                       ? () => api.runColumn(snap.table.id, panelColumn.id, { mode: "all", rowIds: [panelRow.id] }).catch(handle)
