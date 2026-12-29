@@ -1,5 +1,5 @@
 import type { Column, ColumnConfig, FormulaConfig, RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Calculator, Globe, Sparkles, Type, Wand2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Calculator, Globe, Sparkles, Type, Wand2, Zap } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";
@@ -85,6 +85,7 @@ export function ColumnDialog({
   const [webSearch, setWebSearch] = useState(cfg?.type === "ai" ? cfg.webSearch : true);
   const [effort, setEffort] = useState(cfg?.type === "ai" ? (cfg.effort ?? "") : "");
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
+  const [autoRun, setAutoRun] = useState(cfg?.type === "enrich" || cfg?.type === "ai" ? Boolean(cfg.autoRun) : false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   const changeRecipe = (rid: RecipeId) => {
@@ -138,6 +139,7 @@ export function ColumnDialog({
           inputs: Object.fromEntries(Object.entries(inputs).filter(([, v]) => v)),
           providers: providers.filter((p) => p.enabled).map((p) => p.id),
           ...(min !== undefined && !Number.isNaN(min) ? { minConfidence: min } : {}),
+          autoRun,
         };
       }
       case "ai":
@@ -145,6 +147,7 @@ export function ColumnDialog({
           type: "ai",
           prompt,
           webSearch,
+          autoRun,
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
         };
@@ -360,6 +363,21 @@ export function ColumnDialog({
             </p>
           )}
         </>
+      )}
+
+      {(kind === "enrich" || kind === "ai") && (
+        <label className="mt-1 flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} />
+          <span>
+            <span className="flex items-center gap-1 font-medium text-stone-800">
+              <Zap size={13} className="text-accent" /> Run automatically
+            </span>
+            <span className="block text-xs text-stone-500">
+              Fills new rows as they arrive (typed in, or added through the API), and runs again when a column it reads changes. Values you type in by hand are never
+              overwritten. {kind === "enrich" ? "Paid providers use credits each time it runs." : "Each run is a Claude request."}
+            </span>
+          </span>
+        </label>
       )}
     </Dialog>
   );

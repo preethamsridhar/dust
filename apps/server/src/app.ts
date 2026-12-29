@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { parseCsv, recipeList, sniffDelimiter, toCsv, type Cell, type TableEvent } from "@dust/core";
+import { parseCsv, recipeList, sniffDelimiter, toCsv, type Cell, type Column, type TableEvent } from "@dust/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
@@ -203,12 +203,24 @@ export function createApp(d: AppDeps) {
 
   api.post("/tables/:id/rows", async (c) => {
     const t = table(c.req.param("id"));
-    const { count = 1, values } = await body<{ count?: number; values?: Record<string, string> }>(c);
+    const { count = 1, values } = await body<{ count?: number; values?: Record<string, unknown> }>(c);
     const n = Math.max(1, Math.min(1000, Math.floor(count)));
+    // Keys may be column ids or names (any case), so scripts and webhooks can post readable JSON.
+    const columns = d.store.listColumns(t.id);
+    const byKey = new Map<string, Column>();
+    for (const col of columns) byKey.set(col.name.toLowerCase(), col);
+    for (const col of columns) byKey.set(col.id, col);
     const cells: Record<string, Cell> = {};
-    for (const [colId, v] of Object.entries(values ?? {})) if (v) cells[colId] = { value: v, status: "done" };
+    for (const [key, raw] of Object.entries(values ?? {})) {
+      const col = byKey.get(key) ?? byKey.get(key.toLowerCase());
+      if (!col) throw new HttpError(400, `unknown column: ${key}`);
+      if (col.config.type === "formula") throw new HttpError(400, `${col.name} is a formula and is computed`);
+      const v = raw === null || raw === undefined ? "" : String(raw);
+      if (v.trim()) cells[col.id] = { value: v, status: "done" };
+    }
     const rows = d.store.addRows(t.id, Array.from({ length: n }, () => structuredClone(cells)));
     d.runner.recomputeFormulas(t.id, rows.map((r) => r.id));
+    d.runner.autoRun(t.id, rows.map((r) => r.id));
     reload(t.id, "rows added");
     return c.json(rows.map((r) => d.store.getRow(r.id)), 201);
   });
@@ -235,7 +247,9 @@ export function createApp(d: AppDeps) {
     const cell: Cell = { value: v, status: v ? "done" : col.config.type === "text" ? "empty" : "idle", meta: col.config.type === "text" ? undefined : { provider: "manual", updatedAt: new Date().toISOString() } };
     d.store.setCell(row.id, col.id, cell);
     d.bus.emit(t.id, { type: "cell", rowId: row.id, columnId: col.id, cell });
-    d.runner.recomputeFormulas(t.id, [row.id]);
+    const changed = d.runner.recomputeFormulas(t.id, [row.id]);
+    changed.add(col.id);
+    d.runner.autoRun(t.id, [row.id], changed);
     return c.json(d.store.getRow(row.id));
   });
 

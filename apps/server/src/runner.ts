@@ -3,6 +3,7 @@
 
 import { lookup as dnsLookup, resolveMx as dnsResolveMx } from "node:dns/promises";
 import {
+  RECIPES,
   createLimiter,
   evaluateFormula,
   renderTemplate,
@@ -40,6 +41,9 @@ export class EventBus {
 export type RunMode = "empty" | "all" | "errors";
 
 interface Job {
+  /** How many auto-run hops led to this run; stops runaway chains between columns. */
+  depth: number;
+  rowIds: string[];
   abort: AbortController;
   total: number;
   done: number;
@@ -63,8 +67,37 @@ export interface RunnerOptions {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+const MAX_CHAIN_DEPTH = 5;
+
+/** Column ids an enrichment or AI column reads from. */
+export function dependencies(column: Column, columns: Column[]): string[] {
+  const cfg = column.config;
+  if (cfg.type === "enrich") return Object.values(cfg.inputs);
+  if (cfg.type === "ai") {
+    const byName = new Map(columns.map((c) => [c.name.toLowerCase(), c.id]));
+    return templateRefs(cfg.prompt)
+      .map((n) => byName.get(n.toLowerCase()))
+      .filter((id): id is string => Boolean(id));
+  }
+  return [];
+}
+
+/** True when a row has what the column needs, so running it won't just say "missing input". */
+function ready(column: Column, columns: Column[], row: Row): boolean {
+  const has = (id: string | undefined) => Boolean(id && row.cells[id]?.value?.trim());
+  const cfg = column.config;
+  if (cfg.type === "enrich") return RECIPES[cfg.recipe].inputs.every((i) => !i.required || has(cfg.inputs[i.name]));
+  if (cfg.type === "ai") {
+    const deps = dependencies(column, columns);
+    return deps.length ? deps.every(has) : Object.values(row.cells).some((c) => c.value?.trim());
+  }
+  return false;
+}
+
 export class Runner {
   private jobs = new Map<string, Job>();
+  /** Rows waiting for a column that was busy when they asked to run. */
+  private pending = new Map<string, { tableId: string; rowIds: Set<string>; depth: number }>();
   private limiter: Limiter;
 
   constructor(private o: RunnerOptions) {
@@ -79,7 +112,46 @@ export class Runner {
 
   /** Waits for a column's current run, if any (used by tests and run-all). */
   async wait(columnId: string) {
-    await this.jobs.get(columnId)?.promise;
+    // A finishing run can start a follow-up run of queued rows; wait for those too.
+    for (let job = this.jobs.get(columnId); job; job = this.jobs.get(columnId)) await job.promise;
+  }
+
+  /**
+   * Starts auto-run columns for rows that were just added (`changed` omitted) or
+   * whose cells in `changed` columns just changed. Only columns with autoRun on,
+   * only rows that have the inputs, and never over a value typed in by hand.
+   */
+  autoRun(tableId: string, rowIds: string[], changed?: Set<string>, depth = 0) {
+    if (!rowIds.length || depth > MAX_CHAIN_DEPTH) return;
+    const columns = this.o.store.listColumns(tableId);
+    const auto = columns.filter((c) => (c.config.type === "enrich" || c.config.type === "ai") && c.config.autoRun);
+    if (!auto.length) return;
+    const rows = rowIds.map((id) => this.o.store.getRow(id)).filter((r): r is Row => Boolean(r));
+    for (const col of auto) {
+      const deps = dependencies(col, columns);
+      if (changed && !deps.some((d) => changed.has(d))) continue;
+      const ids = rows
+        .filter((r) => {
+          const cell = r.cells[col.id];
+          if (cell?.meta?.provider === "manual" && cell.value) return false;
+          if (!ready(col, columns, r)) return false;
+          // New rows: only fill what's empty. Changed inputs: the old answer is stale.
+          return changed ? true : !cell?.value && cell?.status !== "queued" && cell?.status !== "running";
+        })
+        .map((r) => r.id);
+      if (ids.length) this.schedule(tableId, col.id, ids, depth);
+    }
+  }
+
+  private schedule(tableId: string, columnId: string, rowIds: string[], depth: number) {
+    if (this.jobs.has(columnId)) {
+      const p = this.pending.get(columnId) ?? { tableId, rowIds: new Set<string>(), depth };
+      for (const id of rowIds) p.rowIds.add(id);
+      p.depth = Math.max(p.depth, depth);
+      this.pending.set(columnId, p);
+      return;
+    }
+    this.run(tableId, columnId, { mode: "all", rowIds, depth });
   }
 
   stop(columnId: string) {
@@ -92,10 +164,11 @@ export class Runner {
   }
 
   /** Recomputes formula columns for the given rows (all rows by default). */
-  recomputeFormulas(tableId: string, rowIds?: string[]) {
+  recomputeFormulas(tableId: string, rowIds?: string[]): Set<string> {
+    const changed = new Set<string>();
     const columns = this.o.store.listColumns(tableId);
     const formulas = columns.filter((c) => c.config.type === "formula");
-    if (!formulas.length) return;
+    if (!formulas.length) return changed;
     const rows = rowIds
       ? rowIds.map((id) => this.o.store.getRow(id)).filter((r): r is Row => Boolean(r))
       : this.o.store.listRows(tableId);
@@ -108,12 +181,14 @@ export class Runner {
         const cell: Cell = { value, status: value ? "done" : "empty" };
         row.cells[col.id] = cell; // later formulas in this row can read it
         this.setCell(tableId, row.id, col.id, cell);
+        changed.add(col.id);
       }
     }
+    return changed;
   }
 
   /** Starts a run in the background; returns how many rows were queued. */
-  run(tableId: string, columnId: string, opts: { mode?: RunMode; rowIds?: string[] } = {}): { queued: number } {
+  run(tableId: string, columnId: string, opts: { mode?: RunMode; rowIds?: string[]; depth?: number } = {}): { queued: number } {
     const column = this.o.store.getColumn(columnId);
     if (!column || column.tableId !== tableId) throw new Error("column not found");
     if (column.config.type === "text") throw new Error("text columns have nothing to run");
@@ -137,7 +212,8 @@ export class Runner {
     for (const r of rows) this.setCell(tableId, r.id, columnId, { value: r.cells[columnId]?.value ?? null, status: "queued" });
 
     const abort = new AbortController();
-    const job: Job = { abort, total: rows.length, done: 0, promise: Promise.resolve() };
+    const job: Job = { abort, depth: opts.depth ?? 0, rowIds: rows.map((r) => r.id), total: rows.length, done: 0, promise: Promise.resolve() };
+    const before = new Map(rows.map((r) => [r.id, r.cells[columnId]?.value ?? null]));
     this.jobs.set(columnId, job);
     this.o.bus.emit(tableId, { type: "run", columnId, done: 0, total: job.total, running: true });
 
@@ -151,9 +227,29 @@ export class Runner {
         }
       })
       .finally(() => {
-      this.jobs.delete(columnId);
-      this.o.bus.emit(tableId, { type: "run", columnId, done: job.done, total: job.total, running: false });
-    });
+        this.jobs.delete(columnId);
+        this.o.bus.emit(tableId, { type: "run", columnId, done: job.done, total: job.total, running: false });
+        if (abort.signal.aborted) {
+          this.pending.delete(columnId); // a stop cancels what was waiting too
+          return;
+        }
+        // Rows that asked while this run was busy go next.
+        const waiting = this.pending.get(columnId);
+        if (waiting) {
+          this.pending.delete(columnId);
+          try {
+            this.run(waiting.tableId, columnId, { mode: "all", rowIds: [...waiting.rowIds], depth: waiting.depth });
+          } catch (err) {
+            console.error(`queued auto-run of column ${columnId} failed:`, err);
+          }
+        }
+        // Columns that read this one can now run for the rows whose value changed.
+        const changedRows = job.rowIds.filter((id) => (this.o.store.getRow(id)?.cells[columnId]?.value ?? null) !== before.get(id));
+        if (changedRows.length) {
+          const formulas = this.recomputeFormulas(tableId, changedRows);
+          this.autoRun(tableId, changedRows, new Set([columnId, ...formulas]), job.depth + 1);
+        }
+      });
     return { queued: rows.length };
   }
 

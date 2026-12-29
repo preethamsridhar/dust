@@ -105,6 +105,7 @@ provider they belong to. Free sources work with no keys at all.
 | ⚡ **Fast with big tables** | Rows are virtualized. 2,000 rows render in well under a second, and live updates are batched per frame. |
 | 🔴 **Live, across tabs** | Cells fill in as they finish, in every open tab, over a live event stream that reconnects on its own. |
 | 💸 **Never pay twice** | Provider answers are cached for 30 days and shared between columns: *Company name* and *Description* cost one lookup. |
+| 🪄 **Auto-run** | Columns can enrich new rows by themselves, and re-run when their inputs change. Blank rows wait until they have what the column needs. |
 | 🔁 **Resilient runs** | Rate limits and server errors are retried with backoff (honouring `Retry-After`). Per-provider concurrency limits. Stop a run at any time. |
 | 🛡️ **Safe by default** | Listens on localhost only. Optional access token. The website reader refuses private networks and cloud-metadata addresses on every redirect. |
 | 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up by copying one file. |
@@ -166,6 +167,19 @@ For development, `pnpm dev` runs the API on :8787 and the UI with hot reload on 
 3. **+ Column → Enrichment → Enrich company → Company name.** It runs with no keys, using the free website reader.
 4. Add a Hunter, Apollo or PDL key in **Settings**, then add a **Find work email** column.
 5. **Export CSV**.
+
+### Feed it rows from anywhere
+
+Turn on **Run automatically** on an enrichment or AI column, and every new row gets enriched as it arrives.
+That works for rows typed into the grid, and for rows posted to the API by a form, a script, Zapier or n8n:
+
+```bash
+curl -X POST http://localhost:8787/api/tables/<table-id>/rows   -H "content-type: application/json"   -H "authorization: Bearer $DUST_TOKEN"   -d '{"values": {"First name": "Ada", "Last name": "Lovelace", "Website": "acme.example"}}'
+```
+
+Values are keyed by column name (any case) or column id. Auto-run columns also re-run when a column they read
+changes, and chain: an AI column that reads *Email* runs once the email is found. Values typed in by hand are
+never overwritten.
 
 ## Configuration
 
@@ -248,7 +262,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] CSV import and export
 - [x] Docker image, CI, browser tests
 - [x] Sort, filter and search
-- [ ] Auto-run enrichment on new rows
+- [x] Auto-run enrichment on new and changed rows
 - [ ] HTTP request column (call any API per row)
 - [ ] More providers (Prospeo, Dropcontact, more company-data sources)
 - [ ] Push results to a CRM (HubSpot, Salesforce) and webhooks

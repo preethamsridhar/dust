@@ -22,6 +22,8 @@ export interface EnrichConfig {
   providers: string[];
   /** Skip a provider's answer below this confidence (0-100). */
   minConfidence?: number;
+  /** Run by itself on new rows, and again when one of its inputs changes. */
+  autoRun?: boolean;
 }
 
 export interface AiConfig {
@@ -30,6 +32,8 @@ export interface AiConfig {
   webSearch: boolean;
   model?: string;
   effort?: "low" | "medium" | "high";
+  /** Run by itself on new rows, and again when a column the prompt reads changes. */
+  autoRun?: boolean;
 }
 
 export type ColumnConfig =

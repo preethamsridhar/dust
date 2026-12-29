@@ -188,6 +188,30 @@ test("with a filter on, running a column only touches the visible rows", async (
   await expect(cell(page, 1, 4)).toHaveText("—"); // never run
 });
 
+test("an auto-run column fills a new row as soon as its input is typed", async ({ page }) => {
+  await importCsv(page, "Auto", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  await dialog.getByLabel("Run on empty rows after saving").uncheck();
+  await dialog.getByLabel(/Run automatically/).check();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(page.getByRole("columnheader", { name: /Check/ }).getByLabel("runs automatically")).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText("—"); // existing rows weren't run
+
+  await page.getByRole("button", { name: "Add row" }).click();
+  await expect(cell(page, 4, 0)).toBeVisible();
+  await expect(cell(page, 4, 4)).toHaveText("—"); // blank row: nothing to check yet
+  await cell(page, 4, 3).dblclick();
+  await page.getByLabel("Edit Email").fill("new@@lead.example");
+  const started = Date.now();
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 4, 4)).toHaveText("invalid");
+  expect(Date.now() - started, "input typed -> auto-run result on screen").toBeLessThan(2000);
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

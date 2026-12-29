@@ -52,6 +52,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
         output,
         inputs,
         providers: [...new Set(order)],
+        autoRun: c.autoRun === true,
         ...(typeof min === "number" && min >= 0 && min <= 100 ? { minConfidence: min } : {}),
       };
     }
@@ -61,7 +62,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       if (c.prompt.length > 8000) throw new Error("prompt is too long");
       const effort = ["low", "medium", "high"].includes(c.effort as string) ? (c.effort as "low" | "medium" | "high") : undefined;
       const model = typeof c.model === "string" && c.model.trim() ? c.model.trim() : undefined;
-      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
     }
 
     default:

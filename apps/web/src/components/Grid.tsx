@@ -18,6 +18,7 @@ import {
   Trash2,
   Type,
   Wand2,
+  Zap,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RunStatus } from "../lib/api.ts";
@@ -300,6 +301,11 @@ export function Grid({
               <div role="columnheader" aria-sort={sort?.columnId === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} key={c.id} style={{ width: width(c), minWidth: width(c) }} className="relative flex h-9 items-center gap-1.5 border-r border-b border-stone-200 px-2 text-xs font-medium text-stone-700">
                 <Icon size={13} className={cx("shrink-0", c.type === "text" ? "text-stone-400" : "text-accent")} />
                 <span className="truncate" title={c.name}>{c.name}</span>
+                {(c.config.type === "enrich" || c.config.type === "ai") && c.config.autoRun && (
+                  <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent">
+                    <title>Runs automatically on new and changed rows</title>
+                  </Zap>
+                )}
                 {sort?.columnId === c.id &&
                   (sort.dir === "asc" ? (
                     <ArrowDown size={12} aria-label="sorted ascending" className="shrink-0 text-accent" />

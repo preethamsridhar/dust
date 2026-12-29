@@ -12,6 +12,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   less than, has an error, is low confidence. Rows must match every filter.
 - Each table's view (search, filters, sort) is saved in the browser and restored on reload.
 - With a search or filter on, running a column and "select all" only apply to the visible rows.
+- **Run automatically** option on enrichment and AI columns: new rows are enriched as they arrive (from the grid or
+  the API), cells re-run when a column they read changes, and auto-run columns chain into each other. Rows without
+  the needed inputs wait; hand-typed values are never overwritten; rows that arrive mid-run are queued.
+- `POST /api/tables/:id/rows` accepts values keyed by column name, and rejects unknown or computed columns.
 
 ## [0.1.0] - 2026-12-29
 

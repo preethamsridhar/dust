@@ -306,3 +306,148 @@ describe("settings and auth", () => {
     t.store.close();
   });
 });
+
+describe("auto-run on new and changed rows", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup({ env: { HUNTER_API_KEY: "test-key" } })));
+  afterEach(() => t.store.close());
+
+  /** Leads table + Domain formula + a Hunter email column (auto-run on unless told otherwise). */
+  async function emailTable(autoRun = true) {
+    const base = await importTable(t);
+    const domain = await t.call<Column>("POST", `/tables/${base.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: base.col("Website") } });
+    const email = await t.call<Column>("POST", `/tables/${base.id}/columns`, {
+      name: "Email",
+      config: {
+        type: "enrich",
+        recipe: "work_email",
+        output: "email",
+        inputs: { first_name: base.col("First name"), last_name: base.col("Last name"), domain: domain.json.id },
+        providers: ["hunter"],
+        autoRun,
+      },
+    });
+    expect(email.status).toBe(201);
+    expect((email.json.config as { autoRun?: boolean }).autoRun).toBe(autoRun);
+    const cellOf = async (rowId: string) => (await t.call<Row>("GET", `/tables/${base.id}`)).json && t.store.getRow(rowId)!.cells[email.json.id];
+    return { ...base, domainId: domain.json.id, emailId: email.json.id, cellOf };
+  }
+
+  it("enriches a row added through the API without anyone pressing run", async () => {
+    const tb = await emailTable();
+    const started = performance.now();
+    const added = await t.call<Row[]>("POST", `/tables/${tb.id}/rows`, {
+      values: { [tb.col("First name")]: "Alan", [tb.col("Last name")]: "Turing", [tb.col("Website")]: "acme.io" },
+    });
+    expect(added.status).toBe(201);
+    await t.runner.wait(tb.emailId);
+    expect(await tb.cellOf(added.json[0]!.id)).toMatchObject({ value: "alan@acme.io", status: "done" });
+    expect(performance.now() - started, "new row -> enriched cell").toBeLessThan(500);
+  });
+
+  it("leaves new rows alone when the column isn't set to auto-run", async () => {
+    const tb = await emailTable(false);
+    const added = await t.call<Row[]>("POST", `/tables/${tb.id}/rows`, {
+      values: { [tb.col("First name")]: "Alan", [tb.col("Last name")]: "Turing", [tb.col("Website")]: "acme.io" },
+    });
+    await t.runner.wait(tb.emailId);
+    expect(t.hunterCalls).toHaveLength(0);
+    expect((await tb.cellOf(added.json[0]!.id))?.status ?? "idle").toBe("idle");
+  });
+
+  it("doesn't queue blank rows (no 'missing input' noise, no spend)", async () => {
+    const tb = await emailTable();
+    const added = await t.call<Row[]>("POST", `/tables/${tb.id}/rows`, { count: 3 });
+    await t.runner.wait(tb.emailId);
+    expect(t.hunterCalls).toHaveLength(0);
+    for (const r of added.json) expect((await tb.cellOf(r.id))?.status ?? "idle").toBe("idle");
+  });
+
+  it("fills a blank row once its inputs are typed in, then re-runs when an input changes", async () => {
+    const tb = await emailTable();
+    const [row] = (await t.call<Row[]>("POST", `/tables/${tb.id}/rows`, { count: 1 })).json;
+    const edit = (name: string, value: string) => t.call("PATCH", `/tables/${tb.id}/rows/${row!.id}`, { columnId: tb.col(name), value });
+    await edit("First name", "Alan");
+    await edit("Last name", "Turing");
+    expect(t.hunterCalls).toHaveLength(0); // still no domain
+    await edit("Website", "https://www.acme.io/about");
+    await t.runner.wait(tb.emailId);
+    expect(await tb.cellOf(row!.id)).toMatchObject({ value: "alan@acme.io" });
+
+    // Changing the website changes the Domain formula, which re-runs the email.
+    await edit("Website", "globex.io");
+    await t.runner.wait(tb.emailId);
+    expect(await tb.cellOf(row!.id)).toMatchObject({ value: "alan@globex.io" });
+    expect(t.hunterCalls).toHaveLength(2);
+
+    // An edit that doesn't touch the inputs doesn't spend anything.
+    const notes = await t.call<Column>("POST", `/tables/${tb.id}/columns`, { name: "Notes", config: { type: "text" } });
+    await t.call("PATCH", `/tables/${tb.id}/rows/${row!.id}`, { columnId: notes.json.id, value: "met at a conference" });
+    await t.runner.wait(tb.emailId);
+    expect(t.hunterCalls).toHaveLength(2);
+  });
+
+  it("never overwrites a value someone typed in by hand", async () => {
+    const tb = await emailTable();
+    const [row] = (await t.call<Row[]>("POST", `/tables/${tb.id}/rows`, {
+      values: { [tb.col("First name")]: "Alan", [tb.col("Last name")]: "Turing", [tb.col("Website")]: "acme.io" },
+    })).json;
+    await t.runner.wait(tb.emailId);
+    await t.call("PATCH", `/tables/${tb.id}/rows/${row!.id}`, { columnId: tb.emailId, value: "alan.t@acme.io" });
+    await t.call("PATCH", `/tables/${tb.id}/rows/${row!.id}`, { columnId: tb.col("Website"), value: "globex.io" });
+    await t.runner.wait(tb.emailId);
+    expect(await tb.cellOf(row!.id)).toMatchObject({ value: "alan.t@acme.io" });
+    expect(t.hunterCalls).toHaveLength(1);
+  });
+
+  it("chains: an auto-run AI column runs once the email it reads is found", async () => {
+    const tb = await emailTable();
+    const ai = await t.call<Column>("POST", `/tables/${tb.id}/columns`, {
+      name: "Research",
+      config: { type: "ai", prompt: "Who is {{Email}}?", webSearch: false, autoRun: true },
+    });
+    await t.call("POST", `/tables/${tb.id}/rows`, {
+      values: { [tb.col("First name")]: "Alan", [tb.col("Last name")]: "Turing", [tb.col("Website")]: "acme.io" },
+    });
+    await t.runner.wait(tb.emailId);
+    await t.runner.wait(ai.json.id);
+    expect(t.prompts.map((p) => p.prompt)).toEqual(["Who is alan@acme.io?"]);
+  });
+
+  it("queues rows that arrive while the column is already running", async () => {
+    const tb = await emailTable();
+    const add = (first: string) =>
+      t.call<Row[]>("POST", `/tables/${tb.id}/rows`, { values: { [tb.col("First name")]: first, [tb.col("Last name")]: "X", [tb.col("Website")]: "acme.io" } });
+    const [a, b, c] = await Promise.all([add("Ann"), add("Bob"), add("Cat")]);
+    for (let i = 0; i < 5 && t.runner.status(tb.emailId).running; i++) await t.runner.wait(tb.emailId);
+    for (const [res, name] of [[a, "ann"], [b, "bob"], [c, "cat"]] as const) {
+      expect(await tb.cellOf(res.json[0]!.id)).toMatchObject({ value: `${name}@acme.io`, status: "done" });
+    }
+  });
+});
+
+describe("adding rows from scripts and webhooks", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.store.close());
+
+  it("accepts values keyed by column name (any case) as well as column id", async () => {
+    const { id, col } = await importTable(t);
+    const res = await t.call<Row[]>("POST", `/tables/${id}/rows`, { values: { "first name": "Alan", [col("Last name")]: "Turing", WEBSITE: "acme.io" } });
+    expect(res.status).toBe(201);
+    expect(res.json[0]!.cells[col("First name")]?.value).toBe("Alan");
+    expect(res.json[0]!.cells[col("Last name")]?.value).toBe("Turing");
+    expect(res.json[0]!.cells[col("Website")]?.value).toBe("acme.io");
+  });
+
+  it("rejects unknown columns and computed columns instead of silently dropping data", async () => {
+    const { id, col } = await importTable(t);
+    const bad = await t.call<{ error: string }>("POST", `/tables/${id}/rows`, { values: { Phone: "555" } });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/unknown column: Phone/);
+    const f = await t.call<Column>("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    const computed = await t.call<{ error: string }>("POST", `/tables/${id}/rows`, { values: { [f.json.id]: "x.io" } });
+    expect(computed.status).toBe(400);
+    expect(computed.json.error).toMatch(/Domain is a formula/);
+  });
+});
