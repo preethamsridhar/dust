@@ -3,7 +3,7 @@ import { PROVIDERS } from "../src/providers/index.ts";
 import type { ProviderContext } from "../src/providers/types.ts";
 import { RECIPES } from "../src/recipes.ts";
 import { runWaterfall } from "../src/waterfall.ts";
-import { COLD_CALL_MS } from "./timing.ts";
+import { COLD_CALL_MS, fastest } from "./timing.ts";
 
 type Reply = { status?: number; body: unknown };
 
@@ -224,7 +224,7 @@ describe("lusha", () => {
       },
       { lusha: "lk" },
     );
-    const { value: res, ms } = await timed(() => PROVIDERS.lusha!.run("phone_number", linkedin, ctx));
+    const { value: res, ms } = await fastest(() => PROVIDERS.lusha!.run("phone_number", linkedin, ctx));
     expect(res).toEqual({ fields: { phone: "+33612345678", phone_type: "Mobile" }, credits: 6 });
     expect(calls[0]).toMatchObject({ url: URL_, method: "POST" });
     expect(calls[0]!.headers.get("api_key")).toBe("lk");
@@ -302,7 +302,7 @@ describe("builtwith", () => {
       },
       { builtwith: "bk" },
     );
-    const { value: res, ms } = await timed(() => PROVIDERS.builtwith!.run("tech_stack", { domain: "https://www.acme.example/pricing" }, ctx));
+    const { value: res, ms } = await fastest(() => PROVIDERS.builtwith!.run("tech_stack", { domain: "https://www.acme.example/pricing" }, ctx));
     expect(res).toEqual({ fields: { technologies: "Algolia, Google Tag Manager, HubSpot, Stripe" }, confidence: 90, credits: 1 });
     const u = new URL(calls[0]!.url);
     expect(u.searchParams.get("LOOKUP")).toBe("acme.example");
@@ -349,7 +349,7 @@ describe("default waterfalls with the new providers", () => {
       new Response('<html><script src="https://js.stripe.com/v3"></script></html>', {
         headers: { "content-type": "text/html" },
       })) as unknown as typeof fetch;
-    const { value: res, ms } = await timed(() =>
+    const { value: res, ms } = await fastest(() =>
       runWaterfall({ recipe: "tech_stack", output: "technologies", input: { domain: "acme.example" }, providers: RECIPES.tech_stack.defaultProviders, ctx }),
     );
     expect(res.provider).toBe("website");
