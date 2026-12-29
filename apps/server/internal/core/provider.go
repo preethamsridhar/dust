@@ -21,8 +21,9 @@ type MX struct {
 
 // ProviderContext is what a provider call may use.
 type ProviderContext struct {
-	// HTTP makes every outside request; tests swap its Transport for a fake.
-	HTTP *http.Client
+	// Fetch sends one request and never follows redirects (callers that do check each hop).
+	// Nil means a real HTTP client. Tests pass a fake.
+	Fetch func(req *http.Request) (*http.Response, error)
 	// Keys are API keys by provider id.
 	Keys map[string]string
 	// ResolveMx looks up a domain's mail exchangers.

@@ -232,6 +232,3 @@ func conf(c *float64) float64 {
 	}
 	return *c
 }
-
-// Providers is the built-in provider registry, by id.
-var Providers = map[string]Provider{}
