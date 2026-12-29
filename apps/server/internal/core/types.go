@@ -16,8 +16,8 @@ func IsRunnable(t ColumnType) bool { return t == "enrich" || t == "ai" || t == "
 
 // SignalRule decides which changes from scheduled re-runs are worth an alert.
 type SignalRule struct {
-	When          string   `json:"when"`
-	MinChangePct  *float64 `json:"minChangePct,omitempty"`
+	When         string   `json:"when"`
+	MinChangePct *float64 `json:"minChangePct,omitempty"`
 }
 
 // HTTPHeader is one header of an HTTP request column.
