@@ -37,6 +37,8 @@ type AppDeps struct {
 	// Extra routes mounted outside /api (CRM, webhooks, MCP), added by the packages that own them.
 	// Hooks takes rows POSTed to each table's webhook URL; nil turns webhooks off.
 	Hooks *InboundHooks
+	// CRM pushes rows to HubSpot or Salesforce; nil turns CRM push off.
+	CRM   *CrmPusher
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
 
@@ -772,6 +774,7 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 202, map[string]bool{"started": true})
 	})
 
+	a.crmRoutes(api)
 	a.hookRoutes(mux, api)
 	if d.Mount != nil {
 		d.Mount(mux, api)
