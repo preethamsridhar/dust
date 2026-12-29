@@ -52,7 +52,19 @@ export interface Meta {
   recipes: Recipe[];
   providers: ProviderInfo[];
   ai: { keySource: "settings" | "env" | null; model: string };
+  /** Names of DUST_SECRET_* variables on the server (never their values). */
+  secrets: string[];
   auth: boolean;
+}
+
+export interface HttpPreview {
+  value?: string | null;
+  status?: number;
+  url?: string;
+  raw?: string;
+  missing?: string[];
+  error?: string;
+  rowLabel?: string;
 }
 
 export interface RunStatus {
@@ -91,6 +103,7 @@ export const api = {
   updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  httpPreview: (id: string, config: unknown) => request<HttpPreview>("POST", `/tables/${id}/http-preview`, { config }),
   runColumn: (id: string, colId: string, opts: { mode?: "empty" | "all" | "errors"; rowIds?: string[] } = {}) =>
     request<{ queued: number }>("POST", `/tables/${id}/columns/${colId}/run`, opts),
   stopColumn: (id: string, colId: string) => request<void>("POST", `/tables/${id}/columns/${colId}/stop`),

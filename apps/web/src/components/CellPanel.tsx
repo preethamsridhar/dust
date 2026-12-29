@@ -1,3 +1,4 @@
+import { prettyJson } from "./HttpFields.tsx";
 import type { Cell, Column } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
@@ -133,6 +134,13 @@ export function CellPanel({
               ))}
             </ul>
           </section>
+        )}
+
+        {m?.raw && (
+          <details>
+            <summary className="cursor-pointer text-xs font-medium text-stone-500">API response</summary>
+            <pre className="mt-1 max-h-72 overflow-auto rounded bg-stone-50 p-2 font-mono text-[11px] whitespace-pre-wrap text-stone-700">{prettyJson(m.raw)}</pre>
+          </details>
         )}
 
         {m?.updatedAt && <p className="text-[11px] text-stone-400">Updated {new Date(m.updatedAt).toLocaleString()}</p>}

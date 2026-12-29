@@ -5,6 +5,9 @@ import { lookup as dnsLookup, resolveMx as dnsResolveMx } from "node:dns/promise
 import {
   RECIPES,
   createLimiter,
+  httpRefs,
+  isRunnable,
+  runHttpRequest,
   evaluateFormula,
   renderTemplate,
   rowValuesByName,
@@ -73,9 +76,9 @@ const MAX_CHAIN_DEPTH = 5;
 export function dependencies(column: Column, columns: Column[]): string[] {
   const cfg = column.config;
   if (cfg.type === "enrich") return Object.values(cfg.inputs);
-  if (cfg.type === "ai") {
+  if (cfg.type === "ai" || cfg.type === "http") {
     const byName = new Map(columns.map((c) => [c.name.toLowerCase(), c.id]));
-    return templateRefs(cfg.prompt)
+    return (cfg.type === "ai" ? templateRefs(cfg.prompt) : httpRefs(cfg).columns)
       .map((n) => byName.get(n.toLowerCase()))
       .filter((id): id is string => Boolean(id));
   }
@@ -87,6 +90,7 @@ function ready(column: Column, columns: Column[], row: Row): boolean {
   const has = (id: string | undefined) => Boolean(id && row.cells[id]?.value?.trim());
   const cfg = column.config;
   if (cfg.type === "enrich") return RECIPES[cfg.recipe].inputs.every((i) => !i.required || has(cfg.inputs[i.name]));
+  if (cfg.type === "http") return dependencies(column, columns).every(has);
   if (cfg.type === "ai") {
     const deps = dependencies(column, columns);
     return deps.length ? deps.every(has) : Object.values(row.cells).some((c) => c.value?.trim());
@@ -102,7 +106,7 @@ export class Runner {
 
   constructor(private o: RunnerOptions) {
     // Paid APIs rate-limit per key; keep a few calls in flight per provider.
-    this.limiter = o.limiter ?? createLimiter({ hunter: 3, apollo: 3, pdl: 5, website: 8, ai: 4 }, 4);
+    this.limiter = o.limiter ?? createLimiter({ hunter: 3, apollo: 3, pdl: 5, website: 8, ai: 4, http: 4 }, 4);
   }
 
   status(columnId: string) {
@@ -124,7 +128,7 @@ export class Runner {
   autoRun(tableId: string, rowIds: string[], changed?: Set<string>, depth = 0) {
     if (!rowIds.length || depth > MAX_CHAIN_DEPTH) return;
     const columns = this.o.store.listColumns(tableId);
-    const auto = columns.filter((c) => (c.config.type === "enrich" || c.config.type === "ai") && c.config.autoRun);
+    const auto = columns.filter((c) => isRunnable(c.config.type) && "autoRun" in c.config && c.config.autoRun);
     if (!auto.length) return;
     const rows = rowIds.map((id) => this.o.store.getRow(id)).filter((r): r is Row => Boolean(r));
     for (const col of auto) {
@@ -140,6 +144,28 @@ export class Runner {
         })
         .map((r) => r.id);
       if (ids.length) this.schedule(tableId, col.id, ids, depth);
+    }
+  }
+
+  /** Runs an HTTP config on the first row that has its inputs, without saving anything. */
+  async previewHttp(tableId: string, cfg: Extract<Column["config"], { type: "http" }>) {
+    const columns = this.o.store.listColumns(tableId);
+    const fake = { id: "preview", tableId, name: "preview", position: 0, type: "http", config: cfg } as Column;
+    const rows = this.o.store.listRows(tableId);
+    const index = rows.findIndex((r) => ready(fake, columns, r));
+    const row = rows[index];
+    if (!row) return { error: "No row has all the columns this request uses yet." };
+    try {
+      const res = await runHttpRequest(cfg, rowValuesByName(columns, row), {
+        fetch: this.o.fetch ?? fetch,
+        resolveHost: this.o.resolveHost ?? (async (h) => (await dnsLookup(h, { all: true })).map((a) => a.address)),
+        secret: (name) => this.o.settings.secret(name),
+        retries: 0,
+        timeoutMs: 10_000,
+      });
+      return { ...res, rowLabel: `Row ${index + 1}` };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err), rowLabel: `Row ${index + 1}` };
     }
   }
 
@@ -377,6 +403,35 @@ export class Runner {
             updatedAt,
           },
         });
+      }
+      if (column.config.type === "http") {
+        const cfg = column.config;
+        const started = performance.now();
+        const res = await this.limiter("http", () =>
+          runHttpRequest(cfg, rowValuesByName(columns, row), {
+            fetch: this.o.fetch ?? fetch,
+            resolveHost: this.o.resolveHost ?? (async (h) => (await dnsLookup(h, { all: true })).map((a) => a.address)),
+            secret: (name) => this.o.settings.secret(name),
+            signal,
+          }),
+        );
+        const ms = Math.round(performance.now() - started);
+        if (res.missing) {
+          this.setCell(tableId, rowId, column.id, { value: null, status: "empty", meta: { error: `missing input: ${res.missing.join(", ")}`, updatedAt } });
+          return;
+        }
+        this.setCell(tableId, rowId, column.id, {
+          value: res.value,
+          status: res.value ? "done" : "empty",
+          meta: {
+            provider: "http",
+            sources: [res.url],
+            attempts: [{ provider: "http", outcome: res.value ? "hit" : "miss", ms, credits: 0 }],
+            raw: res.raw,
+            updatedAt,
+          },
+        });
+        return;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

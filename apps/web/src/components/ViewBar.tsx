@@ -80,14 +80,14 @@ export function ViewBar({
                 return (
                   <li key={i} className="flex items-center gap-2">
                     <span className="w-10 shrink-0 text-right text-xs text-stone-500">{i === 0 ? "Where" : "and"}</span>
-                    <select aria-label={`Filter ${i + 1} column`} className={`${selectClass} w-40`} value={f.columnId} onChange={(e) => setFilter(i, { columnId: e.target.value })}>
+                    <select aria-label={`Filter ${i + 1} column`} className={`${selectClass} w-40! shrink-0`} value={f.columnId} onChange={(e) => setFilter(i, { columnId: e.target.value })}>
                       {columns.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
                       ))}
                     </select>
-                    <select aria-label={`Filter ${i + 1} condition`} className={`${selectClass} w-36`} value={f.op} onChange={(e) => setFilter(i, { op: e.target.value as FilterOp })}>
+                    <select aria-label={`Filter ${i + 1} condition`} className={`${selectClass} w-36! shrink-0`} value={f.op} onChange={(e) => setFilter(i, { op: e.target.value as FilterOp })}>
                       {FILTER_OPS.map((o) => (
                         <option key={o.op} value={o.op}>
                           {o.label}

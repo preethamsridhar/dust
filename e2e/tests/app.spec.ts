@@ -212,6 +212,36 @@ test("an auto-run column fills a new row as soon as its input is typed", async (
   expect(Date.now() - started, "input typed -> auto-run result on screen").toBeLessThan(2000);
 });
 
+test("HTTP request column: build a request, test it, and the server refuses local addresses", async ({ page }) => {
+  await importCsv(page, "Http", CSV);
+  const dialog = await addColumn(page, "HTTP request", "Lookup");
+  await dialog.getByLabel("URL").fill("http://127.0.0.1:8799/api/meta?site=");
+  await dialog.getByRole("button", { name: "{{Website}}" }).click();
+  await expect(dialog.getByLabel("URL")).toHaveValue("http://127.0.0.1:8799/api/meta?site={{Website}}");
+  await dialog.getByRole("button", { name: "Add header" }).click();
+  await dialog.getByLabel("Header 1 name").fill("Accept");
+  await dialog.getByLabel("Header 1 value").fill("application/json");
+  await dialog.getByLabel("Extract path").fill("auth");
+
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Test on first row" }).click();
+  await expect(dialog.getByText("refusing to call a private or local address")).toBeVisible();
+  expect(Date.now() - started, "test request -> answer shown").toBeLessThan(1500);
+  await expect(dialog.getByText("Row 1")).toBeVisible();
+
+  await dialog.getByLabel("Run on empty rows after saving").uncheck();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(page.getByRole("columnheader", { name: /Lookup/ })).toBeVisible();
+  await page.getByRole("button", { name: "Run Lookup" }).click();
+  await expect(cell(page, 1, 4)).toContainText("private or local");
+
+  // The saved column opens again with everything filled in.
+  await page.getByRole("button", { name: "Lookup column menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit column" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Header 1 value")).toHaveValue("application/json");
+  await expect(page.getByRole("dialog").getByLabel("Extract path")).toHaveValue("auth");
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

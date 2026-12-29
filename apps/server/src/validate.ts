@@ -1,4 +1,4 @@
-import { PROVIDERS, RECIPES, type Column, type ColumnConfig } from "@dust/core";
+import { HTTP_METHODS, httpRefs, PROVIDERS, RECIPES, type Column, type ColumnConfig } from "@dust/core";
 
 /** Checks a column config from the browser and fills in defaults. Throws with a readable message. */
 export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnConfig {
@@ -63,6 +63,35 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       const effort = ["low", "medium", "high"].includes(c.effort as string) ? (c.effort as "low" | "medium" | "high") : undefined;
       const model = typeof c.model === "string" && c.model.trim() ? c.model.trim() : undefined;
       return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+    }
+
+    case "http": {
+      const method = HTTP_METHODS.find((m) => m === String(c.method ?? "GET").toUpperCase());
+      if (!method) throw new Error(`method must be one of ${HTTP_METHODS.join(", ")}`);
+      const url = typeof c.url === "string" ? c.url.trim() : "";
+      if (!/^https?:\/\/[^\s/{}]/i.test(url)) throw new Error("URL must start with http:// or https:// and a host");
+      if (url.length > 4000) throw new Error("URL is too long");
+      const rawHeaders = Array.isArray(c.headers) ? c.headers : [];
+      if (rawHeaders.length > 20) throw new Error("at most 20 headers");
+      const headers = rawHeaders
+        .map((h) => ({ name: String((h as { name?: unknown })?.name ?? "").trim(), value: String((h as { value?: unknown })?.value ?? "") }))
+        .filter((h) => h.name || h.value);
+      for (const h of headers) {
+        if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(h.name)) throw new Error(`invalid header name: "${h.name}"`);
+        if (h.value.length > 4000 || /[\r\n]/.test(h.value)) throw new Error(`header ${h.name}: value is too long or has line breaks`);
+      }
+      const body = typeof c.body === "string" && c.body.trim() && method !== "GET" && method !== "DELETE" ? c.body : undefined;
+      if (body && body.length > 20_000) throw new Error("body is too long");
+      const extract = typeof c.extract === "string" ? c.extract.trim() : "";
+      // a.b, a[0].b, $.a.b, [0].id: names and indexes separated by dots, nothing empty in between.
+      if (extract && !/^(\$\.?)?([A-Za-z0-9_-]+|\[\d+\])(\[\d+\])*(\.[A-Za-z0-9_-]+(\[\d+\])*)*$/.test(extract)) {
+        throw new Error('extract path should look like data.company.name or items[0].id');
+      }
+      const names = new Set(columns.map((col) => col.name.toLowerCase()));
+      for (const ref of httpRefs({ url, headers, body }).columns) {
+        if (!names.has(ref.toLowerCase())) throw new Error(`no column named "${ref}"`);
+      }
+      return { type: "http", method, url, headers, ...(body ? { body } : {}), ...(extract ? { extract } : {}), autoRun: c.autoRun === true };
     }
 
     default:

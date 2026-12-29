@@ -2,26 +2,12 @@
 // waterfalls so paid providers only see the rows these can't answer.
 
 import { extractDomain } from "../template.ts";
-import { isPrivateIp, readTextLimited } from "./net.ts";
+import { isSafeHost, readTextLimited } from "./net.ts";
 import { ProviderError, type Provider, type ProviderContext, type ProviderResult } from "./types.ts";
 
 const MISS: ProviderResult = { fields: {}, credits: 0 };
 const MAX_REDIRECTS = 4;
 const MAX_HTML_BYTES = 1_000_000;
-
-/** A host is safe to fetch if it's a public name and every address it resolves to is public. */
-async function isSafeHost(ctx: ProviderContext, host: string): Promise<boolean> {
-  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (/^[\d.]+$/.test(h) || h.includes(":")) return !isPrivateIp(h);
-  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(h)) return false;
-  if (!ctx.resolveHost) return true;
-  try {
-    const ips = await ctx.resolveHost(h);
-    return ips.length > 0 && ips.every((ip) => !isPrivateIp(ip));
-  } catch {
-    return false;
-  }
-}
 
 /** Rejects IP literals and local names so the server can't be pointed at its own network. */
 export function isPublicDomain(domain: string): boolean {

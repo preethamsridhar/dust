@@ -1,3 +1,4 @@
+import type { ProviderContext } from "./types.ts";
 // Guards for fetching user-supplied hosts from the server (SSRF protection).
 
 /** True for loopback, private, link-local, CGNAT, multicast and other non-public addresses. */
@@ -58,4 +59,18 @@ export async function readTextLimited(res: Response, max: number): Promise<strin
     if (off >= all.byteLength) break;
   }
   return new TextDecoder().decode(all);
+}
+
+/** A host is safe to fetch if it's a public name and every address it resolves to is public. */
+export async function isSafeHost(ctx: Pick<ProviderContext, "resolveHost">, host: string): Promise<boolean> {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (/^[\d.]+$/.test(h) || h.includes(":")) return !isPrivateIp(h);
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /(^|\.)(localhost|local|internal|lan|home|arpa)$/.test(h)) return false;
+  if (!ctx.resolveHost) return true;
+  try {
+    const ips = await ctx.resolveHost(h);
+    return ips.length > 0 && ips.every((ip) => !isPrivateIp(ip));
+  } catch {
+    return false;
+  }
 }

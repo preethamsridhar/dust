@@ -42,6 +42,7 @@ description* or *"Are they hiring for sales?"*, and Dust fills them in, row by r
 - **Enrichment columns** ask data providers (Hunter, Apollo, People Data Labs, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
+- **HTTP request columns** call any API per row and keep the field you pick.
 - **Formula columns** derive values: a domain from a URL, a first name from a full name, or any combination of
   columns.
 
@@ -94,6 +95,20 @@ provider they belong to. Free sources work with no keys at all.
 <tr>
 <td><img alt="Add an AI research column with a prompt referencing other columns" src="docs/images/ai-column.png"></td>
 <td><img alt="Settings page listing each provider with its key status" src="docs/images/settings.png"></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🔌 Call any API
+The **HTTP request** column calls any API once per row. Put `{{Column}}` values in the URL, headers or body, keep
+one field with a path like `data.company.name`, and try it on one row before saving. API keys go in as
+`{{secret:NAME}}` and are filled in on the server from `DUST_SECRET_NAME`, so they never sit in the table.
+
+</td>
+<td width="50%"><img alt="HTTP request column editor calling GitHub's API with the Company column, showing a test result of 105 public repos" src="docs/images/http-column.png"></td>
 </tr>
 </table>
 
@@ -191,6 +206,7 @@ never overwritten.
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
 **Backups:** stop the container, or run `sqlite3 dust.db ".backup copy.db"`, and copy the file.
 
@@ -205,6 +221,7 @@ never overwritten.
 | [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, title, LinkedIn | |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
+| 🔌 Any HTTP API | `DUST_SECRET_*` | anything the API returns | HTTP request column: templated URL, headers and body, extract path |
 
 A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers.md](docs/providers.md)**.
 
@@ -216,7 +233,7 @@ A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers
 | Your data | Stays in your SQLite file | Stored by the vendor |
 | Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
 | Source code | MIT, every line readable | Closed |
-| Breadth | 6 providers + AI research today | Many more integrations, CRM sync, automations, teams |
+| Breadth | 6 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
 
 Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
 and owned by you. See the [roadmap](#roadmap) for what's next.
@@ -263,10 +280,15 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Docker image, CI, browser tests
 - [x] Sort, filter and search
 - [x] Auto-run enrichment on new and changed rows
-- [ ] HTTP request column (call any API per row)
-- [ ] More providers (Prospeo, Dropcontact, more company-data sources)
-- [ ] Push results to a CRM (HubSpot, Salesforce) and webhooks
+- [x] HTTP request column (call any API per row)
+- [ ] Scheduled re-runs (the base for job-change and news signals)
+- [ ] More providers: phone numbers, firmographics, tech stack (Prospeo, Findymail, Dropcontact, ...)
+- [ ] Push results to a CRM (HubSpot, Salesforce) and a signed inbound webhook per table
+- [ ] MCP server, so Claude and coding agents can read and fill tables
+- [ ] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run
+
+How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 
 Ideas and votes are welcome in [issues](https://github.com/preethamsridhar/dust/issues).
 

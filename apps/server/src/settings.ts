@@ -26,6 +26,18 @@ export class Settings {
     return this.store.getSetting("key:anthropic") ?? this.env.ANTHROPIC_API_KEY ?? undefined;
   }
 
+  /** {{secret:NAME}} in HTTP columns reads DUST_SECRET_NAME from the server environment only. */
+  secret(name: string): string | undefined {
+    return /^[A-Za-z0-9_]+$/.test(name) ? this.env[`DUST_SECRET_${name}`] || undefined : undefined;
+  }
+
+  secretNames(): string[] {
+    return Object.keys(this.env)
+      .filter((k) => k.startsWith("DUST_SECRET_") && this.env[k])
+      .map((k) => k.slice("DUST_SECRET_".length))
+      .sort();
+  }
+
   aiModel(): string {
     return this.store.getSetting("ai_model") ?? this.env.DUST_AI_MODEL ?? DEFAULT_AI_MODEL;
   }
@@ -46,6 +58,8 @@ export class Settings {
         keySource: p.keyEnv ? source(p.id, p.keyEnv) : "free",
       })),
       ai: { keySource: source("anthropic", "ANTHROPIC_API_KEY"), model: this.aiModel() },
+      /** Names only, for the HTTP column editor. */
+      secrets: this.secretNames(),
     };
   }
 

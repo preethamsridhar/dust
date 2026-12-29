@@ -16,13 +16,18 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
   const settings = new Settings(store, opts.env ?? {});
   const bus = new EventBus();
   const hunterCalls: string[] = [];
-  const fetchFn = vi.fn(async (url: string | URL) => {
+  const fetchFn = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("https://api.hunter.io/v2/email-finder")) {
       hunterCalls.push(u);
       const q = new URL(u).searchParams;
       const email = q.get("first_name") === "Nobody" ? null : `${q.get("first_name")!.toLowerCase()}@${q.get("domain")}`;
       return Response.json({ data: { email, score: 91, verification: { status: "valid" } } });
+    }
+    if (u.startsWith("https://api.example.com/company")) {
+      const q = new URL(u).searchParams;
+      if (q.get("domain") === "acme.io") return Response.json({ company: { name: "Acme Rockets", employees: 42 }, auth: (init as RequestInit | undefined)?.headers ? new Headers((init as RequestInit).headers).get("x-api-key") : null });
+      return Response.json({ error: "unknown company" }, { status: 404 });
     }
     if (u === "https://acme.io/") {
       return new Response('<title>Acme | Rockets</title><meta name="description" content="Rockets.">', {
@@ -449,5 +454,107 @@ describe("adding rows from scripts and webhooks", () => {
     const computed = await t.call<{ error: string }>("POST", `/tables/${id}/rows`, { values: { [f.json.id]: "x.io" } });
     expect(computed.status).toBe(400);
     expect(computed.json.error).toMatch(/Domain is a formula/);
+  });
+});
+
+describe("HTTP request columns", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup({ env: { DUST_SECRET_EXAMPLE_KEY: "k-123" } })));
+  afterEach(() => t.store.close());
+
+  const httpCol = (id: string, extra: Record<string, unknown> = {}) =>
+    t.call<Column>("POST", `/tables/${id}/columns`, {
+      name: "Employees",
+      config: {
+        type: "http",
+        method: "GET",
+        url: "https://api.example.com/company?domain={{Domain}}",
+        headers: [{ name: "X-Api-Key", value: "{{secret:EXAMPLE_KEY}}" }],
+        extract: "company.employees",
+        ...extra,
+      },
+    });
+
+  it("calls the API once per row, extracts the field, and explains each cell", async () => {
+    const { id, col } = await importTable(t);
+    await t.call("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    const c = await httpCol(id);
+    expect(c.status).toBe(201);
+    expect(c.json.type).toBe("http");
+    const started = performance.now();
+    expect((await t.call("POST", `/tables/${id}/columns/${c.json.id}/run`, {})).status).toBe(202);
+    await t.runner.wait(c.json.id);
+    expect(performance.now() - started, "3 rows through a local API").toBeLessThan(500);
+
+    const rows = (await t.call<Snapshot>("GET", `/tables/${id}`)).json.rows;
+    expect(rows[0]!.cells[c.json.id]).toMatchObject({ value: "42", status: "done", meta: { provider: "http", sources: ["https://api.example.com/company?domain=acme.io"] } });
+    expect(rows[2]!.cells[c.json.id]).toMatchObject({ status: "error", meta: { error: expect.stringMatching(/HTTP 404.*unknown company/) } });
+  });
+
+  it("sends secrets from the server environment, and never stores or returns them", async () => {
+    const { id, col } = await importTable(t);
+    await t.call("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    const c = await httpCol(id, { extract: "auth" });
+    await t.call("POST", `/tables/${id}/columns/${c.json.id}/run`, {});
+    await t.runner.wait(c.json.id);
+    const snapText = (await t.call("GET", `/tables/${id}`)).text;
+    // The fake API echoes the key back as the value, proving it was sent...
+    expect(t.store.listRows(id)[0]!.cells[c.json.id]?.value).toBe("k-123");
+    // ...but the column config only ever holds the reference.
+    expect(JSON.stringify(t.store.getColumn(c.json.id)!.config)).not.toContain("k-123");
+    const snap = JSON.parse(snapText) as Snapshot;
+    expect(JSON.stringify(snap.columns)).not.toContain("k-123");
+    expect(JSON.stringify(snap.rows.map((r) => r.cells[c.json.id]?.meta?.sources))).not.toContain("k-123");
+    expect((await t.call("GET", "/meta")).text).not.toContain("k-123");
+    expect((await t.call<{ secrets: string[] }>("GET", "/meta")).json.secrets).toEqual(["EXAMPLE_KEY"]);
+  });
+
+  it("rejects unsafe or broken configs with readable errors", async () => {
+    const { id } = await importTable(t);
+    const bad = async (extra: Record<string, unknown>) => (await httpCol(id, extra)).json as unknown as { error: string };
+    expect((await bad({ url: "ftp://x.example/{{Website}}" })).error).toContain("http:// or https://");
+    expect((await bad({ url: "{{Website}}" })).error).toContain("http:// or https://");
+    expect((await bad({ method: "TRACE" })).error).toMatch(/method/);
+    expect((await bad({ headers: [{ name: "Bad Header", value: "x" }] })).error).toMatch(/header name/);
+    expect((await bad({ extract: "a..b" })).error).toMatch(/extract path/);
+    expect((await bad({ url: "https://api.example.com/{{Nope}}" })).error).toMatch(/no column named "Nope"/);
+  });
+
+  it("auto-runs on new rows like any other enrichment column", async () => {
+    const { id, col } = await importTable(t);
+    await t.call("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    const c = await httpCol(id, { autoRun: true });
+    const [row] = (await t.call<Row[]>("POST", `/tables/${id}/rows`, { values: { Website: "https://acme.io" } })).json;
+    await t.runner.wait(c.json.id);
+    expect(t.store.getRow(row!.id)!.cells[c.json.id]).toMatchObject({ value: "42" });
+  });
+});
+
+describe("trying an HTTP column before saving it", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup({ env: { DUST_SECRET_EXAMPLE_KEY: "k-123" } })));
+  afterEach(() => t.store.close());
+
+  it("runs the request on the first row that has the inputs and shows the raw answer", async () => {
+    const { id, col } = await importTable(t);
+    await t.call("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    const res = await t.call<{ value: string | null; raw: string; url: string; rowLabel: string }>("POST", `/tables/${id}/http-preview`, {
+      config: { type: "http", method: "GET", url: "https://api.example.com/company?domain={{Domain}}", headers: [], extract: "company.name" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ value: "Acme Rockets", url: "https://api.example.com/company?domain=acme.io", rowLabel: "Row 1" });
+    expect(JSON.parse(res.json.raw)).toMatchObject({ company: { employees: 42 } });
+    expect(t.store.listColumns(id)).toHaveLength(4); // nothing was saved
+  });
+
+  it("explains errors instead of failing the request", async () => {
+    const { id } = await importTable(t);
+    const res = await t.call<{ error: string }>("POST", `/tables/${id}/http-preview`, {
+      config: { type: "http", method: "GET", url: "http://127.0.0.1:8787/api/settings", headers: [] },
+    });
+    expect(res.status).toBe(200);
+    expect(res.json.error).toMatch(/private or local/);
+    const invalid = await t.call<{ error: string }>("POST", `/tables/${id}/http-preview`, { config: { type: "http", method: "GET", url: "nope" } });
+    expect(invalid.status).toBe(400);
   });
 });

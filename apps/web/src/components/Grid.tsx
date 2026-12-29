@@ -1,4 +1,4 @@
-import type { Cell, Column, Row } from "@dust/core";
+import { isRunnable, type Cell, type Column, type Row } from "@dust/core";
 import {
   ArrowDown,
   ArrowDownAZ,
@@ -18,13 +18,14 @@ import {
   Trash2,
   Type,
   Wand2,
+  Webhook,
   Zap,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RunStatus } from "../lib/api.ts";
 import { cx } from "./ui.tsx";
 
-const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles } as const;
+const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
 const ROW_H = 34;
 
 export interface GridActions {
@@ -52,7 +53,7 @@ function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunS
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
-  const runnable = column.type === "enrich" || column.type === "ai";
+  const runnable = isRunnable(column.type);
   const item = (label: string, icon: typeof Play, fn: () => void, danger = false) => {
     const Icon = icon;
     return (
@@ -103,7 +104,7 @@ function CellView({ cell, column }: { cell: Cell | undefined; column: Column }) 
   if (s === "running") return <span className="flex items-center gap-1 text-xs text-accent"><Loader2 size={12} className="animate-spin" /> working</span>;
   if (s === "error") return <span className="flex items-center gap-1 text-xs text-red-600"><CircleAlert size={12} /> {cell?.meta?.error ?? "error"}</span>;
   if (!cell?.value) {
-    if (column.type === "enrich" || column.type === "ai") {
+    if (isRunnable(column.type)) {
       return <span className="text-xs text-stone-300">{s === "empty" ? (cell?.meta?.error?.startsWith("missing input") ? "missing input" : "no result") : "—"}</span>;
     }
     return null;
@@ -301,7 +302,7 @@ export function Grid({
               <div role="columnheader" aria-sort={sort?.columnId === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} key={c.id} style={{ width: width(c), minWidth: width(c) }} className="relative flex h-9 items-center gap-1.5 border-r border-b border-stone-200 px-2 text-xs font-medium text-stone-700">
                 <Icon size={13} className={cx("shrink-0", c.type === "text" ? "text-stone-400" : "text-accent")} />
                 <span className="truncate" title={c.name}>{c.name}</span>
-                {(c.config.type === "enrich" || c.config.type === "ai") && c.config.autoRun && (
+                {isRunnable(c.config.type) && "autoRun" in c.config && c.config.autoRun && (
                   <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent">
                     <title>Runs automatically on new and changed rows</title>
                   </Zap>
@@ -318,7 +319,7 @@ export function Grid({
                       {run.done}/{run.total}
                     </span>
                   )}
-                  {(c.type === "enrich" || c.type === "ai") && !run?.running && (
+                  {isRunnable(c.type) && !run?.running && (
                     <button aria-label={`Run ${c.name}`} title="Run empty rows" onClick={() => actions.onRun(c.id, "empty")} className="rounded p-0.5 text-stone-400 hover:bg-stone-200 hover:text-stone-800">
                       <Play size={12} />
                     </button>

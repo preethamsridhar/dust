@@ -304,6 +304,15 @@ export function createApp(d: AppDeps) {
     return c.body(null, 204);
   });
 
+  // Try an HTTP column's request on one row before saving it. Never stores anything.
+  api.post("/tables/:id/http-preview", async (c) => {
+    const t = table(c.req.param("id"));
+    const { config } = await body<{ config?: unknown }>(c);
+    const cfg = bad(() => validateColumnConfig(config, d.store.listColumns(t.id))) as ReturnType<typeof validateColumnConfig>;
+    if (cfg.type !== "http") throw new HttpError(400, "not an HTTP request config");
+    return c.json(await d.runner.previewHttp(t.id, cfg));
+  });
+
   api.post("/tables/:id/columns/:colId/run", async (c) => {
     const t = table(c.req.param("id"));
     const raw = await c.req.text();

@@ -15,6 +15,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Run automatically** option on enrichment and AI columns: new rows are enriched as they arrive (from the grid or
   the API), cells re-run when a column they read changes, and auto-run columns chain into each other. Rows without
   the needed inputs wait; hand-typed values are never overwritten; rows that arrive mid-run are queued.
+- **HTTP request** column: call any API once per row (GET, POST, PUT, PATCH, DELETE) with `{{Column}}` values in the
+  URL, headers and body, keep one field with an extract path, and test the request on one row before saving.
+  API keys are `{{secret:NAME}}` references filled from `DUST_SECRET_NAME` on the server. Same protections as the
+  website reader (no private or local addresses on any redirect hop, 1 MB cap, timeout), retries on 429 and 5xx,
+  and the raw response is shown in the cell panel.
+- `docs/clay-comparison.md`: Clay's products one by one, and where Dust stands on each.
 - `POST /api/tables/:id/rows` accepts values keyed by column name, and rejects unknown or computed columns.
 
 ## [0.1.0] - 2026-12-29

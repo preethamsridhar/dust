@@ -1,7 +1,14 @@
 // Shared data model for tables, columns, rows and cells. The server stores
 // these and the web app renders them, so both import from here.
 
-export type ColumnType = "text" | "formula" | "enrich" | "ai";
+import type { HttpConfig } from "./httpColumn.ts";
+
+export type ColumnType = "text" | "formula" | "enrich" | "ai" | "http";
+
+/** Column types that fetch something per row: they can be run, stopped and set to auto-run. */
+export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" {
+  return type === "enrich" || type === "ai" || type === "http";
+}
 
 export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email";
 
@@ -40,7 +47,8 @@ export type ColumnConfig =
   | { type: "text" }
   | ({ type: "formula" } & FormulaConfig)
   | ({ type: "enrich" } & EnrichConfig)
-  | ({ type: "ai" } & AiConfig);
+  | ({ type: "ai" } & AiConfig)
+  | ({ type: "http" } & HttpConfig);
 
 export interface Column {
   id: string;
@@ -74,6 +82,8 @@ export interface CellMeta {
   lowConfidence?: boolean;
   error?: string;
   sources?: string[];
+  /** HTTP columns: the start of the response, to help write an extract path. */
+  raw?: string;
   updatedAt?: string;
 }
 

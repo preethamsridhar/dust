@@ -1,4 +1,4 @@
-import type { Column, TableEvent } from "@dust/core";
+import { isRunnable, type Column, type TableEvent } from "@dust/core";
 import { Download, Loader2, Play, Plus, Trash2, Upload, Wand2 } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
@@ -345,7 +345,7 @@ export function App() {
                   meta={meta}
                   onClose={() => setPanel(null)}
                   onRerun={
-                    panelColumn.type === "enrich" || panelColumn.type === "ai"
+                    isRunnable(panelColumn.type)
                       ? () => api.runColumn(snap.table.id, panelColumn.id, { mode: "all", rowIds: [panelRow.id] }).catch(handle)
                       : undefined
                   }

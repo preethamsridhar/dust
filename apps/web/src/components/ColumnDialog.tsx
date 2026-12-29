@@ -1,8 +1,9 @@
-import type { Column, ColumnConfig, FormulaConfig, RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Calculator, Globe, Sparkles, Type, Wand2, Zap } from "lucide-react";
+import { isRunnable, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
+import { ArrowDown, ArrowUp, Calculator, Globe, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";
+import { EMPTY_HTTP, HttpFields, type HttpDraft } from "./HttpFields.tsx";
 import { Badge, Button, cx, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
 
 type Kind = ColumnConfig["type"];
@@ -12,6 +13,7 @@ const KINDS: { kind: Kind; label: string; icon: typeof Type; blurb: string }[] =
   { kind: "formula", label: "Formula", icon: Calculator, blurb: "Derive a value from other columns." },
   { kind: "enrich", label: "Enrichment", icon: Wand2, blurb: "Waterfall across data providers." },
   { kind: "ai", label: "AI research", icon: Sparkles, blurb: "Ask Claude per row, with web search." },
+  { kind: "http", label: "HTTP request", icon: Webhook, blurb: "Call any API per row and keep a field." },
 ];
 
 const FORMULAS: { value: FormulaConfig["op"]; label: string }[] = [
@@ -85,7 +87,12 @@ export function ColumnDialog({
   const [webSearch, setWebSearch] = useState(cfg?.type === "ai" ? cfg.webSearch : true);
   const [effort, setEffort] = useState(cfg?.type === "ai" ? (cfg.effort ?? "") : "");
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
-  const [autoRun, setAutoRun] = useState(cfg?.type === "enrich" || cfg?.type === "ai" ? Boolean(cfg.autoRun) : false);
+  const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
+  const [http, setHttp] = useState<HttpDraft>(() => {
+    if (cfg?.type !== "http") return EMPTY_HTTP;
+    const { type: _t, autoRun: _a, ...rest } = cfg;
+    return { ...EMPTY_HTTP, ...rest };
+  });
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   const changeRecipe = (rid: RecipeId) => {
@@ -121,8 +128,9 @@ export function ColumnDialog({
     if (kind === "enrich") return recipe.outputs.find((o) => o.name === output)?.label ?? "Enriched";
     if (kind === "formula") return op === "domain" ? "Domain" : op === "first_name" ? "First name" : op === "last_name" ? "Last name" : "Combined";
     if (kind === "ai") return "AI research";
+    if (kind === "http") return http.extract?.split(/[.[]]/).filter(Boolean).pop()?.replace(/^./, (c) => c.toUpperCase()) || "API result";
     return "New column";
-  }, [kind, recipe, output, op]);
+  }, [kind, recipe, output, op, http.extract]);
 
   const buildConfig = (): ColumnConfig => {
     switch (kind) {
@@ -151,6 +159,8 @@ export function ColumnDialog({
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
         };
+      case "http":
+        return { type: "http", ...http, autoRun };
     }
   };
 
@@ -164,7 +174,7 @@ export function ColumnDialog({
       const col = existing
         ? await api.updateColumn(tableId, existing.id, { name: finalName, config })
         : await api.addColumn(tableId, finalName, config);
-      onSaved(col, runNow && (kind === "enrich" || kind === "ai"));
+      onSaved(col, runNow && isRunnable(kind));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
@@ -180,7 +190,7 @@ export function ColumnDialog({
       onClose={onClose}
       footer={
         <>
-          {(kind === "enrich" || kind === "ai") && (
+          {isRunnable(kind) && (
             <label className="mr-auto flex items-center gap-2 text-sm text-stone-600">
               <input type="checkbox" checked={runNow} onChange={(e) => setRunNow(e.target.checked)} />
               Run on empty rows after saving
@@ -196,7 +206,7 @@ export function ColumnDialog({
       <ErrorText>{error}</ErrorText>
 
       {!existing && (
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
           {KINDS.map(({ kind: k, label, icon: Icon, blurb }) => (
             <button
               key={k}
@@ -365,7 +375,9 @@ export function ColumnDialog({
         </>
       )}
 
-      {(kind === "enrich" || kind === "ai") && (
+      {kind === "http" && <HttpFields tableId={tableId} columns={others} secrets={meta.secrets ?? []} value={http} onChange={setHttp} />}
+
+      {isRunnable(kind) && (
         <label className="mt-1 flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm">
           <input type="checkbox" className="mt-0.5" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} />
           <span>
@@ -374,7 +386,7 @@ export function ColumnDialog({
             </span>
             <span className="block text-xs text-stone-500">
               Fills new rows as they arrive (typed in, or added through the API), and runs again when a column it reads changes. Values you type in by hand are never
-              overwritten. {kind === "enrich" ? "Paid providers use credits each time it runs." : "Each run is a Claude request."}
+              overwritten. {kind === "enrich" ? "Paid providers use credits each time it runs." : kind === "ai" ? "Each run is a Claude request." : "Each run calls the API once per row."}
             </span>
           </span>
         </label>
