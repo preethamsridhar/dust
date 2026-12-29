@@ -24,7 +24,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      # The github-actions reporter turns a failing test into an annotation on the run.
+      - run: pnpm test:ci
       - run: pnpm build
       - name: Smoke test the built server
         run: pnpm smoke

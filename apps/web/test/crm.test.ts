@@ -74,6 +74,7 @@ describe("suggestMapping for Salesforce", () => {
   it("matches columns to Salesforce fields by label and common names", () => {
     const columns = cols("First name", "Surname", "Work email", "Company", "Job title", "Employees", "Salesforce lead ID");
     const props = sfProps(["FirstName", "First Name"], ["LastName", "Last Name"], ["Email", "Email"], ["Company", "Company"], ["Title", "Title"], ["NumberOfEmployees", "Employees"]);
+    suggestMapping(columns, "leads", props, "salesforce"); // warm-up: time the matching, not the first JIT
     const t = performance.now();
     const out = suggestMapping(columns, "leads", props, "salesforce");
     expect(performance.now() - t).toBeLessThan(20);

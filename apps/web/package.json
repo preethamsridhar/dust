@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:ci": "vitest run --reporter=default --reporter=github-actions",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

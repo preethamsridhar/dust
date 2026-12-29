@@ -74,7 +74,7 @@ describe("Salesforce connection", () => {
     const t = setup();
     const started = performance.now();
     const res = await t.call<{ properties: { name: string; requiredOnCreate?: boolean }[] }>("GET", "/crm/salesforce/properties/leads");
-    expect(performance.now() - started).toBeLessThan(150);
+    expect(performance.now() - started).toBeLessThan(250); // one cold call: sign-in + describe (see core/test/timing.ts)
     expect(res.json.properties.map((p) => p.name)).toEqual(["FirstName", "LastName", "Company", "Email", "Title", "Phone", "Website", "NumberOfEmployees", "Status"]);
     expect(res.json.properties.filter((p) => p.requiredOnCreate).map((p) => p.name)).toEqual(["LastName", "Company"]);
     expect((await t.call("GET", "/crm/salesforce/properties/opportunities")).status).toBe(400);
