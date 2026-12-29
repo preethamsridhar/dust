@@ -44,12 +44,16 @@ export function Dialog({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Parents pass a new onClose on every render; read the latest one, but focus only on open.
+  // (Re-running this on each render pulled focus back to the first field while you typed.)
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
     ref.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-stone-900/30 dark:bg-black/60 p-4 pt-[8vh]" onMouseDown={onClose}>
       <div

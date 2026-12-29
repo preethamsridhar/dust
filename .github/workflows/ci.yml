@@ -25,14 +25,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       # The github-actions reporter turns a failing test into an annotation on the run.
-      - run: pnpm test:ci
+      - name: Unit tests
+        run: pnpm test:ci 2>&1 | tee unit.log; exit ${PIPESTATUS[0]}
+        shell: bash
       - run: pnpm build
       - name: Smoke test the built server
         run: pnpm smoke
       - name: Browser end-to-end tests
+        shell: bash
         run: |
           pnpm --filter @dust/e2e exec playwright install --with-deps chromium
-          pnpm --filter @dust/e2e test
+          pnpm --filter @dust/e2e test 2>&1 | tee e2e.log; exit ${PIPESTATUS[0]}
+      # Annotations are readable without signing in; logs aren't. Copy the lines that
+      # explain a failure (including crashes and unhandled errors, which reporters miss).
+      - name: Explain a failure in annotations
+        if: failure()
+        shell: bash
+        run: |
+          for f in unit.log e2e.log; do
+            [ -f "$f" ] || continue
+            grep -E "FAIL|×|✘|Error|Unhandled|expected|Expected|Received|budget|toBeLessThan|›.*:[0-9]+:[0-9]+" "$f" \
+              | sed -E 's/\x1b\[[0-9;]*m//g' | head -60 > why.txt || true
+            # One multi-line annotation per log (GitHub keeps only 10 per step).
+            msg=$(sed -e 's/%/%25/g' why.txt | awk 'BEGIN{ORS="%0A"} {print}')
+            [ -n "$msg" ] && echo "::error title=${f}::${msg}"
+          done
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

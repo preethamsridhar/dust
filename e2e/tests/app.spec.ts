@@ -514,3 +514,24 @@ test("dark theme: pick it in the header, it sticks, and System follows the OS", 
   await page.emulateMedia({ colorScheme: "light" });
   await expect(html).not.toHaveClass(/\bdark\b/);
 });
+
+test("typing in a dialog keeps its focus while the table updates behind it", async ({ page }) => {
+  await importCsv(page, "Busy", CSV);
+  const tableId = new URL(page.url()).hash.split("/").pop()!;
+  const dialog = await addColumn(page, "AI research", "Angle");
+  const prompt = dialog.getByLabel("Prompt");
+  await prompt.click();
+  await page.keyboard.type("Who is ");
+
+  // Another tool adds a row: the app re-renders behind the open dialog.
+  const res = await page.request.post(`/api/tables/${tableId}/rows`, { data: { values: { "First name": "Edsger" } } });
+  expect(res.ok()).toBe(true);
+  const started = Date.now();
+  await expect(page.getByText("4 rows · 4 columns")).toBeVisible();
+  expect(Date.now() - started, "API change -> visible behind the dialog").toBeLessThan(1500);
+
+  await page.keyboard.type("{{First name}}?");
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveValue("Who is {{First name}}?");
+  await expect(dialog.getByLabel("Column name")).toHaveValue("Angle");
+});

@@ -166,11 +166,17 @@ leads are left alone, because Salesforce won't update them.
 <table>
 <tr>
 <td width="50%"><img alt="Push to HubSpot dialog: Contacts selected, each column matched to a HubSpot property such as First name to firstname and Title to jobtitle" src="docs/images/hubspot-mapping.png"></td>
+<td width="50%"><img alt="Push to Salesforce dialog: Leads selected, each column matched to a Salesforce field such as First name to FirstName and Company to Company" src="docs/images/salesforce-mapping.png"></td>
+</tr>
+<tr>
 <td width="50%"><img alt="Push result: 5 created, 1 skipped, with the skipped row listed as having no email" src="docs/images/hubspot-result.png"></td>
+<td width="50%"></td>
 </tr>
 </table>
 
 ### And also
+
+![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
 
 | | |
 | --- | --- |
@@ -181,6 +187,7 @@ leads are left alone, because Salesforce won't update them.
 | 🪄 **Auto-run** | Columns can enrich new rows by themselves, and re-run when their inputs change. Blank rows wait until they have what the column needs. |
 | 🔁 **Resilient runs** | Rate limits and server errors are retried with backoff (honouring `Retry-After`). Per-provider concurrency limits. Stop a run at any time. |
 | 🛡️ **Safe by default** | Listens on localhost only. Optional access token. The website reader refuses private networks and cloud-metadata addresses on every redirect. |
+| 🌙 **Light or dark** | Light, Dark or System from the header; the left menu folds into an icon rail (Ctrl+B) when you want the width. |
 | 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up by copying one file. |
 
 ## How the waterfall works
@@ -269,7 +276,7 @@ clears a value).
 
 If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
 
-<img alt="Inbound webhook dialog: the table's URL, the end of its secret, a Node signing snippet, and recent deliveries including one refused because the signature didn't match" src="docs/images/inbound-webhook.png" width="560">
+<img alt="Inbound webhook dialog: matching rows on Email, a Node signing snippet, and recent deliveries including one refused because the signature didn't match" src="docs/images/inbound-webhook.png" width="560">
 
 ## Configuration
 
