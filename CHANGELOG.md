@@ -15,6 +15,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Run automatically** option on enrichment and AI columns: new rows are enriched as they arrive (from the grid or
   the API), cells re-run when a column they read changes, and auto-run columns chain into each other. Rows without
   the needed inputs wait; hand-typed values are never overwritten; rows that arrive mid-run are queued.
+- **New providers:** Prospeo (work email; mobile from LinkedIn) and Findymail (verified work email; US phone from
+  LinkedIn; email verification). Apollo now also enriches companies: size, revenue, founded year, HQ, total and
+  latest funding, technologies.
+- **New enrichments:** *Find phone number* (from a LinkedIn URL) and *Detect tech stack* (free homepage scan of
+  about 45 tools from scripts, tags and headers, then Apollo). *Enrich company* gains revenue, founded year,
+  headquarters and funding outputs.
+- The app now uses the Outfit font, bundled with the app (no request to Google Fonts).
 - **Scheduled re-runs**: any enrichment, AI or HTTP column can re-run every hour, day or week on every row that
   has its inputs. A changed value keeps what it replaced and when (shown in the cell panel, marked with a dot, and
   found with the new "changed in the last 7 days" filter). Re-runs skip the provider cache, never touch values typed

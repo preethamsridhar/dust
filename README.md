@@ -39,7 +39,7 @@ find data for you.
 You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
 description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
 
-- **Enrichment columns** ask data providers (Hunter, Apollo, People Data Labs, and free sources) in a
+- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, People Data Labs, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
 - **HTTP request columns** call any API per row and keep the field you pick.
@@ -195,7 +195,7 @@ For development, `pnpm dev` runs the API on :8787 and the UI with hot reload on 
 1. **Import CSV**: any list with names and company websites or domains.
 2. **+ Column → Formula → Domain from** your website column.
 3. **+ Column → Enrichment → Enrich company → Company name.** It runs with no keys, using the free website reader.
-4. Add a Hunter, Apollo or PDL key in **Settings**, then add a **Find work email** column.
+4. Add a Hunter, Apollo, Prospeo, Findymail or PDL key in **Settings**, then add a **Find work email** column.
 5. **Export CSV**.
 
 ### Feed it rows from anywhere
@@ -220,7 +220,7 @@ never overwritten.
 | `DUST_DB` | `data/dust.db` | SQLite file. |
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
-| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
 **Backups:** stop the container, or run `sqlite3 dust.db ".backup copy.db"`, and copy the file.
@@ -229,11 +229,13 @@ never overwritten.
 
 | Provider | Key | Finds | Notes |
 | --- | --- | --- | --- |
-| 🌐 Company website | free | company name, description, socials, contact email | Reads the homepage; refuses private networks |
+| 🌐 Company website | free | company name, description, socials, contact email, **tech stack** | Reads the homepage; refuses private networks. Tech is detected from scripts, tags and headers (about 45 tools) |
 | ✉️ Email pattern | free | work email | `first.last@domain` when the domain takes mail. Unverified, so it's the last resort |
 | 📮 MX check | free | email validity | Catches malformed addresses and dead domains |
 | [Hunter](https://hunter.io/api) | `HUNTER_API_KEY` | work email, verification | |
-| [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, title, LinkedIn | |
+| [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, title, LinkedIn; company size, revenue, founded year, HQ, funding, tech stack | |
+| [Prospeo](https://prospeo.io/api) | `PROSPEO_API_KEY` | work email, **mobile number** (from LinkedIn) | Masked numbers are ignored |
+| [Findymail](https://www.findymail.com/) | `FINDYMAIL_API_KEY` | verified work email, **phone** (from LinkedIn, US only), verification | |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
 | 🔌 Any HTTP API | `DUST_SECRET_*` | anything the API returns | HTTP request column: templated URL, headers and body, extract path |
@@ -248,7 +250,7 @@ A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers
 | Your data | Stays in your SQLite file | Stored by the vendor |
 | Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
 | Source code | MIT, every line readable | Closed |
-| Breadth | 6 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
+| Breadth | 8 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
 
 Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
 and owned by you. See the [roadmap](#roadmap) for what's next.
@@ -270,7 +272,7 @@ flowchart LR
     API --> RUN[Runner]
     RUN --> WF[Waterfall]
     WF --> FREE[Free sources]
-    WF --> PAID[Hunter · Apollo · PDL]
+    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · PDL]
     RUN --> AI[Claude + web search]
 ```
 

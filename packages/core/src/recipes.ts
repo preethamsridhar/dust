@@ -32,7 +32,8 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "email", label: "Email" },
       { name: "email_status", label: "Email status" },
     ],
-    defaultProviders: ["hunter", "apollo", "pdl", "pattern"],
+    // Pattern guessing is free but a guess, so it goes last as the fallback.
+    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "pdl", "pattern"],
     minConfidence: 50,
   },
   person_profile: {
@@ -57,7 +58,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
   company_profile: {
     id: "company_profile",
     label: "Enrich company",
-    description: "Name, description, socials and size for a company domain.",
+    description: "Name, description, socials, size, revenue and funding for a company domain.",
     inputs: [{ name: "domain", label: "Company domain", required: true }],
     outputs: [
       { name: "name", label: "Company name" },
@@ -67,8 +68,14 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "contact_email", label: "Contact email" },
       { name: "industry", label: "Industry" },
       { name: "employee_count", label: "Employee count" },
+      { name: "revenue", label: "Annual revenue" },
+      { name: "founded_year", label: "Founded" },
+      { name: "location", label: "Headquarters" },
+      { name: "total_funding", label: "Total funding" },
+      { name: "latest_funding_stage", label: "Latest funding round" },
+      { name: "latest_funding_date", label: "Latest funding date" },
     ],
-    defaultProviders: ["website", "pdl"],
+    defaultProviders: ["website", "apollo", "pdl"],
     minConfidence: 0,
   },
   verify_email: {
@@ -80,8 +87,29 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "status", label: "Status" },
       { name: "score", label: "Score" },
     ],
-    defaultProviders: ["mx", "hunter"],
+    defaultProviders: ["mx", "hunter", "findymail"],
     minConfidence: 50,
+  },
+  phone_number: {
+    id: "phone_number",
+    label: "Find phone number",
+    description: "Finds a person's mobile or direct number from their LinkedIn profile.",
+    inputs: [{ name: "linkedin_url", label: "LinkedIn URL", required: true }],
+    outputs: [
+      { name: "phone", label: "Phone" },
+      { name: "phone_type", label: "Line type" },
+    ],
+    defaultProviders: ["findymail", "prospeo"],
+    minConfidence: 0,
+  },
+  tech_stack: {
+    id: "tech_stack",
+    label: "Detect tech stack",
+    description: "The tools a company's website uses: analytics, CRM, chat, payments, hosting.",
+    inputs: [{ name: "domain", label: "Company domain", required: true }],
+    outputs: [{ name: "technologies", label: "Technologies" }],
+    defaultProviders: ["website", "apollo"],
+    minConfidence: 0,
   },
 };
 

@@ -14,7 +14,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 | **Waterfall enrichment** | Ask providers in order until one answers; pay only for hits | All | ✅ Waterfalls with per-column order, minimum confidence, retries, 30-day cache, per-cell provenance |
 | **Data marketplace** | Buy data from its 150 or 200+ providers (Clay's pages give both numbers) with Clay credits | All | ⛔ Dust never resells data. You bring your own keys and pay providers directly |
 | **Bring your own API key** | Use your own provider accounts (1 action per run, no data credit) | All | ✅ This is Dust's only model. Keys never reach the browser |
-| **Provider coverage** | 150 or 200+ sources (Clay's pages give both numbers), including phone numbers, revenue, tech stack | All | 🟡 3 free sources plus Hunter, Apollo and PDL. No phone, revenue or tech-stack providers yet |
+| **Provider coverage** | 150 or 200+ sources (Clay's pages give both numbers), including phone numbers, revenue, tech stack | All | 🟡 3 free sources plus Hunter, Apollo, Prospeo, Findymail and PDL: emails, phone numbers (from LinkedIn), revenue, funding, founded year, HQ and tech stack. Far fewer sources than Clay |
 | **HTTP API integrations** | Call any API from a table | Growth+ | ✅ HTTP request column with templated URL, headers and body, server-side secrets, extract path, and a one-row test |
 | **Hashed email enrichment** | Multi-provider enrichment from hashed emails | Growth+ | ❌ |
 
@@ -74,7 +74,7 @@ Dust already covers Clay's core loop: tables, waterfalls, AI research, HTTP API 
 platform fee. The biggest gaps, in the order they unlock the most:
 
 1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Next on top of it: ready-made signal recipes (job change, headcount, funding) and alerts.
-2. **More providers,** especially phone numbers and company firmographics (Prospeo, Findymail, Dropcontact, BuiltWith-style tech stack).
+2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Still to add: Dropcontact, BuiltWith-style deep tech data, more EU phone coverage.
 3. **CRM push** to HubSpot and Salesforce, and a signed inbound webhook URL per table.
 4. **An MCP server,** so coding agents and Claude can read and fill tables.
 5. **Prompt presets for AI columns** (categorise, summarise, personalise), plus run history per cell.

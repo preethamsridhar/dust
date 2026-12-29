@@ -3,6 +3,7 @@
 
 import { extractDomain } from "../template.ts";
 import { isSafeHost, readTextLimited } from "./net.ts";
+import { detectTech } from "./tech.ts";
 import { ProviderError, type Provider, type ProviderContext, type ProviderResult } from "./types.ts";
 
 const MISS: ProviderResult = { fields: {}, credits: 0 };
@@ -84,8 +85,8 @@ export function parseHomepage(html: string, domain: string): Record<string, stri
 export const website: Provider = {
   id: "website",
   name: "Company website",
-  description: "Reads the company homepage: name, description, socials, contact email. Free.",
-  recipes: ["company_profile"],
+  description: "Reads the company homepage: name, description, socials, contact email and the tools it uses. Free.",
+  recipes: ["company_profile", "tech_stack"],
   async run(_recipe, input, ctx) {
     const domain = extractDomain(input.domain ?? "");
     if (!isPublicDomain(domain)) throw new ProviderError("not a public domain");
@@ -115,7 +116,8 @@ export const website: Provider = {
     }
     if (!res || !res.ok || !(res.headers.get("content-type") ?? "").includes("html")) return MISS;
     const html = await readTextLimited(res, MAX_HTML_BYTES);
-    return { fields: parseHomepage(html, domain), confidence: 60, credits: 0 };
+    const technologies = detectTech(html, res.headers).join(", ") || null;
+    return { fields: { ...parseHomepage(html, domain), technologies }, confidence: 60, credits: 0 };
   },
 };
 

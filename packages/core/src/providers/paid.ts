@@ -1,9 +1,10 @@
 // Adapters for paid data providers. Each takes the user's own API key.
-// Docs: hunter.io/api-documentation/v2, docs.apollo.io (People Enrichment),
-// docs.peopledatalabs.com (Person and Company Enrichment).
+// Docs: hunter.io/api-documentation/v2, docs.apollo.io (People Enrichment,
+// Organization Enrichment), prospeo.io/api-docs (Enrich Person),
+// app.findymail.com/docs, docs.peopledatalabs.com (Person and Company Enrichment).
 
 import { getJson, requireKey } from "./http.ts";
-import type { Provider, ProviderResult } from "./types.ts";
+import { ProviderError, type Provider, type ProviderContext, type ProviderResult } from "./types.ts";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
@@ -72,15 +73,52 @@ interface ApolloMatch {
 
 const APOLLO_CONFIDENCE: Record<string, number> = { verified: 90, likely_to_engage: 70, guessed: 40 };
 
+interface ApolloOrg {
+  organization?: Record<string, unknown> | null;
+}
+
+const num = (v: unknown): string | null => (typeof v === "number" && Number.isFinite(v) ? String(v) : null);
+
+/** Organization Enrichment: one credit per company, firmographics, funding and technologies. */
+async function apolloCompany(ctx: ProviderContext, key: string, domain: string): Promise<ProviderResult> {
+  const q = new URLSearchParams({ domain });
+  const { body } = await getJson<ApolloOrg>(ctx, `https://api.apollo.io/api/v1/organizations/enrich?${q}`, {
+    headers: { "x-api-key": key, "Cache-Control": "no-cache" },
+  });
+  const o = body?.organization;
+  if (!o || !str(o.name)) return MISS;
+  const tech = Array.isArray(o.technology_names) ? o.technology_names.filter((t): t is string => typeof t === "string" && Boolean(t.trim())) : [];
+  const date = str(o.latest_funding_round_date);
+  return {
+    fields: {
+      name: str(o.name),
+      description: str(o.short_description),
+      industry: str(o.industry),
+      employee_count: num(o.estimated_num_employees),
+      revenue: str(o.annual_revenue_printed) ?? num(o.annual_revenue),
+      founded_year: num(o.founded_year),
+      total_funding: str(o.total_funding_printed) ?? num(o.total_funding),
+      latest_funding_stage: str(o.latest_funding_stage),
+      latest_funding_date: date ? date.slice(0, 10) : null,
+      location: [o.city, o.state, o.country].map(str).filter(Boolean).join(", ") || null,
+      linkedin_url: normalizeUrl(o.linkedin_url),
+      twitter_url: normalizeUrl(o.twitter_url),
+      technologies: tech.length ? [...new Set(tech)].sort((a, b) => a.localeCompare(b)).join(", ") : null,
+    },
+    credits: 1,
+  };
+}
+
 export const apollo: Provider = {
   id: "apollo",
   name: "Apollo",
-  description: "People match: email, title, LinkedIn.",
+  description: "People match (email, title, LinkedIn) and company data: size, revenue, funding, tech stack.",
   keyEnv: "APOLLO_API_KEY",
   signupUrl: "https://www.apollo.io/",
-  recipes: ["work_email", "person_profile"],
-  async run(_recipe, input, ctx) {
+  recipes: ["work_email", "person_profile", "company_profile", "tech_stack"],
+  async run(recipe, input, ctx) {
     const key = requireKey(ctx, "apollo");
+    if (recipe === "company_profile" || recipe === "tech_stack") return apolloCompany(ctx, key, input.domain!);
     const q = new URLSearchParams({ first_name: input.first_name!, last_name: input.last_name!, domain: input.domain! });
     if (input.linkedin_url) q.set("linkedin_url", input.linkedin_url);
     const { body } = await getJson<ApolloMatch>(ctx, `https://api.apollo.io/api/v1/people/match?${q}`, {
@@ -180,5 +218,109 @@ export const pdl: Provider = {
       confidence: body.likelihood != null ? body.likelihood * 10 : undefined,
       credits: 1,
     };
+  },
+};
+
+// ---------------------------------------------------------------- Prospeo
+
+interface ProspeoReply {
+  error?: boolean;
+  error_code?: string;
+  person?: {
+    email?: { status?: string | null; email?: string | null; revealed?: boolean } | null;
+    mobile?: { status?: string | null; mobile?: string | null; mobile_international?: string | null; revealed?: boolean } | null;
+  } | null;
+}
+
+export const prospeo: Provider = {
+  id: "prospeo",
+  name: "Prospeo",
+  description: "Work emails, and mobile numbers from a LinkedIn profile.",
+  keyEnv: "PROSPEO_API_KEY",
+  signupUrl: "https://prospeo.io/api",
+  recipes: ["work_email", "phone_number"],
+  async run(recipe, input, ctx) {
+    const key = requireKey(ctx, "prospeo");
+    const phone = recipe === "phone_number";
+    const data = phone
+      ? { linkedin_url: input.linkedin_url! }
+      : { first_name: input.first_name!, last_name: input.last_name!, company_website: input.domain! };
+    // Prospeo answers "no match" and its other errors as HTTP 400 with an error_code.
+    const { status, body } = await getJson<ProspeoReply>(
+      ctx,
+      "https://api.prospeo.io/enrich-person",
+      {
+        method: "POST",
+        headers: { "X-KEY": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ only_verified_email: false, enrich_mobile: phone, only_verified_mobile: false, data }),
+      },
+      [400, 404],
+    );
+    if (status === 400 || body?.error) {
+      const code = body?.error_code ?? "unknown error";
+      if (code === "NO_MATCH") return MISS;
+      if (code === "INSUFFICIENT_CREDITS") throw new ProviderError("out of credits", status);
+      if (code === "INVALID_API_KEY") throw new ProviderError("API key rejected", status);
+      throw new ProviderError(`Prospeo: ${code}`, status, code === "INTERNAL_ERROR");
+    }
+    if (phone) {
+      const m = body?.person?.mobile;
+      const number = str(m?.mobile_international) ?? str(m?.mobile);
+      // Without a reveal Prospeo sends a masked number like +1 415-5**-****: useless as a value.
+      if (!number || m?.revealed === false || number.includes("*")) return MISS;
+      return { fields: { phone: number, phone_type: "Mobile" }, credits: 10 };
+    }
+    const e = body?.person?.email;
+    const email = str(e?.email);
+    if (!email || email.includes("*") || e?.revealed === false) return MISS;
+    const verified = str(e?.status)?.toUpperCase() === "VERIFIED";
+    return { fields: { email, email_status: verified ? "valid" : (str(e?.status)?.toLowerCase() ?? "unverified") }, confidence: verified ? 90 : 50, credits: 1 };
+  },
+};
+
+// ---------------------------------------------------------------- Findymail
+
+interface FindymailContact {
+  contact?: { email?: string | null } | null;
+}
+interface FindymailPhone {
+  phone?: string | null;
+  line_type?: string | null;
+}
+interface FindymailVerify {
+  verified?: boolean | null;
+}
+
+export const findymail: Provider = {
+  id: "findymail",
+  name: "Findymail",
+  description: "Verified work emails, US phone numbers from LinkedIn, and email verification.",
+  keyEnv: "FINDYMAIL_API_KEY",
+  signupUrl: "https://www.findymail.com/",
+  recipes: ["work_email", "phone_number", "verify_email"],
+  async run(recipe, input, ctx) {
+    const key = requireKey(ctx, "findymail");
+    const post = <T>(path: string, payload: unknown) =>
+      getJson<T>(ctx, `https://app.findymail.com/api/${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    if (recipe === "phone_number") {
+      const { body } = await post<FindymailPhone>("search/phone", { linkedin_url: input.linkedin_url });
+      const phone = str(body?.phone);
+      if (!phone) return MISS; // only US numbers are returned; nothing found is free
+      return { fields: { phone, phone_type: str(body?.line_type) }, credits: 10 };
+    }
+    if (recipe === "verify_email") {
+      const { body } = await post<FindymailVerify>("verify", { email: input.email });
+      if (typeof body?.verified !== "boolean") return { fields: {}, credits: 1 };
+      return { fields: { status: body.verified ? "valid" : "invalid" }, confidence: 90, credits: 1 };
+    }
+    const { body } = await post<FindymailContact>("search/name", { name: `${input.first_name} ${input.last_name}`, domain: input.domain });
+    const email = str(body?.contact?.email);
+    if (!email) return MISS;
+    // Findymail only returns emails it has verified.
+    return { fields: { email, email_status: "valid" }, confidence: 85, credits: 1 };
   },
 };

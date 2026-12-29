@@ -14,6 +14,8 @@ export async function getJson<T>(
   ctx: ProviderContext,
   url: string,
   init: RequestInit = {},
+  /** Error statuses the provider uses for answers (404 "no match" by default); returned, not thrown. */
+  accept: number[] = [404],
 ): Promise<JsonResponse<T>> {
   const timeout = AbortSignal.timeout(ctx.timeoutMs ?? 15_000);
   const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
@@ -37,7 +39,7 @@ export async function getJson<T>(
   if (res.status === 402) throw new ProviderError("out of credits", res.status);
   if (res.status === 429) throw new ProviderError("rate limited", res.status, true, parseRetryAfter(res.headers.get("retry-after")));
   if (res.status >= 500) throw new ProviderError(`server error ${res.status}`, res.status, true);
-  if (res.status >= 400 && res.status !== 404) {
+  if (res.status >= 400 && !accept.includes(res.status)) {
     throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);
   }
   return { status: res.status, body };

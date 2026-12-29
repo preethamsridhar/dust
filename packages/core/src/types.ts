@@ -11,7 +11,7 @@ export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" {
   return type === "enrich" || type === "ai" || type === "http";
 }
 
-export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email";
+export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email" | "phone_number" | "tech_stack";
 
 export interface FormulaConfig {
   /** template: "{{First name}} {{Last name}}"; others read `source`. */

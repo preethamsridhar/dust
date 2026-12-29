@@ -235,7 +235,7 @@ describe("enrichment runs", () => {
       name: "Company",
       config: { type: "enrich", recipe: "company_profile", output: "name", inputs: { domain: col("Website") } },
     });
-    expect(name.json.config).toMatchObject({ providers: ["website", "pdl"] });
+    expect(name.json.config).toMatchObject({ providers: ["website", "apollo", "pdl"] });
     await t.call("POST", `/tables/${id}/columns/${name.json.id}/run`, { rowIds: [] });
     // rowIds: [] means "no rows"; run everything instead
     await t.call("POST", `/tables/${id}/columns/${name.json.id}/run`, {});
