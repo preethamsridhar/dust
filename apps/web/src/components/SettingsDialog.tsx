@@ -98,6 +98,10 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       <Field label="Default model" hint="Each AI column can override this.">
         <input className={inputClass} value={model} onChange={(e) => setModel(e.target.value)} />
       </Field>
+      <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">CRM</h3>
+      {(meta.crm ?? []).map((c) =>
+        keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use a service key (Development → Keys → Service keys).`),
+      )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">
         <div className="mb-1 flex items-center gap-2">

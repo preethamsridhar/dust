@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { pushProgress, suggestMapping } from "../src/lib/crm.ts";
+
+const P = (...names: string[]) => names.map((n) => ({ name: n, label: n, type: "string" }));
+const contactProps = [
+  ...P("email", "firstname", "lastname", "jobtitle", "company", "website", "phone", "mobilephone", "city"),
+  { name: "hs_linkedin_url", label: "LinkedIn URL", type: "string" },
+];
+const companyProps = [
+  ...P("name", "domain", "description", "industry", "city", "country"),
+  { name: "numberofemployees", label: "Number of Employees", type: "number" },
+  { name: "annualrevenue", label: "Annual Revenue", type: "number" },
+  { name: "linkedin_company_page", label: "LinkedIn Company Page", type: "string" },
+];
+const cols = (...names: string[]) => names.map((name, i) => ({ id: `c${i}`, name }));
+
+describe("suggestMapping", () => {
+  it("maps a people table to contact properties by name and common synonyms", () => {
+    const columns = cols("First name", "Last name", "Company website", "Domain", "Company", "Work email", "Job title", "LinkedIn URL", "Mobile");
+    expect(suggestMapping(columns, "contacts", contactProps)).toEqual({
+      c0: "firstname",
+      c1: "lastname",
+      c2: "website",
+      c4: "company",
+      c5: "email",
+      c6: "jobtitle",
+      c7: "hs_linkedin_url",
+      c8: "mobilephone",
+    });
+  });
+
+  it("maps a company table, preferring Domain over Company website for the domain", () => {
+    const columns = cols("Company", "Company website", "Domain", "Description", "Employee count", "Annual revenue", "LinkedIn");
+    expect(suggestMapping(columns, "companies", companyProps)).toEqual({
+      c0: "name",
+      c2: "domain",
+      c3: "description",
+      c4: "numberofemployees",
+      c5: "annualrevenue",
+      c6: "linkedin_company_page",
+    });
+  });
+
+  it("falls back to Company website for the domain, and never maps the ID column Dust writes back", () => {
+    const columns = cols("Company website", "HubSpot company ID", "Name");
+    expect(suggestMapping(columns, "companies", companyProps)).toEqual({ c0: "domain", c2: "name" });
+  });
+
+  it("only suggests properties HubSpot actually has", () => {
+    expect(suggestMapping(cols("Email", "Job title"), "contacts", P("email"))).toEqual({ c0: "email" });
+  });
+
+  it("matches 200 columns against 500 properties in under 20 ms", () => {
+    const columns = cols(...Array.from({ length: 200 }, (_, i) => `Column ${i}`), "Email");
+    const props = [...P(...Array.from({ length: 500 }, (_, i) => `prop_${i}`)), ...P("email")];
+    const t = performance.now();
+    expect(suggestMapping(columns, "contacts", props)).toEqual({ c200: "email" });
+    expect(performance.now() - t).toBeLessThan(20);
+  });
+});
+
+describe("pushProgress", () => {
+  it("describes a push in words", () => {
+    const base = { total: 10, done: 4, created: 0, updated: 0, failed: 0, skipped: 0, problems: [] };
+    expect(pushProgress({ ...base, status: "running" } as never)).toBe("Pushing… 4 of 10");
+    expect(pushProgress({ ...base, status: "done", done: 10, created: 3, updated: 5, skipped: 2 } as never)).toBe("3 created, 5 updated, 2 skipped");
+    expect(pushProgress({ ...base, status: "done", done: 10, updated: 10 } as never)).toBe("10 updated");
+    expect(pushProgress({ ...base, status: "failed", error: "HubSpot rejected the token." } as never)).toBe("Failed: HubSpot rejected the token.");
+  });
+});

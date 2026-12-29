@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Cell, Column, ColumnConfig, ProviderResult, Row, Table, SignalItem } from "@dust/core";
+import type { Cell, Column, ColumnConfig, CrmPushSummary, ProviderResult, Row, Table, SignalItem } from "@dust/core";
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -53,6 +53,21 @@ CREATE TABLE IF NOT EXISTS signals (
 );
 CREATE INDEX IF NOT EXISTS signals_by_time ON signals(at DESC);
 CREATE INDEX IF NOT EXISTS signals_by_table ON signals(table_id, at DESC);
+CREATE TABLE IF NOT EXISTS crm_links (
+  row_id TEXT NOT NULL REFERENCES rows(id) ON DELETE CASCADE,
+  crm TEXT NOT NULL,
+  object TEXT NOT NULL,
+  remote_id TEXT NOT NULL,
+  pushed_at TEXT NOT NULL,
+  PRIMARY KEY (row_id, crm, object)
+);
+CREATE TABLE IF NOT EXISTS crm_pushes (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  started_at TEXT NOT NULL,
+  summary TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS crm_pushes_by_table ON crm_pushes(table_id, started_at DESC);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -145,7 +160,11 @@ export class Store {
   }
 
   deleteTable(id: string) {
-    this.db.prepare("DELETE FROM tables WHERE id = ?").run(id);
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM tables WHERE id = ?").run(id);
+      // Per-table settings (saved CRM mappings) go with the table.
+      this.db.prepare("DELETE FROM settings WHERE key LIKE ? OR key LIKE ?").run(`crm_mapping:${id}:%`, `crm_writeback:${id}:%`);
+    });
   }
 
   // ------------------------------------------------------------ columns
@@ -306,6 +325,72 @@ export class Store {
         rowLabel: label || "Untitled row", previous: r.previous, value: r.value, at: r.at, delivery: r.delivery,
       };
     });
+  }
+
+  /** "Ada Lovelace": a row's first two text values, for messages about the row. */
+  rowLabel(columns: Column[], row: Row): string {
+    const label = columns
+      .filter((c) => c.type === "text")
+      .slice(0, 2)
+      .map((c) => row.cells[c.id]?.value?.trim())
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, 80);
+    return label || "Untitled row";
+  }
+
+  // ------------------------------------------------------------ CRM pushes
+
+  /** Row id -> the CRM record it was last pushed to. */
+  crmLinks(tableId: string, crm: string, object: string): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        "SELECT l.row_id, l.remote_id FROM crm_links l JOIN rows r ON r.id = l.row_id WHERE r.table_id = ? AND l.crm = ? AND l.object = ?",
+      )
+      .all(tableId, crm, object) as { row_id: string; remote_id: string }[];
+    return new Map(rows.map((r) => [r.row_id, r.remote_id]));
+  }
+
+  setCrmLinks(crm: string, object: string, links: { rowId: string; remoteId: string }[]) {
+    const at = new Date().toISOString();
+    // Rows deleted mid-push are skipped rather than breaking the foreign key.
+    const up = this.db.prepare(
+      "INSERT OR REPLACE INTO crm_links (row_id, crm, object, remote_id, pushed_at) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM rows WHERE id = ?)",
+    );
+    this.transaction(() => links.forEach((l) => up.run(l.rowId, crm, object, l.remoteId, at, l.rowId)));
+  }
+
+  savePush(p: CrmPushSummary) {
+    this.db
+      .prepare(
+        "INSERT INTO crm_pushes (id, table_id, started_at, summary) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET summary = excluded.summary",
+      )
+      .run(p.id, p.tableId, p.startedAt, JSON.stringify(p));
+  }
+
+  getPush(id: string): CrmPushSummary | undefined {
+    const r = this.db.prepare("SELECT summary FROM crm_pushes WHERE id = ?").get(id) as { summary: string } | undefined;
+    return r && (JSON.parse(r.summary) as CrmPushSummary);
+  }
+
+  lastPush(tableId: string, crm: string, object: string): CrmPushSummary | undefined {
+    const rows = this.db
+      .prepare("SELECT summary FROM crm_pushes WHERE table_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 50")
+      .all(tableId) as { summary: string }[];
+    return rows.map((r) => JSON.parse(r.summary) as CrmPushSummary).find((p) => p.crm === crm && p.object === object);
+  }
+
+  /** After a restart nothing is pushing: mark pushes that were cut off as failed. */
+  failRunningPushes(): number {
+    const rows = this.db.prepare("SELECT summary FROM crm_pushes").all() as { summary: string }[];
+    let n = 0;
+    for (const r of rows) {
+      const p = JSON.parse(r.summary) as CrmPushSummary;
+      if (p.status !== "running") continue;
+      this.savePush({ ...p, status: "failed", error: "Dust restarted during the push; run it again", finishedAt: new Date().toISOString() });
+      n++;
+    }
+    return n;
   }
 
   // ------------------------------------------------------------ cache + settings

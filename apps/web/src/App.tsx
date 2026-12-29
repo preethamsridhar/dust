@@ -1,8 +1,10 @@
 import { isRunnable, type Column, type TableEvent } from "@dust/core";
-import { Download, Loader2, Play, Plus, Trash2, Upload, Wand2 } from "lucide-react";
+import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2 } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
+import { CrmDialog } from "./components/CrmDialog.tsx";
+import { pushProgress } from "./lib/crm.ts";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { SignalsDialog } from "./components/SignalsDialog.tsx";
@@ -36,6 +38,7 @@ export function App() {
   const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
+  const [crmOpen, setCrmOpen] = useState(false);
   const [signalCount, setSignalCount] = useState(0);
   /** A signal opened from the feed: show its cell once that table has loaded. */
   const pendingPanel = useRef<{ tableId: string; rowId: string; columnId: string } | null>(null);
@@ -127,6 +130,10 @@ export function App() {
       const batch = pending;
       pending = [];
       for (const e of batch) {
+        if (e.type === "push" && e.push.status !== "running") {
+          toastRef.current(`HubSpot push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
+          continue;
+        }
         if (e.type !== "signal") continue;
         setSignalCount((n) => n + 1);
         toastRef.current(`Signal: ${e.signal.rowLabel} · ${e.signal.columnName}: ${describeChange(e.signal.previous, e.signal.value)}`);
@@ -347,6 +354,9 @@ export function App() {
                 <Button size="sm" onClick={() => downloadCsv(snap.table.id, snap.table.name).catch(handle)}>
                   <Download size={13} /> Export CSV
                 </Button>
+                <Button size="sm" onClick={() => setCrmOpen(true)}>
+                  <Send size={13} /> Push to HubSpot
+                </Button>
                 <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
                   <Trash2 size={13} />
                 </Button>
@@ -420,6 +430,23 @@ export function App() {
               pendingPanel.current = { tableId: s.tableId, rowId: s.rowId, columnId: s.columnId };
               location.hash = `#/t/${s.tableId}`;
             }
+          }}
+        />
+      )}
+      {crmOpen && snap && (
+        <CrmDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          {...(selected.size > 0
+            ? { rowIds: [...selected], scopeLabel: `${selected.size} selected row${selected.size === 1 ? "" : "s"}` }
+            : filtered
+              ? { rowIds: viewRows.map((r) => r.id), scopeLabel: `${viewRows.length} row${viewRows.length === 1 ? "" : "s"} in view` }
+              : { rowIds: undefined, scopeLabel: `all ${snap.rows.length} row${snap.rows.length === 1 ? "" : "s"}` })}
+          hubspot={meta?.crm?.find((c) => c.id === "hubspot")}
+          onClose={() => setCrmOpen(false)}
+          onOpenSettings={() => {
+            setCrmOpen(false);
+            setSettingsOpen(true);
           }}
         />
       )}

@@ -147,9 +147,31 @@ export interface SignalItem {
   delivery: string | null;
 }
 
+/** One push of table rows to a CRM, as the UI sees it. */
+export interface CrmPushSummary {
+  id: string;
+  tableId: string;
+  crm: "hubspot";
+  object: "contacts" | "companies";
+  status: "running" | "done" | "failed";
+  total: number;
+  done: number;
+  created: number;
+  updated: number;
+  failed: number;
+  skipped: number;
+  /** Why the whole push stopped, when status is "failed". */
+  error?: string;
+  /** Rows that failed or were skipped, with the reason (the first 200). */
+  problems: { rowId: string; rowLabel: string; status: "failed" | "skipped"; error: string }[];
+  startedAt: string;
+  finishedAt?: string;
+}
+
 /** Server -> browser live updates for one table. */
 export type TableEvent =
   | { type: "signal"; signal: SignalItem }
+  | { type: "push"; push: CrmPushSummary }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
   | { type: "run"; columnId: string; done: number; total: number; running: boolean }
   /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */

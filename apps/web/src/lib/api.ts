@@ -1,4 +1,4 @@
-import type { Column, ColumnConfig, Recipe, Row, Table, SignalItem } from "@dust/core";
+import type { Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
 
@@ -52,6 +52,8 @@ export interface Meta {
   recipes: Recipe[];
   providers: ProviderInfo[];
   ai: { keySource: "settings" | "env" | null; model: string };
+  /** CRMs rows can be pushed to, and whether a key is set (never the key). */
+  crm: CrmInfo[];
   /** Names of DUST_SECRET_* variables on the server (never their values). */
   secrets: string[];
   /** Host of the signal webhook (the full URL is a secret and never sent). */
@@ -122,8 +124,35 @@ export const api = {
   stopColumn: (id: string, colId: string) => request<void>("POST", `/tables/${id}/columns/${colId}/stop`),
   runAll: (id: string) => request<void>("POST", `/tables/${id}/run-all`),
 
+  hubspotProperties: (object: CrmObjectName) =>
+    request<{ properties: CrmPropertyInfo[] }>("GET", `/crm/hubspot/properties/${object}`),
+  crmConfig: (id: string, object: CrmObjectName) => request<CrmConfigInfo>("GET", `/tables/${id}/crm/hubspot/${object}`),
+  pushToHubspot: (id: string, object: CrmObjectName, body: { mapping: Record<string, string>; rowIds?: string[]; writeBack: boolean }) =>
+    request<CrmPushSummary>("POST", `/tables/${id}/crm/hubspot/${object}/push`, body),
+  crmPush: (pushId: string) => request<CrmPushSummary>("GET", `/crm/pushes/${pushId}`),
+
   exportUrl: (id: string) => `/api/tables/${id}/export.csv`,
 };
+
+export type CrmObjectName = "contacts" | "companies";
+export interface CrmPropertyInfo {
+  name: string;
+  label: string;
+  type: string;
+}
+export interface CrmConfigInfo {
+  mapping: Record<string, string>;
+  writeBack: boolean;
+  lastPush: CrmPushSummary | null;
+}
+export interface CrmInfo {
+  id: "hubspot";
+  name: string;
+  description: string;
+  keyEnv: string;
+  signupUrl: string;
+  keySource: "settings" | "env" | null;
+}
 
 /** Downloads the CSV with the auth header (a plain link can't send it). */
 export async function downloadCsv(id: string, name: string) {

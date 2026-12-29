@@ -38,6 +38,11 @@ export class Settings {
       .sort();
   }
 
+  /** HubSpot service key (or legacy private-app token). Settings wins over HUBSPOT_ACCESS_TOKEN. */
+  crmToken(crm: "hubspot"): string | undefined {
+    return this.store.getSetting(`key:${crm}`) ?? (this.env.HUBSPOT_ACCESS_TOKEN || undefined);
+  }
+
   aiModel(): string {
     return this.store.getSetting("ai_model") ?? this.env.DUST_AI_MODEL ?? DEFAULT_AI_MODEL;
   }
@@ -58,6 +63,16 @@ export class Settings {
         keySource: p.keyEnv ? source(p.id, p.keyEnv) : "free",
       })),
       ai: { keySource: source("anthropic", "ANTHROPIC_API_KEY"), model: this.aiModel() },
+      crm: [
+        {
+          id: "hubspot",
+          name: "HubSpot",
+          description: "Push rows as contacts or companies.",
+          keyEnv: "HUBSPOT_ACCESS_TOKEN",
+          signupUrl: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys",
+          keySource: source("hubspot", "HUBSPOT_ACCESS_TOKEN"),
+        },
+      ],
       /** Only the host: webhook URLs (Slack's included) are secrets. */
       signalWebhook: (() => {
         const url = this.signalWebhook();
@@ -85,7 +100,7 @@ export class Settings {
       if (url && url.length > 2000) throw new Error("signal webhook URL is too long");
       this.store.setSetting("signal_webhook", url);
     }
-    const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic"]);
+    const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic", "hubspot"]);
     for (const [id, value] of Object.entries(patch.keys ?? {})) {
       if (!allowed.has(id)) throw new Error(`unknown key: ${id}`);
       this.store.setSetting(`key:${id}`, value?.trim() || null);

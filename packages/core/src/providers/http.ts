@@ -11,7 +11,7 @@ export interface JsonResponse<T> {
  * throw ProviderError so the waterfall records them as errors, not misses.
  */
 export async function getJson<T>(
-  ctx: ProviderContext,
+  ctx: Pick<ProviderContext, "fetch" | "signal" | "timeoutMs">,
   url: string,
   init: RequestInit = {},
   /** Error statuses the provider uses for answers (404 "no match" by default); returned, not thrown. */
@@ -57,7 +57,7 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
 }
 
 /** Wait `ms`, or less if the run is cancelled. Tests pass their own `ctx.sleep`. */
-export function pause(ctx: ProviderContext, ms: number): Promise<void> {
+export function pause(ctx: Pick<ProviderContext, "sleep" | "signal">, ms: number): Promise<void> {
   if (ctx.sleep) return ctx.sleep(ms);
   return new Promise((resolve) => {
     if (ctx.signal?.aborted) return resolve();

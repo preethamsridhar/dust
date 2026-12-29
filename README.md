@@ -143,6 +143,25 @@ least N%*. **Refresh now** in a column's menu runs a check on the spot.
 </tr>
 </table>
 
+### 📤 Push to HubSpot
+
+**Push to HubSpot** sends the table's rows (or just the selected or filtered ones) to HubSpot as **contacts** or
+**companies**. Columns are matched to HubSpot properties by name, and you can change any of them. Contacts are matched
+by email and companies by domain, so existing records are updated and new ones created. Pushing again updates the
+same records. Each row's HubSpot record ID can be saved in a column. Empty cells are left out, so a push never clears
+anything in HubSpot. Rows HubSpot rejects are listed with the reason, and the rest still go through.
+
+To connect, create a **service key** in HubSpot (*Development → Keys → Service keys*) with the scopes
+`crm.objects.contacts.write`, `crm.objects.companies.write`, `crm.schemas.contacts.read` and
+`crm.schemas.companies.read`, then paste it in Settings or set `HUBSPOT_ACCESS_TOKEN`.
+
+<table>
+<tr>
+<td width="50%"><img alt="Push to HubSpot dialog: Contacts selected, each column matched to a HubSpot property such as First name to firstname and Title to jobtitle" src="docs/images/hubspot-mapping.png"></td>
+<td width="50%"><img alt="Push result: 5 created, 1 skipped, with the skipped row listed as having no email" src="docs/images/hubspot-result.png"></td>
+</tr>
+</table>
+
 ### And also
 
 | | |
@@ -237,6 +256,7 @@ never overwritten.
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
@@ -270,7 +290,7 @@ A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers
 | Your data | Stays in your SQLite file | Stored by the vendor |
 | Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
 | Source code | MIT, every line readable | Closed |
-| Breadth | 11 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
+| Breadth | 11 providers, AI research and any HTTP API today | Many more integrations, two-way CRM sync, automations, teams |
 
 Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
 and owned by you. See the [roadmap](#roadmap) for what's next.
@@ -322,7 +342,8 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
-- [ ] Push results to a CRM (HubSpot, Salesforce) and a signed inbound webhook per table
+- [x] Push rows to HubSpot as contacts or companies
+- [ ] Salesforce push, and a signed inbound webhook per table
 - [ ] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run

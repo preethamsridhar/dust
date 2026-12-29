@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Push to HubSpot:** send all, selected or filtered rows to HubSpot as contacts (matched by email) or companies
+  (matched by domain, then by the record ID from the last push). Columns are matched to HubSpot properties by name
+  and the mapping is remembered per table. Values are cleaned for each property's type, empty cells are never sent,
+  rows HubSpot rejects are listed with the reason while the rest go through, and each row's record ID can be written
+  back to a column. Pushes run in the background with live progress. Key: `HUBSPOT_ACCESS_TOKEN` or Settings.
 - **More providers:** Dropcontact (work email, title, LinkedIn, mobile number and email verification; strongest in
   Europe; pay on success), Lusha (mobile and direct numbers from LinkedIn, work email; skips do-not-call numbers) and
   BuiltWith (every live technology across a company's site). *Find phone number* now also tries Lusha and

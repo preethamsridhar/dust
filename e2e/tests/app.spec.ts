@@ -337,3 +337,37 @@ test("delete rows and columns", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Delete column" }).click();
   await expect(page.getByRole("columnheader", { name: "Email" })).toHaveCount(0);
 });
+
+test("push rows to HubSpot, then push again to update them", async ({ page, request }) => {
+  // The stand-in HubSpot from playwright.config.ts; fictional people only.
+  const hubspot = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 1}`;
+  await importCsv(page, "Pipeline", "First name,Last name,Email,Title\nAda,Lovelace,ada@acme.example,CTO\nGrace,Hopper,,Admiral\n");
+
+  await page.getByRole("button", { name: "Push to HubSpot" }).click();
+  const dialog = page.getByRole("dialog", { name: "Push to HubSpot" });
+  // Columns are matched to HubSpot properties by name.
+  await expect(dialog.getByLabel("HubSpot property for Email")).toHaveValue("email");
+  await expect(dialog.getByLabel("HubSpot property for Title")).toHaveValue("jobtitle");
+  await expect(dialog.getByLabel("HubSpot property for First name")).toHaveValue("firstname");
+
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("1 created, 1 skipped");
+  expect(Date.now() - started, "push click -> result on screen").toBeLessThan(3000);
+  await expect(dialog.getByRole("list", { name: "Rows not pushed" })).toContainText("Grace Hopper");
+  await expect(dialog.getByRole("list", { name: "Rows not pushed" })).toContainText("no email");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const contacts = (await (await request.get(`${hubspot}/_contacts`)).json()) as Record<string, { id: string; properties: Record<string, string> }>;
+  expect(contacts["ada@acme.example"]!.properties).toEqual({ email: "ada@acme.example", firstname: "Ada", lastname: "Lovelace", jobtitle: "CTO" });
+  // The record ID comes back into the table.
+  await expect(page.getByRole("columnheader", { name: /HubSpot contact ID/ })).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText(contacts["ada@acme.example"]!.id);
+
+  // The mapping is remembered; pushing again updates the same contact.
+  await page.getByRole("button", { name: "Push to HubSpot" }).click();
+  await expect(dialog.getByLabel("HubSpot property for Title")).toHaveValue("jobtitle");
+  await expect(dialog).toContainText("Last push: 1 created, 1 skipped");
+  await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+});

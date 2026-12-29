@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Runs against the *built* app (`pnpm build` first), on a throwaway database.
 const port = Number(process.env.E2E_PORT ?? 8799);
+const hubspotPort = port - 1;
 const db = join(mkdtempSync(join(tmpdir(), "dust-e2e-")), "e2e.db");
 
 export default defineConfig({
@@ -19,11 +20,27 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
-  webServer: {
-    command: "node ../apps/server/dist/index.js",
-    url: `http://127.0.0.1:${port}/api/health`,
-    reuseExistingServer: false,
-    timeout: 20_000,
-    env: { PORT: String(port), HOST: "127.0.0.1", DUST_DB: db, DUST_TOKEN: "" },
-  },
+  webServer: [
+    {
+      // A stand-in HubSpot, so CRM pushes are tested without a real account.
+      command: `node ../apps/server/test/fakeHubspot.ts ${hubspotPort}`,
+      url: `http://127.0.0.1:${hubspotPort}/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    },
+    {
+      command: "node ../apps/server/dist/index.js",
+      url: `http://127.0.0.1:${port}/api/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+      env: {
+        PORT: String(port),
+        HOST: "127.0.0.1",
+        DUST_DB: db,
+        DUST_TOKEN: "",
+        HUBSPOT_ACCESS_TOKEN: "pat-na1-test",
+        DUST_HUBSPOT_API_URL: `http://127.0.0.1:${hubspotPort}`,
+      },
+    },
+  ],
 });

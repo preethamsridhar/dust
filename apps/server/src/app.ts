@@ -6,6 +6,7 @@ import { parseCsv, recipeList, sniffDelimiter, toCsv, type Cell, type Column, ty
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
+import { isCrmObject, PushRequestError, type CrmPusher, type PushRequest } from "./crm.ts";
 import type { Store } from "./db.ts";
 import type { EventBus, Runner, RunMode } from "./runner.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -19,6 +20,8 @@ export interface AppDeps {
   bus: EventBus;
   /** Scheduled re-runs; without it, refresh schedules are saved but never fire. */
   scheduler?: Scheduler;
+  /** Pushes rows to HubSpot. */
+  crm?: CrmPusher;
   /** When set, every /api call needs `Authorization: Bearer <token>`. */
   token?: string;
   /** Built web app to serve at /, if present. */
@@ -33,7 +36,7 @@ const safeEqual = (a: string, b: string) => timingSafeEqual(sha(a), sha(b));
 
 class HttpError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 502,
     message: string,
   ) {
     super(message);
@@ -367,6 +370,53 @@ export function createApp(d: AppDeps) {
     const t = table(c.req.param("id"));
     void d.runner.runAll(t.id);
     return c.json({ started: true }, 202);
+  });
+
+  // ------------------------------------------------------------ CRM push (HubSpot)
+
+  const crm = () => {
+    if (!d.crm) throw new HttpError(400, "CRM push is off on this server");
+    return d.crm;
+  };
+  const crmObject = (v: string) => {
+    if (!isCrmObject(v)) throw new HttpError(400, "object must be contacts or companies");
+    return v;
+  };
+  const crmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof PushRequestError) throw new HttpError(err.status, err.message);
+      // HubSpot said no (bad token, missing scope, outage): not the browser's fault.
+      throw new HttpError(502, err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  api.get("/crm/hubspot/properties/:object", async (c) => {
+    const object = crmObject(c.req.param("object"));
+    return c.json({ properties: await crmCall(() => crm().listProperties(object)) });
+  });
+
+  api.get("/tables/:id/crm/hubspot/:object", (c) => {
+    const t = table(c.req.param("id"));
+    return c.json(crm().config(t.id, crmObject(c.req.param("object"))));
+  });
+
+  api.post("/tables/:id/crm/hubspot/:object/push", async (c) => {
+    const t = table(c.req.param("id"));
+    const object = crmObject(c.req.param("object"));
+    const req = await body<PushRequest>(c);
+    if (req.rowIds !== undefined && (!Array.isArray(req.rowIds) || req.rowIds.some((r) => typeof r !== "string"))) {
+      throw new HttpError(400, "rowIds must be a list of row ids");
+    }
+    const { push } = await crmCall(() => crm().start(t.id, object, req));
+    return c.json(push, 202);
+  });
+
+  api.get("/crm/pushes/:pushId", (c) => {
+    const push = crm().getPush(c.req.param("pushId"));
+    if (!push) throw new HttpError(404, "push not found");
+    return c.json(push);
   });
 
   app.route("/api", api);
