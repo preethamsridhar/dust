@@ -409,3 +409,43 @@ test("an outside tool posts signed rows to the table's webhook and they appear l
   expect(forged.status()).toBe(401);
   await expect(dialog.getByRole("list", { name: "Recent deliveries" })).toContainText("refused: signature doesn't match");
 });
+
+test("push rows to Salesforce as leads, then push again to update them", async ({ page, request }) => {
+  // The stand-in Salesforce org from playwright.config.ts; fictional people only.
+  const salesforce = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 3}`;
+  await importCsv(page, "Leads to sync", "First name,Last name,Company,Email,Employees\nAda,Lovelace,Acme,ada@acme.example,\"1,200\"\nGrace,Hopper,,grace@navy.example,\n");
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Push to Salesforce" }).click();
+  const dialog = page.getByRole("dialog", { name: "Push to Salesforce" });
+  await expect(dialog.getByRole("radio", { name: "Leads" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByLabel("Salesforce field for Email")).toHaveValue("Email");
+  await expect(dialog.getByLabel("Salesforce field for Last name")).toHaveValue("LastName");
+  await expect(dialog.getByLabel("Salesforce field for Company")).toHaveValue("Company");
+  await expect(dialog.getByLabel("Salesforce field for Employees")).toHaveValue("NumberOfEmployees");
+
+  // Without Company, Salesforce can't create a Lead: the dialog says so before pushing.
+  await dialog.getByLabel("Salesforce field for Company").selectOption("");
+  await expect(dialog).toContainText("Map a column to Company");
+  await expect(dialog.getByRole("button", { name: "Push all 2 rows" })).toBeDisabled();
+  await dialog.getByLabel("Salesforce field for Company").selectOption("Company");
+
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("1 created, 1 skipped");
+  expect(Date.now() - started, "push click -> result on screen").toBeLessThan(3000);
+  await expect(dialog.getByRole("list", { name: "Rows not pushed" })).toContainText("no Company (needed to create a Lead)");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const leads = (await (await request.get(`${salesforce}/_leads`)).json()) as { Id: string; Email: string; NumberOfEmployees: number }[];
+  expect(leads).toHaveLength(1);
+  expect(leads[0]).toMatchObject({ Email: "ada@acme.example", NumberOfEmployees: 1200 });
+  await expect(page.getByRole("columnheader", { name: /Salesforce lead ID/ })).toBeVisible();
+  await expect(cell(page, 1, 5)).toHaveText(leads[0]!.Id);
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Push to Salesforce" }).click();
+  await expect(dialog).toContainText("Last push: 1 created, 1 skipped");
+  await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+});

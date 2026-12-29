@@ -143,17 +143,25 @@ least N%*. **Refresh now** in a column's menu runs a check on the spot.
 </tr>
 </table>
 
-### 📤 Push to HubSpot
+### 📤 Push to HubSpot or Salesforce
 
-**Push to HubSpot** sends the table's rows (or just the selected or filtered ones) to HubSpot as **contacts** or
-**companies**. Columns are matched to HubSpot properties by name, and you can change any of them. Contacts are matched
-by email and companies by domain, so existing records are updated and new ones created. Pushing again updates the
-same records. Each row's HubSpot record ID can be saved in a column. Empty cells are left out, so a push never clears
-anything in HubSpot. Rows HubSpot rejects are listed with the reason, and the rest still go through.
+**Send → Push to HubSpot** or **Push to Salesforce** sends the table's rows (or just the selected or filtered ones) to
+your CRM: HubSpot **contacts** or **companies**, Salesforce **leads**, **contacts** or **accounts**. Columns are matched
+to CRM fields by name, and you can change any of them. People are matched by email and companies by domain, so
+existing records are updated and new ones created. Pushing again updates the same records. Each row's record ID can
+be saved in a column. Empty cells are left out, so a push never clears anything in the CRM. Rows the CRM rejects
+(a Salesforce duplicate rule, say) are listed with the reason, and the rest still go through.
 
-To connect, create a **service key** in HubSpot (*Development → Keys → Service keys*) with the scopes
+**HubSpot:** create a **service key** (*Development → Keys → Service keys*) with the scopes
 `crm.objects.contacts.write`, `crm.objects.companies.write`, `crm.schemas.contacts.read` and
 `crm.schemas.companies.read`, then paste it in Settings or set `HUBSPOT_ACCESS_TOKEN`.
+
+**Salesforce:** in Setup → **External Client Apps Manager**, create an app with OAuth on, the `api` scope and
+**Enable Client Credentials Flow**, and in its policies pick a **Run As** user who can edit leads, contacts and
+accounts. Paste your My Domain URL, the consumer key and the consumer secret in Settings (or set
+`SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID` and `SALESFORCE_CLIENT_SECRET`). Dust only offers the fields that user
+can write, and says which ones Salesforce needs to create a record (a Lead needs Last Name and Company). Converted
+leads are left alone, because Salesforce won't update them.
 
 <table>
 <tr>
@@ -274,6 +282,7 @@ If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
+| `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
@@ -361,7 +370,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
 - [x] Push rows to HubSpot as contacts or companies
 - [x] A signed inbound webhook per table
-- [ ] Salesforce push
+- [x] Push rows to Salesforce as leads, contacts or accounts
 - [ ] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run

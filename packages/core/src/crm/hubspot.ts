@@ -23,14 +23,22 @@ export interface CrmContext extends Pick<ProviderContext, "fetch" | "signal" | "
 export interface CrmProperty {
   name: string;
   label: string;
-  /** HubSpot's type: string, number, bool, date, datetime, enumeration. */
+  /** The CRM's type (HubSpot: string, number, bool, date…; Salesforce: string, email, int, double…). */
   type: string;
+  /** Salesforce: longest text the field takes. */
+  maxLength?: number;
+  /** Salesforce: whether a create / an update may set it (HubSpot lists only writable ones). */
+  createable?: boolean;
+  updateable?: boolean;
+  /** Salesforce: a new record can't be made without it. */
+  requiredOnCreate?: boolean;
 }
 
 export interface CrmRecord {
   /** Our row id; comes back on the outcome. */
   key: string;
-  properties: Record<string, string>;
+  /** HubSpot takes text; Salesforce takes typed values. */
+  properties: Record<string, string | number | boolean>;
   /** The HubSpot record this row was pushed to before, if any. */
   remoteId?: string;
 }
@@ -263,7 +271,7 @@ export async function hubspotPush(
     const seen = new Set<string>();
     const items: BatchItem[] = [];
     records.forEach((r, i) => {
-      const email = (r.properties.email ?? "").trim().toLowerCase();
+      const email = String(r.properties.email ?? "").trim().toLowerCase();
       if (!EMAIL.test(email)) return skip(i, "no email");
       if (seen.has(email)) return skip(i, "same email as another row in this push");
       seen.add(email);
@@ -290,7 +298,7 @@ export async function hubspotPush(
   const seen = new Set<string>();
   const valid: { i: number; r: CrmRecord; domain: string }[] = [];
   records.forEach((r, i) => {
-    const domain = extractDomain(r.properties.domain ?? "");
+    const domain = extractDomain(String(r.properties.domain ?? ""));
     if (!domain) return skip(i, "no domain");
     if (seen.has(domain)) return skip(i, "same domain as another row in this push");
     seen.add(domain);

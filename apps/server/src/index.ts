@@ -35,7 +35,14 @@ scheduler.start();
 const cutOff = store.failRunningPushes();
 if (cutOff) console.log(`marked ${cutOff} CRM push(es) cut off by the last shutdown as failed`);
 // DUST_HUBSPOT_API_URL points pushes at a stand-in HubSpot (the browser tests use one). Server-side only.
-const crm = new CrmPusher({ store, settings, bus, baseUrl: process.env.DUST_HUBSPOT_API_URL || undefined });
+// DUST_SALESFORCE_API_URL does the same for Salesforce (it replaces the My Domain URL).
+const crm = new CrmPusher({
+  store,
+  settings,
+  bus,
+  baseUrl: process.env.DUST_HUBSPOT_API_URL || undefined,
+  salesforceUrl: process.env.DUST_SALESFORCE_API_URL || undefined,
+});
 const hooks = new InboundHooks({ store, runner, bus });
 const app = createApp({ store, settings, runner, bus, scheduler, crm, hooks, token, webDir });
 

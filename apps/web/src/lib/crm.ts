@@ -1,48 +1,119 @@
 import type { CrmPushSummary } from "@dust/core";
-import type { CrmObjectName, CrmPropertyInfo } from "./api.ts";
+import type { CrmId, CrmObjectName, CrmPropertyInfo } from "./api.ts";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Column names that mean a HubSpot property, best first. Exact name or label matches beat all of these. */
-const SYNONYMS: Record<CrmObjectName, Record<string, string[]>> = {
-  contacts: {
-    email: ["email", "workemail", "emailaddress", "businessemail", "email1"],
-    firstname: ["firstname", "givenname", "first"],
-    lastname: ["lastname", "surname", "familyname", "last"],
-    jobtitle: ["jobtitle", "title", "position", "role"],
-    company: ["company", "companyname", "organization", "organisation", "account"],
-    website: ["companywebsite", "website", "url", "domain", "companydomain"],
-    phone: ["phone", "phonenumber", "directphone", "workphone"],
-    mobilephone: ["mobile", "mobilephone", "cell", "cellphone", "mobilenumber"],
-    hs_linkedin_url: ["linkedin", "linkedinurl", "linkedinprofile"],
-    city: ["city", "town"],
-    country: ["country"],
+/** What the push dialog shows for each CRM and object. */
+export const CRM_SPECS: Record<
+  CrmId,
+  {
+    name: string;
+    fieldWord: string;
+    objects: { value: CrmObjectName; label: string; key: string; keyLabel: string; hint: string; idColumn: string }[];
+  }
+> = {
+  hubspot: {
+    name: "HubSpot",
+    fieldWord: "property",
+    objects: [
+      { value: "contacts", label: "Contacts", key: "email", keyLabel: "Email", hint: "Matched by email: existing contacts are updated, new ones created.", idColumn: "HubSpot contact ID" },
+      { value: "companies", label: "Companies", key: "domain", keyLabel: "Company domain", hint: "Matched by domain: existing companies are updated, new ones created.", idColumn: "HubSpot company ID" },
+    ],
   },
-  companies: {
-    name: ["company", "companyname", "name", "organization", "organisation", "account"],
-    domain: ["domain", "companydomain", "companywebsite", "website", "url"],
-    description: ["description", "about", "summary"],
-    industry: ["industry", "sector"],
-    numberofemployees: ["employees", "employeecount", "headcount", "numberofemployees", "companysize", "size"],
-    annualrevenue: ["revenue", "annualrevenue"],
-    linkedin_company_page: ["linkedin", "companylinkedin", "linkedinurl", "linkedinpage"],
-    city: ["city", "headquarters", "hq"],
-    country: ["country"],
-    founded_year: ["founded", "foundedyear", "yearfounded"],
-    phone: ["phone", "phonenumber"],
+  salesforce: {
+    name: "Salesforce",
+    fieldWord: "field",
+    objects: [
+      { value: "leads", label: "Leads", key: "Email", keyLabel: "Email", hint: "Matched by email (converted leads are left alone); new ones are created.", idColumn: "Salesforce lead ID" },
+      { value: "contacts", label: "Contacts", key: "Email", keyLabel: "Email", hint: "Matched by email: existing contacts are updated, new ones created.", idColumn: "Salesforce contact ID" },
+      { value: "accounts", label: "Accounts", key: "Website", keyLabel: "Website", hint: "Matched by website domain: existing accounts are updated, new ones created.", idColumn: "Salesforce account ID" },
+    ],
+  },
+};
+
+const PERSON_SF = {
+  Email: ["email", "workemail", "emailaddress", "businessemail", "email1"],
+  FirstName: ["firstname", "givenname", "first"],
+  LastName: ["lastname", "surname", "familyname", "last"],
+  Title: ["jobtitle", "title", "position", "role"],
+  Phone: ["phone", "phonenumber", "directphone", "workphone"],
+  MobilePhone: ["mobile", "mobilephone", "cell", "cellphone", "mobilenumber"],
+  Description: ["description", "about", "summary", "notes"],
+};
+
+/** Column names that mean a CRM field, best first. Exact name or label matches beat all of these. */
+const SYNONYMS: Record<CrmId, Partial<Record<CrmObjectName, Record<string, string[]>>>> = {
+  hubspot: {
+    contacts: {
+      email: ["email", "workemail", "emailaddress", "businessemail", "email1"],
+      firstname: ["firstname", "givenname", "first"],
+      lastname: ["lastname", "surname", "familyname", "last"],
+      jobtitle: ["jobtitle", "title", "position", "role"],
+      company: ["company", "companyname", "organization", "organisation", "account"],
+      website: ["companywebsite", "website", "url", "domain", "companydomain"],
+      phone: ["phone", "phonenumber", "directphone", "workphone"],
+      mobilephone: ["mobile", "mobilephone", "cell", "cellphone", "mobilenumber"],
+      hs_linkedin_url: ["linkedin", "linkedinurl", "linkedinprofile"],
+      city: ["city", "town"],
+      country: ["country"],
+    },
+    companies: {
+      name: ["company", "companyname", "name", "organization", "organisation", "account"],
+      domain: ["domain", "companydomain", "companywebsite", "website", "url"],
+      description: ["description", "about", "summary"],
+      industry: ["industry", "sector"],
+      numberofemployees: ["employees", "employeecount", "headcount", "numberofemployees", "companysize", "size"],
+      annualrevenue: ["revenue", "annualrevenue"],
+      linkedin_company_page: ["linkedin", "companylinkedin", "linkedinurl", "linkedinpage"],
+      city: ["city", "headquarters", "hq"],
+      country: ["country"],
+      founded_year: ["founded", "foundedyear", "yearfounded"],
+      phone: ["phone", "phonenumber"],
+    },
+  },
+  salesforce: {
+    leads: {
+      ...PERSON_SF,
+      Company: ["company", "companyname", "organization", "organisation", "account"],
+      Website: ["companywebsite", "website", "url", "domain", "companydomain"],
+      Industry: ["industry", "sector"],
+      NumberOfEmployees: ["employees", "employeecount", "headcount", "numberofemployees", "companysize", "size"],
+      AnnualRevenue: ["revenue", "annualrevenue"],
+      City: ["city", "town"],
+      Country: ["country"],
+    },
+    contacts: {
+      ...PERSON_SF,
+      Department: ["department", "team"],
+      MailingCity: ["city", "town"],
+      MailingCountry: ["country"],
+    },
+    accounts: {
+      Name: ["company", "companyname", "name", "organization", "organisation", "account"],
+      Website: ["companywebsite", "website", "url", "domain", "companydomain"],
+      Description: ["description", "about", "summary"],
+      Industry: ["industry", "sector"],
+      NumberOfEmployees: ["employees", "employeecount", "headcount", "numberofemployees", "companysize", "size"],
+      AnnualRevenue: ["revenue", "annualrevenue"],
+      Phone: ["phone", "phonenumber"],
+      BillingCity: ["city", "headquarters", "hq"],
+      BillingCountry: ["country"],
+    },
   },
 };
 
 /** Dust writes record IDs back into these; pushing them would be circular. */
-const WRITE_BACK = /^hubspot (contact|company) id/i;
+export const WRITE_BACK = /^(hubspot (contact|company)|salesforce (lead|contact|account)) id/i;
 
-/** A best guess at which HubSpot property each column fills; each property is used once. */
+/** A best guess at which CRM field each column fills; each field is used once. */
 export function suggestMapping(
   columns: { id: string; name: string }[],
   object: CrmObjectName,
   properties: CrmPropertyInfo[],
+  crm: CrmId = "hubspot",
 ): Record<string, string> {
-  const props = properties.map((p) => ({ name: p.name, keys: new Set([norm(p.name), norm(p.label)]), syn: SYNONYMS[object][p.name] ?? [] }));
+  const synonyms = SYNONYMS[crm][object] ?? {};
+  const props = properties.map((p) => ({ name: p.name, keys: new Set([norm(p.name), norm(p.label)]), syn: synonyms[p.name] ?? [] }));
   const pairs: { col: number; prop: string; score: number }[] = [];
   columns.forEach((c, col) => {
     if (WRITE_BACK.test(c.name)) return;

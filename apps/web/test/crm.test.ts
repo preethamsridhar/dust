@@ -68,3 +68,20 @@ describe("pushProgress", () => {
     expect(pushProgress({ ...base, status: "failed", error: "HubSpot rejected the token." } as never)).toBe("Failed: HubSpot rejected the token.");
   });
 });
+
+describe("suggestMapping for Salesforce", () => {
+  const sfProps = (...names: [string, string][]) => names.map(([name, label]) => ({ name, label, type: "string" }));
+  it("matches columns to Salesforce fields by label and common names", () => {
+    const columns = cols("First name", "Surname", "Work email", "Company", "Job title", "Employees", "Salesforce lead ID");
+    const props = sfProps(["FirstName", "First Name"], ["LastName", "Last Name"], ["Email", "Email"], ["Company", "Company"], ["Title", "Title"], ["NumberOfEmployees", "Employees"]);
+    const t = performance.now();
+    const out = suggestMapping(columns, "leads", props, "salesforce");
+    expect(performance.now() - t).toBeLessThan(20);
+    expect(out).toEqual({ c0: "FirstName", c1: "LastName", c2: "Email", c3: "Company", c4: "Title", c5: "NumberOfEmployees" });
+  });
+
+  it("maps an Account's website and name, and skips its own ID column", () => {
+    const columns = cols("Company website", "Company", "Salesforce account ID");
+    expect(suggestMapping(columns, "accounts", sfProps(["Name", "Account Name"], ["Website", "Website"]), "salesforce")).toEqual({ c0: "Website", c1: "Name" });
+  });
+});

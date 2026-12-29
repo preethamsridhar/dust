@@ -151,8 +151,9 @@ export interface SignalItem {
 export interface CrmPushSummary {
   id: string;
   tableId: string;
-  crm: "hubspot";
-  object: "contacts" | "companies";
+  crm: "hubspot" | "salesforce";
+  /** HubSpot: contacts, companies. Salesforce: leads, contacts, accounts. */
+  object: "contacts" | "companies" | "leads" | "accounts";
   status: "running" | "done" | "failed";
   total: number;
   done: number;

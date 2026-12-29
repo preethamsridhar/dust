@@ -9,3 +9,4 @@ export * from "./httpColumn.ts";
 export * from "./refresh.ts";
 export * from "./crm/hubspot.ts";
 export * from "./webhook.ts";
+export * from "./crm/salesforce.ts";

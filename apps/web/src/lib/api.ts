@@ -112,7 +112,12 @@ export type HookInfo =
 
 export const api = {
   meta: () => request<Meta>("GET", "/meta"),
-  updateSettings: (patch: { keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }) =>
+  updateSettings: (patch: {
+    keys?: Record<string, string | null>;
+    aiModel?: string | null;
+    signalWebhook?: string | null;
+    salesforce?: { domain?: string | null; clientId?: string | null };
+  }) =>
     request<Omit<Meta, "recipes" | "auth">>("PUT", "/settings", patch),
 
   tables: () => request<Table[]>("GET", "/tables"),
@@ -141,11 +146,10 @@ export const api = {
   stopColumn: (id: string, colId: string) => request<void>("POST", `/tables/${id}/columns/${colId}/stop`),
   runAll: (id: string) => request<void>("POST", `/tables/${id}/run-all`),
 
-  hubspotProperties: (object: CrmObjectName) =>
-    request<{ properties: CrmPropertyInfo[] }>("GET", `/crm/hubspot/properties/${object}`),
-  crmConfig: (id: string, object: CrmObjectName) => request<CrmConfigInfo>("GET", `/tables/${id}/crm/hubspot/${object}`),
-  pushToHubspot: (id: string, object: CrmObjectName, body: { mapping: Record<string, string>; rowIds?: string[]; writeBack: boolean }) =>
-    request<CrmPushSummary>("POST", `/tables/${id}/crm/hubspot/${object}/push`, body),
+  crmProperties: (crm: CrmId, object: CrmObjectName) => request<{ properties: CrmPropertyInfo[] }>("GET", `/crm/${crm}/properties/${object}`),
+  crmConfig: (id: string, crm: CrmId, object: CrmObjectName) => request<CrmConfigInfo>("GET", `/tables/${id}/crm/${crm}/${object}`),
+  pushToCrm: (id: string, crm: CrmId, object: CrmObjectName, body: { mapping: Record<string, string>; rowIds?: string[]; writeBack: boolean }) =>
+    request<CrmPushSummary>("POST", `/tables/${id}/crm/${crm}/${object}/push`, body),
   crmPush: (pushId: string) => request<CrmPushSummary>("GET", `/crm/pushes/${pushId}`),
 
   hook: (id: string) => request<HookInfo>("GET", `/tables/${id}/hook`),
@@ -157,11 +161,14 @@ export const api = {
   exportUrl: (id: string) => `/api/tables/${id}/export.csv`,
 };
 
-export type CrmObjectName = "contacts" | "companies";
+export type CrmId = CrmPushSummary["crm"];
+export type CrmObjectName = CrmPushSummary["object"];
 export interface CrmPropertyInfo {
   name: string;
   label: string;
   type: string;
+  /** Salesforce: a new record can't be made without it. */
+  requiredOnCreate?: boolean;
 }
 export interface CrmConfigInfo {
   mapping: Record<string, string>;
@@ -169,12 +176,16 @@ export interface CrmConfigInfo {
   lastPush: CrmPushSummary | null;
 }
 export interface CrmInfo {
-  id: "hubspot";
+  id: CrmId;
   name: string;
   description: string;
   keyEnv: string;
   signupUrl: string;
   keySource: "settings" | "env" | null;
+  /** Salesforce: the org and app connected (not secret), and where the consumer secret comes from. */
+  domain?: string | null;
+  clientId?: string | null;
+  secretSource?: "settings" | "env" | null;
 }
 
 /** Downloads the CSV with the auth header (a plain link can't send it). */

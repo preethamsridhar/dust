@@ -13,7 +13,7 @@ import { describeChange, recentCount } from "./lib/signals.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
-import { api, ApiError, authHeaders, downloadCsv, setToken, type Meta, type Snapshot } from "./lib/api.ts";
+import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
 import { applyEvents } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "./lib/view.ts";
@@ -39,7 +39,7 @@ export function App() {
   const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
-  const [crmOpen, setCrmOpen] = useState(false);
+  const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [signalCount, setSignalCount] = useState(0);
   /** A signal opened from the feed: show its cell once that table has loaded. */
@@ -133,7 +133,7 @@ export function App() {
       pending = [];
       for (const e of batch) {
         if (e.type === "push" && e.push.status !== "running") {
-          toastRef.current(`HubSpot push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
+          toastRef.current(`${e.push.crm === "salesforce" ? "Salesforce" : "HubSpot"} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
           continue;
         }
         if (e.type !== "signal") continue;
@@ -358,7 +358,8 @@ export function App() {
                   icon={Send}
                   items={[
                     { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
-                    { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen(true) },
+                    { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
+                    { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
                 />
@@ -448,10 +449,11 @@ export function App() {
             : filtered
               ? { rowIds: viewRows.map((r) => r.id), scopeLabel: `${viewRows.length} row${viewRows.length === 1 ? "" : "s"} in view` }
               : { rowIds: undefined, scopeLabel: `all ${snap.rows.length} row${snap.rows.length === 1 ? "" : "s"}` })}
-          hubspot={meta?.crm?.find((c) => c.id === "hubspot")}
-          onClose={() => setCrmOpen(false)}
+          crm={crmOpen}
+          info={meta?.crm?.find((c) => c.id === crmOpen)}
+          onClose={() => setCrmOpen(null)}
           onOpenSettings={() => {
-            setCrmOpen(false);
+            setCrmOpen(null);
             setSettingsOpen(true);
           }}
         />

@@ -1,4 +1,4 @@
-import { providerList } from "@dust/core";
+import { providerList, salesforceDomain, type SalesforceCredentials } from "@dust/core";
 import type { Store } from "./db.ts";
 
 export const DEFAULT_AI_MODEL = "claude-opus-5-5";
@@ -43,6 +43,17 @@ export class Settings {
     return this.store.getSetting(`key:${crm}`) ?? (this.env.HUBSPOT_ACCESS_TOKEN || undefined);
   }
 
+  /**
+   * Salesforce External Client App: My Domain URL, consumer key, consumer secret. Each comes from
+   * Settings, else SALESFORCE_DOMAIN / SALESFORCE_CLIENT_ID / SALESFORCE_CLIENT_SECRET.
+   */
+  salesforceCredentials(): SalesforceCredentials | undefined {
+    const domain = this.store.getSetting("salesforce_domain") ?? (this.env.SALESFORCE_DOMAIN || undefined);
+    const clientId = this.store.getSetting("salesforce_client_id") ?? (this.env.SALESFORCE_CLIENT_ID || undefined);
+    const clientSecret = this.store.getSetting("key:salesforce") ?? (this.env.SALESFORCE_CLIENT_SECRET || undefined);
+    return domain && clientId && clientSecret ? { domain, clientId, clientSecret } : undefined;
+  }
+
   aiModel(): string {
     return this.store.getSetting("ai_model") ?? this.env.DUST_AI_MODEL ?? DEFAULT_AI_MODEL;
   }
@@ -72,6 +83,19 @@ export class Settings {
           signupUrl: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys",
           keySource: source("hubspot", "HUBSPOT_ACCESS_TOKEN"),
         },
+        {
+          id: "salesforce",
+          name: "Salesforce",
+          description: "Push rows as leads, contacts or accounts.",
+          keyEnv: "SALESFORCE_CLIENT_SECRET",
+          signupUrl: "https://help.salesforce.com/s/articleView?id=xcloud.external_client_apps.htm",
+          // Ready only with all three; the secret's source is what the key row shows.
+          keySource: this.salesforceCredentials() ? source("salesforce", "SALESFORCE_CLIENT_SECRET") : null,
+          /** Not secret: shown so people can check which org and app they connected. */
+          domain: this.store.getSetting("salesforce_domain") ?? (this.env.SALESFORCE_DOMAIN || null),
+          clientId: this.store.getSetting("salesforce_client_id") ?? (this.env.SALESFORCE_CLIENT_ID || null),
+          secretSource: source("salesforce", "SALESFORCE_CLIENT_SECRET"),
+        },
       ],
       /** Only the host: webhook URLs (Slack's included) are secrets. */
       signalWebhook: (() => {
@@ -93,14 +117,28 @@ export class Settings {
     return this.store.getSetting("signal_webhook") ?? (this.env.DUST_SIGNAL_WEBHOOK || undefined);
   }
 
-  update(patch: { keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }) {
+  update(patch: {
+    keys?: Record<string, string | null>;
+    aiModel?: string | null;
+    signalWebhook?: string | null;
+    salesforce?: { domain?: string | null; clientId?: string | null };
+  }) {
+    if (patch.salesforce?.domain !== undefined) {
+      const raw = patch.salesforce.domain?.trim() || null;
+      this.store.setSetting("salesforce_domain", raw && salesforceDomain(raw));
+    }
+    if (patch.salesforce?.clientId !== undefined) {
+      const id = patch.salesforce.clientId?.trim() || null;
+      if (id && (id.length > 255 || /\s/.test(id))) throw new Error("the Salesforce consumer key looks wrong");
+      this.store.setSetting("salesforce_client_id", id);
+    }
     if (patch.signalWebhook !== undefined) {
       const url = patch.signalWebhook?.trim() || null;
       if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw new Error("signal webhook must be an http:// or https:// URL");
       if (url && url.length > 2000) throw new Error("signal webhook URL is too long");
       this.store.setSetting("signal_webhook", url);
     }
-    const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic", "hubspot"]);
+    const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic", "hubspot", "salesforce"]);
     for (const [id, value] of Object.entries(patch.keys ?? {})) {
       if (!allowed.has(id)) throw new Error(`unknown key: ${id}`);
       this.store.setSetting(`key:${id}`, value?.trim() || null);

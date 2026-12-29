@@ -63,6 +63,7 @@ describe("HubSpot key", () => {
     const t = setup({});
     expect((await t.call("GET", "/settings")).json.crm).toEqual([
       expect.objectContaining({ id: "hubspot", name: "HubSpot", keyEnv: "HUBSPOT_ACCESS_TOKEN", keySource: null }),
+      expect.objectContaining({ id: "salesforce", name: "Salesforce", keySource: null }),
     ]);
     const saved = await t.call("PUT", "/settings", { keys: { hubspot: "pat-na1-saved" } });
     expect(saved.json.crm[0].keySource).toBe("settings");

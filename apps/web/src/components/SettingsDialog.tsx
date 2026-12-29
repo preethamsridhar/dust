@@ -12,6 +12,9 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
   const [model, setModel] = useState(meta.ai.model);
   const [webhook, setWebhook] = useState("");
   const [clearWebhook, setClearWebhook] = useState(false);
+  const sfInfo = meta.crm?.find((c) => c.id === "salesforce");
+  const [sfDomain, setSfDomain] = useState(sfInfo?.domain ?? "");
+  const [sfClientId, setSfClientId] = useState(sfInfo?.clientId ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -26,6 +29,10 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         keys: patch,
         aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null,
         signalWebhook: webhook.trim() ? webhook.trim() : clearWebhook ? null : undefined,
+        salesforce: {
+          domain: sfDomain.trim() === (sfInfo?.domain ?? "") ? undefined : sfDomain.trim() || null,
+          clientId: sfClientId.trim() === (sfInfo?.clientId ?? "") ? undefined : sfClientId.trim() || null,
+        },
       });
       onSaved();
     } catch (e) {
@@ -34,7 +41,16 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
     }
   };
 
-  const keyRow = (id: string, label: string, source: string | null, envName: string | null, signup?: string | null, description?: string) => (
+  const keyRow = (
+    id: string,
+    label: string,
+    source: string | null,
+    envName: string | null,
+    signup?: string | null,
+    description?: string,
+    keyLabel = "API key",
+    extra?: React.ReactNode,
+  ) => (
     <div key={id} className="mb-3 rounded-lg border border-stone-200 p-3">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-sm font-medium">{label}</span>
@@ -50,7 +66,7 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         <input
           type="password"
           autoComplete="off"
-          aria-label={`${label} API key`}
+          aria-label={`${label} ${keyLabel}`}
           className={inputClass}
           placeholder={source === "settings" ? "•••••••• (saved, type to replace)" : envName ? `or set ${envName} on the server` : "API key"}
           value={keys[id] ?? ""}
@@ -67,6 +83,7 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
           </Button>
         )}
       </div>
+      {extra}
     </div>
   );
 
@@ -100,7 +117,34 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       </Field>
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">CRM</h3>
       {(meta.crm ?? []).map((c) =>
-        keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use a service key (Development → Keys → Service keys).`),
+        c.id === "hubspot"
+          ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use a service key (Development → Keys → Service keys).`)
+          : keyRow(
+              c.id,
+              c.name,
+              c.secretSource ?? null,
+              c.keyEnv,
+              c.signupUrl,
+              `${c.description} Create an External Client App with the client credentials flow and a Run As user; paste its consumer secret here.`,
+              "consumer secret",
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <input
+                  className={inputClass}
+                  aria-label="Salesforce My Domain URL"
+                  placeholder="https://acme.my.salesforce.com"
+                  value={sfDomain}
+                  onChange={(e) => setSfDomain(e.target.value)}
+                />
+                <input
+                  className={inputClass}
+                  aria-label="Salesforce consumer key"
+                  placeholder="Consumer key"
+                  autoComplete="off"
+                  value={sfClientId}
+                  onChange={(e) => setSfClientId(e.target.value)}
+                />
+              </div>,
+            ),
       )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">

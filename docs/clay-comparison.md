@@ -41,7 +41,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ❌ Saved views (filters) exist per browser; no shared segments |
-| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Push to HubSpot (contacts and companies, matched by email and domain, record IDs written back). No Salesforce yet, no reading from the CRM, no automatic sync |
+| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Push to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by email and domain, record IDs written back. No reading from the CRM yet, no automatic sync |
 | **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | ❌ CSV export only |
 
 ## Signals
@@ -75,7 +75,7 @@ platform fee. The biggest gaps, in the order they unlock the most:
 
 1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Signals with presets, a feed and a webhook are built on top of it.
 2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Then Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks).
-3. ~~**CRM push**~~ Done for HubSpot, and each table has a signed inbound webhook. Still to add: Salesforce.
+3. ~~**CRM push**~~ Done: HubSpot and Salesforce, and each table has a signed inbound webhook.
 4. **An MCP server,** so coding agents and Claude can read and fill tables.
 5. **Prompt presets for AI columns** (categorise, summarise, personalise), plus run history per cell.
 6. **Credit tracking** per column and per run.

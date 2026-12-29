@@ -6,7 +6,7 @@ import { parseCsv, recipeList, sniffDelimiter, toCsv, type Cell, type Column, ty
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
-import { isCrmObject, PushRequestError, type CrmPusher, type PushRequest } from "./crm.ts";
+import { PushRequestError, type CrmPusher, type PushRequest } from "./crm.ts";
 import type { Store } from "./db.ts";
 import { HOOK_MAX_BYTES, HookError, type InboundHooks } from "./hooks.ts";
 import type { EventBus, Runner, RunMode } from "./runner.ts";
@@ -93,7 +93,7 @@ export function createApp(d: AppDeps) {
 
   api.get("/settings", (c) => c.json(d.settings.describe()));
   api.put("/settings", async (c) => {
-    const patch = await body<{ keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }>(c);
+    const patch = await body<Parameters<Settings["update"]>[0]>(c);
     bad(() => d.settings.update(patch));
     return c.json(d.settings.describe());
   });
@@ -381,38 +381,42 @@ export function createApp(d: AppDeps) {
     if (!d.crm) throw new HttpError(400, "CRM push is off on this server");
     return d.crm;
   };
-  const crmObject = (v: string) => {
-    if (!isCrmObject(v)) throw new HttpError(400, "object must be contacts or companies");
-    return v;
-  };
   const crmCall = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       return await fn();
     } catch (err) {
       if (err instanceof PushRequestError) throw new HttpError(err.status, err.message);
-      // HubSpot said no (bad token, missing scope, outage): not the browser's fault.
+      // The CRM said no (bad key, missing permission, outage): not the browser's fault.
       throw new HttpError(502, err instanceof Error ? err.message : String(err));
     }
   };
+  const target = (c: Context) => {
+    try {
+      return crm().resolve(c.req.param("crm") ?? "", c.req.param("object") ?? "");
+    } catch (err) {
+      throw new HttpError(400, err instanceof Error ? err.message : String(err));
+    }
+  };
 
-  api.get("/crm/hubspot/properties/:object", async (c) => {
-    const object = crmObject(c.req.param("object"));
-    return c.json({ properties: await crmCall(() => crm().listProperties(object)) });
+  api.get("/crm/:crm/properties/:object", async (c) => {
+    const { crm: id, object } = target(c);
+    return c.json({ properties: await crmCall(() => crm().listProperties(id, object)) });
   });
 
-  api.get("/tables/:id/crm/hubspot/:object", (c) => {
+  api.get("/tables/:id/crm/:crm/:object", (c) => {
     const t = table(c.req.param("id"));
-    return c.json(crm().config(t.id, crmObject(c.req.param("object"))));
+    const { crm: id, object } = target(c);
+    return c.json(crm().config(t.id, id, object));
   });
 
-  api.post("/tables/:id/crm/hubspot/:object/push", async (c) => {
+  api.post("/tables/:id/crm/:crm/:object/push", async (c) => {
     const t = table(c.req.param("id"));
-    const object = crmObject(c.req.param("object"));
+    const { crm: id, object } = target(c);
     const req = await body<PushRequest>(c);
     if (req.rowIds !== undefined && (!Array.isArray(req.rowIds) || req.rowIds.some((r) => typeof r !== "string"))) {
       throw new HttpError(400, "rowIds must be a list of row ids");
     }
-    const { push } = await crmCall(() => crm().start(t.id, object, req));
+    const { push } = await crmCall(() => crm().start(t.id, id, object, req));
     return c.json(push, 202);
   });
 

@@ -7,6 +7,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Push to Salesforce:** send all, selected or filtered rows as leads or contacts (matched by email; converted leads
+  are left alone) or accounts (matched by the record ID from the last push, else by website domain). Signs in with an
+  External Client App's client credentials and keeps the session. Only fields the Run As user can write are offered,
+  values are sent typed (numbers, true/false, dates) and cut to the field's length, and a push won't start without the
+  fields Salesforce needs to create a record. Duplicate-rule blocks and other per-record errors land on their rows; a
+  remembered record that was deleted is matched again. Settings: My Domain URL, consumer key, consumer secret (or
+  `SALESFORCE_DOMAIN` / `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET`).
+
 - **Inbound webhook per table:** a URL of its own (`/hooks/hk_…`) that other tools POST rows to without the Dust
   token. Requests are signed (`X-Dust-Signature`, HMAC-SHA256 over timestamp and body, 5-minute replay window) or
   carry the secret (`X-Dust-Secret`). Optional upsert on a chosen column, new columns for new fields, nested JSON
