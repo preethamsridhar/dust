@@ -28,6 +28,18 @@ jobs:
       - name: Unit tests
         run: pnpm test:ci 2>&1 | tee unit.log; exit ${PIPESTATUS[0]}
         shell: bash
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+      - name: Go server (vet and tests)
+        working-directory: apps/server
+        shell: bash
+        run: |
+          go vet ./...
+          go test -count=1 ./... 2>&1 | tee ../../go.log; exit ${PIPESTATUS[0]}
+      - name: Go port progress (logged TypeScript tests passing in Go)
+        run: node scripts/go-port/check.mjs
       - run: pnpm build
       - name: Smoke test the built server
         run: pnpm smoke
@@ -42,9 +54,9 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          for f in unit.log e2e.log; do
+          for f in unit.log go.log e2e.log; do
             [ -f "$f" ] || continue
-            grep -E "FAIL|×|✘|Error|Unhandled|expected|Expected|Received|budget|toBeLessThan|›.*:[0-9]+:[0-9]+" "$f" \
+            grep -E "FAIL|--- FAIL|took .* budget|_test.go:[0-9]+|×|✘|Error|Unhandled|expected|Expected|Received|budget|toBeLessThan|›.*:[0-9]+:[0-9]+" "$f" \
               | sed -E 's/\x1b\[[0-9;]*m//g' | head -60 > why.txt || true
             # One multi-line annotation per log (GitHub keeps only 10 per step).
             msg=$(sed -e 's/%/%25/g' why.txt | awk 'BEGIN{ORS="%0A"} {print}')

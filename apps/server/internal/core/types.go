@@ -1,0 +1,268 @@
+// Package core is the Go port of packages/core: the data model, CSV, templates and formulas,
+// recipes, providers and the waterfall. The web app keeps using packages/core (TypeScript);
+// JSON shapes here match it exactly, so both read the same database and API.
+package core
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// ColumnType is text, formula, enrich, ai or http.
+type ColumnType = string
+
+// IsRunnable reports whether a column type fetches something per row (can run, stop, auto-run).
+func IsRunnable(t ColumnType) bool { return t == "enrich" || t == "ai" || t == "http" }
+
+// SignalRule decides which changes from scheduled re-runs are worth an alert.
+type SignalRule struct {
+	When          string   `json:"when"`
+	MinChangePct  *float64 `json:"minChangePct,omitempty"`
+}
+
+// HTTPHeader is one header of an HTTP request column.
+type HTTPHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// ColumnConfig is the union of every column type's settings, keyed by Type.
+// It marshals to the same JSON as the TypeScript ColumnConfig for that type.
+type ColumnConfig struct {
+	Type string
+
+	// formula
+	Op       string
+	Template string
+	Source   string
+
+	// enrich
+	Recipe        string
+	Output        string
+	Inputs        map[string]string
+	Providers     []string
+	MinConfidence *float64
+
+	// ai
+	Prompt    string
+	WebSearch bool
+	Model     string
+	Effort    string
+
+	// http
+	Method  string
+	URL     string
+	Headers []HTTPHeader
+	Body    *string
+	Extract string
+
+	// enrich, ai, http
+	AutoRun bool
+	Refresh string
+	Signal  *SignalRule
+}
+
+type rawConfig struct {
+	Type          string            `json:"type"`
+	Op            string            `json:"op,omitempty"`
+	Template      *string           `json:"template,omitempty"`
+	Source        *string           `json:"source,omitempty"`
+	Recipe        string            `json:"recipe,omitempty"`
+	Output        *string           `json:"output,omitempty"`
+	Inputs        map[string]string `json:"inputs,omitempty"`
+	Providers     []string          `json:"providers,omitempty"`
+	MinConfidence *float64          `json:"minConfidence,omitempty"`
+	Prompt        *string           `json:"prompt,omitempty"`
+	WebSearch     *bool             `json:"webSearch,omitempty"`
+	Model         string            `json:"model,omitempty"`
+	Effort        string            `json:"effort,omitempty"`
+	Method        string            `json:"method,omitempty"`
+	URL           *string           `json:"url,omitempty"`
+	Headers       []HTTPHeader      `json:"headers,omitempty"`
+	Body          *string           `json:"body,omitempty"`
+	Extract       *string           `json:"extract,omitempty"`
+	AutoRun       bool              `json:"autoRun,omitempty"`
+	Refresh       string            `json:"refresh,omitempty"`
+	Signal        *SignalRule       `json:"signal,omitempty"`
+}
+
+func strp(s string) *string { return &s }
+
+func optp(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// MarshalJSON writes the fields that belong to the column's type, as the TypeScript server does.
+func (c ColumnConfig) MarshalJSON() ([]byte, error) {
+	switch c.Type {
+	case "text":
+		return []byte(`{"type":"text"}`), nil
+	case "formula":
+		return json.Marshal(struct {
+			Type     string  `json:"type"`
+			Op       string  `json:"op"`
+			Template *string `json:"template,omitempty"`
+			Source   *string `json:"source,omitempty"`
+		}{"formula", c.Op, optp(c.Template), optp(c.Source)})
+	case "enrich":
+		inputs, providers := c.Inputs, c.Providers
+		if inputs == nil {
+			inputs = map[string]string{}
+		}
+		if providers == nil {
+			providers = []string{}
+		}
+		return json.Marshal(struct {
+			Type          string            `json:"type"`
+			Recipe        string            `json:"recipe"`
+			Output        string            `json:"output"`
+			Inputs        map[string]string `json:"inputs"`
+			Providers     []string          `json:"providers"`
+			MinConfidence *float64          `json:"minConfidence,omitempty"`
+			AutoRun       bool              `json:"autoRun,omitempty"`
+			Refresh       string            `json:"refresh,omitempty"`
+			Signal        *SignalRule       `json:"signal,omitempty"`
+		}{"enrich", c.Recipe, c.Output, inputs, providers, c.MinConfidence, c.AutoRun, c.Refresh, c.Signal})
+	case "ai":
+		return json.Marshal(struct {
+			Type      string      `json:"type"`
+			Prompt    string      `json:"prompt"`
+			WebSearch bool        `json:"webSearch"`
+			Model     string      `json:"model,omitempty"`
+			Effort    string      `json:"effort,omitempty"`
+			AutoRun   bool        `json:"autoRun,omitempty"`
+			Refresh   string      `json:"refresh,omitempty"`
+			Signal    *SignalRule `json:"signal,omitempty"`
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.AutoRun, c.Refresh, c.Signal})
+	case "http":
+		headers := c.Headers
+		if headers == nil {
+			headers = []HTTPHeader{}
+		}
+		return json.Marshal(struct {
+			Type    string       `json:"type"`
+			Method  string       `json:"method"`
+			URL     string       `json:"url"`
+			Headers []HTTPHeader `json:"headers"`
+			Body    *string      `json:"body,omitempty"`
+			Extract *string      `json:"extract,omitempty"`
+			AutoRun bool         `json:"autoRun,omitempty"`
+			Refresh string       `json:"refresh,omitempty"`
+			Signal  *SignalRule  `json:"signal,omitempty"`
+		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal})
+	}
+	return nil, fmt.Errorf("unknown column type %q", c.Type)
+}
+
+// UnmarshalJSON reads any column type's JSON.
+func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
+	var r rawConfig
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	*c = ColumnConfig{
+		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source),
+		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
+		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
+		Method: r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
+		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal,
+	}
+	return nil
+}
+
+// Column is one column of a table.
+type Column struct {
+	ID       string       `json:"id"`
+	TableID  string       `json:"tableId"`
+	Name     string       `json:"name"`
+	Type     ColumnType   `json:"type"`
+	Config   ColumnConfig `json:"config"`
+	Position int          `json:"position"`
+}
+
+// CellStatus is idle, queued, running, done, empty or error.
+type CellStatus = string
+
+// Attempt is one provider tried in a waterfall.
+type Attempt struct {
+	Provider   string   `json:"provider"`
+	Outcome    string   `json:"outcome"`
+	Ms         float64  `json:"ms"`
+	Cached     bool     `json:"cached,omitempty"`
+	Credits    float64  `json:"credits"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	Note       string   `json:"note,omitempty"`
+}
+
+// CellMeta says where a value came from.
+type CellMeta struct {
+	Provider      string    `json:"provider,omitempty"`
+	Attempts      []Attempt `json:"attempts,omitempty"`
+	Credits       float64   `json:"credits,omitempty"`
+	Confidence    *float64  `json:"confidence,omitempty"`
+	LowConfidence bool      `json:"lowConfidence,omitempty"`
+	Error         string    `json:"error,omitempty"`
+	Sources       []string  `json:"sources,omitempty"`
+	Raw           string    `json:"raw,omitempty"`
+	UpdatedAt     string    `json:"updatedAt,omitempty"`
+	Previous      string    `json:"previous,omitempty"`
+	ChangedAt     string    `json:"changedAt,omitempty"`
+	CheckedAt     string    `json:"checkedAt,omitempty"`
+	RefreshError  string    `json:"refreshError,omitempty"`
+	SignalAt      string    `json:"signalAt,omitempty"`
+}
+
+// Cell is one value in a row. Value is nil when empty.
+type Cell struct {
+	Value  *string    `json:"value"`
+	Status CellStatus `json:"status"`
+	Meta   *CellMeta  `json:"meta,omitempty"`
+}
+
+// Str returns the cell's value, or "" when it has none.
+func (c *Cell) Str() string {
+	if c == nil || c.Value == nil {
+		return ""
+	}
+	return *c.Value
+}
+
+// Text makes a done cell holding v.
+func Text(v string) Cell { return Cell{Value: strp(v), Status: "done"} }
+
+// Row is one row of a table; Cells is keyed by column id.
+type Row struct {
+	ID       string          `json:"id"`
+	TableID  string          `json:"tableId"`
+	Position int             `json:"position"`
+	Cells    map[string]Cell `json:"cells"`
+}
+
+// Table is a table without its rows.
+type Table struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"createdAt"`
+	RowCount  *int   `json:"rowCount,omitempty"`
+}
+
+// CellRun is one run, scheduled re-run or hand edit of a cell, kept for its history.
+type CellRun struct {
+	At       string   `json:"at"`
+	Kind     string   `json:"kind"`
+	Status   string   `json:"status"`
+	Value    *string  `json:"value"`
+	Provider string   `json:"provider,omitempty"`
+	Credits  float64  `json:"credits,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	Ms       *float64 `json:"ms,omitempty"`
+}

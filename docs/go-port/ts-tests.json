@@ -1,0 +1,1106 @@
+[
+ {
+  "file": "apps/server/test/ai.test.ts",
+  "name": "explainAuthError > turns the SDK's missing-credentials error into a fix-it message"
+ },
+ {
+  "file": "apps/server/test/ai.test.ts",
+  "name": "explainAuthError > passes other errors through unchanged"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "tables and CSV > imports a CSV into text columns and exports it back"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "tables and CSV > rejects a duplicate column name and bad configs"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "tables and CSV > computes formula columns and keeps them in step with edits"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "tables and CSV > tells open browsers to reload when columns, rows or the name change"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "tables and CSV > won't delete a column another column depends on"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "enrichment runs > runs the waterfall per row, streams events and records where each value came from"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "enrichment runs > does not spend credits again on a re-run thanks to the cache"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "enrichment runs > only re-runs empty cells by default and refuses a second concurrent run"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "enrichment runs > enriches a company from its website for free"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "AI research column > fills the prompt from the row and treats 'Not found' as empty"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "AI column without credentials > marks every queued cell as an error instead of leaving them stuck"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "settings and auth > never returns key values, and keys saved in Settings win over env"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "settings and auth > requires the bearer token when one is set"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > enriches a row added through the API without anyone pressing run"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > leaves new rows alone when the column isn't set to auto-run"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > doesn't queue blank rows (no 'missing input' noise, no spend)"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > fills a blank row once its inputs are typed in, then re-runs when an input changes"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > never overwrites a value someone typed in by hand"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > chains: an auto-run AI column runs once the email it reads is found"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "auto-run on new and changed rows > queues rows that arrive while the column is already running"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "adding rows from scripts and webhooks > accepts values keyed by column name (any case) as well as column id"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "adding rows from scripts and webhooks > rejects unknown columns and computed columns instead of silently dropping data"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "HTTP request columns > calls the API once per row, extracts the field, and explains each cell"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "HTTP request columns > sends secrets from the server environment, and never stores or returns them"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "HTTP request columns > rejects unsafe or broken configs with readable errors"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "HTTP request columns > auto-runs on new rows like any other enrichment column"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "trying an HTTP column before saving it > runs the request on the first row that has the inputs and shows the raw answer"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "trying an HTTP column before saving it > explains errors instead of failing the request"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > saves the schedule and reports when the next run is"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > re-runs nothing before it's due"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > re-runs the column when due and records what changed"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > keeps good values when the API is down during a re-run"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > never re-runs a value typed in by hand, or a row missing its inputs"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > asks paid providers again instead of answering from the 30-day cache"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > feeds changes on to formulas that read the column"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > starts counting from when the schedule is turned on, and stops when it's turned off"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > catches up once after downtime, from what's saved in the database"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > rejects an unknown schedule"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "scheduled re-runs > checks 300 scheduled columns that aren't due in under 30 ms"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > records a change from a scheduled re-run and posts it to the webhook"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > only fires past the growth threshold"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > stays quiet without a rule, without a change, and on ordinary runs"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > streams each signal to open tabs"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > refuses to post signals to a private address, but still records them"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > records a failed delivery"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > rejects a webhook that isn't an http(s) URL"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > 'Refresh now' re-runs a column at once, with change tracking and signals"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > filters the feed by table, and deleting a table deletes its signals"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > every ready-made signal saves as a valid column"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > rejects a broken signal rule"
+ },
+ {
+  "file": "apps/server/test/app.test.ts",
+  "name": "signals > lists 2,000 signals in under 100 ms"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "HubSpot key > comes from HUBSPOT_ACCESS_TOKEN or Settings, and is never sent to the browser"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "HubSpot properties > lists the writable properties for contacts and companies"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "HubSpot properties > asks for a key when there is none, and explains a rejected one"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > upserts contacts, skips rows without an email, and writes the record ID back"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > a second push updates the same records and reuses the ID column"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > pushes only the rows asked for"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > companies: cleans numbers, finds existing ones by domain, then remembers their IDs"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > validates the mapping before anything is sent"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > refuses a second push on the same table while one runs"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > a rejected token fails the push with a reason and writes nothing back"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "pushing to HubSpot > pushes 500 contacts end to end in under a second"
+ },
+ {
+  "file": "apps/server/test/crm.test.ts",
+  "name": "deleting a table > drops its saved HubSpot mapping, push history and record links"
+ },
+ {
+  "file": "apps/server/test/history.test.ts",
+  "name": "cell run history > keeps each run, re-run and hand edit, newest first, with how long it took"
+ },
+ {
+  "file": "apps/server/test/history.test.ts",
+  "name": "cell run history > keeps the last 20 runs per cell"
+ },
+ {
+  "file": "apps/server/test/history.test.ts",
+  "name": "cell run history > goes away with its row or column"
+ },
+ {
+  "file": "apps/server/test/history.test.ts",
+  "name": "cell run history > refuses a row or column from another table"
+ },
+ {
+  "file": "apps/server/test/history.test.ts",
+  "name": "cell run history > records a run in well under a millisecond, and reads a cell's history in under 5 ms"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook setup > is off until turned on, then shows the secret once"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook setup > rejects a match column from another table"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook setup > rejects matching on a formula column, whose values can't be written"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > adds signed rows without the Dust token, and makes columns for new fields"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > refuses unsigned, wrongly signed and stale requests, and logs why"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > accepts the secret itself in X-Dust-Secret, for tools that can't sign"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > updates the matching row instead of adding a duplicate, and never clears with blanks"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > with new columns off, unknown fields are ignored and reported"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > drops a repeated delivery with the same X-Dust-Delivery id"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > a rotated secret works at once; the old one keeps working for 24 hours"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > turning it off kills the URL; bad payloads get clear errors"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > deleting the table removes its hook and log"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook deliveries > takes 1,000 rows in one delivery in under half a second"
+ },
+ {
+  "file": "apps/server/test/hooks.test.ts",
+  "name": "inbound webhook body limit > stops a chunked body with no Content-Length at 1 MB"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > lists every tool, marks the read-only ones, and answers fast"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > an agent builds a table, fills it, adds a formula column and updates rows by key"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > reads big tables a page at a time, with filters, quickly"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > adds an AI column, runs it, waits for the result and reports what happened"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > adds an AI column from a preset and shows a cell's run history"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > describes tables and enrichments so an agent can plan"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > explains mistakes instead of guessing"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP server > refuses a blank table name and matching on a computed column"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP access > needs the token when the server has one"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP access > without a token, only answers requests addressed to this machine (no DNS rebinding)"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP access > allows extra host names when configured"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP access > refuses bodies over 4 MB, quickly"
+ },
+ {
+  "file": "apps/server/test/mcp.test.ts",
+  "name": "MCP access > can be turned off"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce connection > needs all three settings, normalizes the domain, and never sends the secret to the browser"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce connection > lists writable fields and says which a new Lead needs"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce connection > explains a wrong consumer secret"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce push > creates Leads, writes their IDs back, and updates the same Leads next time"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce push > refuses a mapping Salesforce couldn't use, before pushing anything"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce push > updates an Account that already has the website, and creates the others"
+ },
+ {
+  "file": "apps/server/test/salesforce.test.ts",
+  "name": "Salesforce push > pushes 500 Leads in under a second"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > cover categorise, summarise, personalise and more, each described"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > fills the table's own column names into the prompt"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > uses the website when there's no company name, and a clear stand-in when nothing fits"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > never takes Company name or Last name for a first name, nor a LinkedIn URL for a company"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > leaves what the user has to decide in <angle brackets>"
+ },
+ {
+  "file": "packages/core/test/aiPresets.test.ts",
+  "name": "AI prompt presets > fills every preset for a 200-column table quickly"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "parseCsv > parses quoted fields with commas, quotes and newlines"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "parseCsv > strips a BOM, accepts LF and skips blank lines"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "parseCsv > keeps empty trailing fields"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "parseCsv > uses a custom delimiter"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "sniffDelimiter > picks the most frequent separator on the first line"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "toCsv > round-trips through parseCsv"
+ },
+ {
+  "file": "packages/core/test/csv.test.ts",
+  "name": "toCsv > neutralises spreadsheet formulas and writes nulls as empty"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > submits, polls until ready and returns a nominative email, key in X-Access-Token"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > a miss is free, and non-personal emails don't count as a work email"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > finds a mobile number from a LinkedIn URL"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > enriches a person: title, LinkedIn, email and company"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > verifies an email from its qualification (always one credit)"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > gives up after about two minutes without charging again"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > rides out a failed poll without submitting (and paying) again"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > explains errors: bad key, no credits, bad request"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "dropcontact > stops waiting as soon as the run is cancelled"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "lusha > finds a phone from a LinkedIn URL, preferring mobile, key in the api_key header"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "lusha > skips numbers marked do-not-call"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "lusha > finds a work email by name and company domain"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "lusha > treats not found and compliance blocks as free misses; other failures as errors"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "builtwith > lists live technologies across every path, deduplicated and sorted; key in a header"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "builtwith > maps BuiltWith's error codes"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "builtwith > an empty result is a miss that still used the lookup"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "default waterfalls with the new providers > phone numbers try Lusha and Dropcontact for European coverage"
+ },
+ {
+  "file": "packages/core/test/euProviders.test.ts",
+  "name": "default waterfalls with the new providers > tech stack asks BuiltWith first when it has a key, and the free scan otherwise"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > data.company.name"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > $.data.company.name"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > items[1].id"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > data.company.tags[0]"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > items.0.id"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > n"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > ok"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > data.missing.deep"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "extractPath > items[9].id"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > fills the URL from the row (encoded), extracts a field, and is quick"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > returns compact JSON for objects, plain text for text, and nothing for an empty match"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > sends a JSON body with values safely escaped, defaulting the content type"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > puts secrets in headers server-side and never echoes them back"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > fails clearly when a secret isn't set"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > reports missing inputs without calling anything"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses http://127.0.0.1/admin"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses http://localhost:8787/api/settings"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses http://169.254.169.254/latest/meta-data/"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses http://db.internal.example/"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses file:///etc/passwd"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses ftp://files.example.com/x"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > refuses a redirect into a private network"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > turns error statuses into readable errors, and retries rate limits"
+ },
+ {
+  "file": "packages/core/test/httpColumn.test.ts",
+  "name": "runHttpRequest > caps very long values"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot properties > lists writable, visible properties with their types, using a Bearer token"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot properties > explains a rejected token and a missing scope"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "toHubspotValue > cleans values for the property's type, and drops what HubSpot would reject"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > upserts by email in batches of 100 and reports created vs updated"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > skips rows without a usable email, and duplicate emails after the first"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > maps a 207's per-record errors back to rows"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > when HubSpot rejects a whole batch, retries rows one by one so only the bad one fails"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > waits and retries when rate limited"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > stops with a clear error on a rejected token rather than failing every row"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: contacts > pushes 1,000 contacts in under 200 ms of our own time"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: companies > finds existing companies by domain, updates them, and creates the rest"
+ },
+ {
+  "file": "packages/core/test/hubspot.test.ts",
+  "name": "hubspot push: companies > updates a company it pushed before by its record ID, without searching"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "prospeo > finds a work email from name and domain, key in the X-KEY header"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "prospeo > treats NO_MATCH as a miss and explains other errors"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "prospeo > finds a mobile from a LinkedIn URL, and ignores masked numbers"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "findymail > finds an email by full name and domain with a Bearer key"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "findymail > treats a missing contact as a free miss"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "findymail > finds a phone from LinkedIn, and a null phone is a miss"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "findymail > verifies an email (a paid check either way)"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "findymail > reports running out of credits"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "apollo company enrichment > maps firmographics and funding from a domain"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "apollo company enrichment > answers the tech-stack enrichment too"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "apollo company enrichment > treats an unknown domain as a miss"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "tech-stack detection > finds tools from scripts, links, meta tags and headers"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "tech-stack detection > doesn't guess from ordinary words on the page"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "tech-stack detection > the free website provider answers it without a key"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "tech-stack detection > scans a 1 MB page in under 50 ms"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "recipes and providers fit together > has phone and tech-stack enrichments"
+ },
+ {
+  "file": "packages/core/test/moreProviders.test.ts",
+  "name": "recipes and providers fit together > every default waterfall only names providers that support it, free ones first"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 127.0.0.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 10.1.2.3 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 172.16.0.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 172.31.255.255 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 172.32.0.1 -> false"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 192.168.1.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 169.254.169.254 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 100.64.0.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 0.0.0.0 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 224.0.0.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 8.8.8.8 -> false"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 93.184.215.14 -> false"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > ::1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > :: -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > fd00::1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > fe80::1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > ::ffff:10.0.0.1 -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > ::ffff:8.8.8.8 -> false"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > 2606:4700::1111 -> false"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "isPrivateIp > not-an-ip -> true"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "parseRetryAfter > reads seconds and HTTP dates"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "readTextLimited > stops reading a huge body at the limit"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "website provider SSRF guard > refuses a public-looking name that resolves to a private address"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "website provider SSRF guard > refuses a redirect into the private network"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "website provider SSRF guard > follows safe redirects and reads the final page"
+ },
+ {
+  "file": "packages/core/test/net.test.ts",
+  "name": "website provider SSRF guard > gives up after too many redirects"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "hunter > finds an email with the key in a header, never in the URL"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "hunter > treats a null email as a miss and a 401 as an error"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "apollo > maps a match and drops the locked-email placeholder"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "pdl > treats 404 as no match and ignores boolean placeholders"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "website > parses name, description, socials and prefers an on-domain email"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "website > refuses private and IP targets"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "website > fetches the homepage over https"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "pattern and mx > builds normalised candidates"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "pattern and mx > only guesses for domains with mail servers"
+ },
+ {
+  "file": "packages/core/test/providers.test.ts",
+  "name": "pattern and mx > flags malformed addresses and dead domains"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "refresh timing > knows every interval"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "refresh timing > is due once the interval has passed since the last run"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "refresh timing > is never due without a schedule"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > fills an empty cell like a normal run"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > records the previous value and when it changed"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > keeps the last change when the value is the same"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > never wipes a good value because a refresh failed or found nothing"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > clears an old refresh error once a refresh works again"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "mergeRefresh > merges 100k cells in under 150 ms"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "a value appearing on a re-run > counts as a change when the row was checked before and had nothing"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "a value appearing on a re-run > doesn't count rows that never ran, or were missing inputs"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "signalFires > fires on any change, including a value appearing"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "signalFires > fires on growth or decline past a percentage"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "signalFires > never fires on growth when either side isn't a number"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "signal presets > each preset is a scheduled column with a signal rule"
+ },
+ {
+  "file": "packages/core/test/refresh.test.ts",
+  "name": "signal presets > the news preset fills in the company column"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforceDomain > normalizes what people paste and refuses anything that isn't Salesforce"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforceFields > logs in with client credentials, then lists writable fields and what a create needs"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforceFields > explains a bad key, a flow that isn't turned on, and a session that won't stick"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforceFields > never sends the secret to a host that isn't Salesforce, even if the token reply says so"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "toSalesforceValue > sends typed values and leaves out what the field won't take"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > updates Leads found by email, creates the rest, and says why rows were skipped"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > updates rows pushed before by record ID, and re-matches ones whose record was deleted"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > matches Accounts on the exact website domain, not just a look-alike"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > follows query pages and sends creates in batches of 200"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > stops the push when the org is out of API requests"
+ },
+ {
+  "file": "packages/core/test/salesforce.test.ts",
+  "name": "salesforcePush > pushes 1,000 Leads in under 200 ms of our own time"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "renderTemplate > fills placeholders case-insensitively and blanks unknown ones"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "renderTemplate > lists referenced columns once each"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain > https://www.acme.io/path?q=1 -> acme.io"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain > ada@Mail.Acme.co.uk -> mail.acme.co.uk"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain > acme.com -> acme.com"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain > http://acme.com:8080 -> acme.com"
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain > not a domain -> "
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "extractDomain >  -> "
+ },
+ {
+  "file": "packages/core/test/template.test.ts",
+  "name": "evaluateFormula > splits names and extracts domains from other columns"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > stops at the first provider that answers, so later (paid) ones are never called"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > skips providers with no key and records errors without stopping"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > falls through low-confidence answers but uses the best one if nothing beats it"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > does not call anything when required inputs are missing"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > reuses cached provider results without spending credits again"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "runWaterfall > explains when no provider could run"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "retries > retries rate limits with backoff, honouring Retry-After, and then succeeds"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "retries > caps a huge Retry-After so one row can't stall a run"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "retries > does not retry a rejected key"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "retries > stops retrying once the run is stopped"
+ },
+ {
+  "file": "packages/core/test/waterfall.test.ts",
+  "name": "createLimiter > never runs more than the limit at once for a key"
+ },
+ {
+  "file": "packages/core/test/webhook.test.ts",
+  "name": "webhookRows > takes one object, an array, or { rows: [...] }"
+ },
+ {
+  "file": "packages/core/test/webhook.test.ts",
+  "name": "webhookRows > flattens nested objects into dotted names and turns values into text"
+ },
+ {
+  "file": "packages/core/test/webhook.test.ts",
+  "name": "webhookRows > stops flattening three levels down and keeps the rest as JSON"
+ },
+ {
+  "file": "packages/core/test/webhook.test.ts",
+  "name": "webhookRows > refuses what it can't turn into rows"
+ },
+ {
+  "file": "packages/core/test/webhook.test.ts",
+  "name": "webhookRows > turns 1,000 rows of 20 fields into rows in under 30 ms"
+ }
+]
