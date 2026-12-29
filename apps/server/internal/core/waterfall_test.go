@@ -111,7 +111,9 @@ func TestWaterfall(t *testing.T) {
 	t.Run("runWaterfall > reuses cached provider results without spending credits again", func(t *testing.T) {
 		cache := &mapCache{m: map[string]ProviderResult{}}
 		a := fixed("a", hit("ada@acme.io", fp(90), 1), nil)
-		run := func() WaterfallResult { return wf([]string{"a"}, reg(a), func(o *WaterfallOptions) { o.Cache = cache }) }
+		run := func() WaterfallResult {
+			return wf([]string{"a"}, reg(a), func(o *WaterfallOptions) { o.Cache = cache })
+		}
 		first, second := run(), run()
 		equal(t, a.calls, 1)
 		equal(t, first.Credits, 1.0)

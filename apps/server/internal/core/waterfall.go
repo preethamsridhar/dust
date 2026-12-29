@@ -142,7 +142,9 @@ func RunWaterfall(ctx context.Context, o WaterfallOptions) WaterfallResult {
 	attempts := []Attempt{}
 	credits := 0.0
 	var fallback *WaterfallResult
-	ms := func(start time.Time) float64 { return math.Round(float64(now().Sub(start)) / float64(time.Millisecond)) }
+	ms := func(start time.Time) float64 {
+		return math.Round(float64(now().Sub(start)) / float64(time.Millisecond))
+	}
 
 	for _, id := range o.Providers {
 		if ctx.Err() != nil {

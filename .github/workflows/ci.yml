@@ -36,6 +36,7 @@ jobs:
         working-directory: apps/server
         shell: bash
         run: |
+          test -z "$(gofmt -l .)" || { echo "::error title=gofmt::run gofmt -w on: $(gofmt -l . | xargs)"; exit 1; }
           go vet ./...
           go test -count=1 ./... 2>&1 | tee ../../go.log; exit ${PIPESTATUS[0]}
       - name: Go port progress (logged TypeScript tests passing in Go)
