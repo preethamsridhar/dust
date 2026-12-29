@@ -27,6 +27,29 @@ func TestExplainAuthError(t *testing.T) {
 		}
 	})
 
+	t.Run("the Go SDK's own no-credentials error becomes the fix-it message", func(t *testing.T) {
+		// No key anywhere the SDK looks: environment, federation or a profile file.
+		home := t.TempDir()
+		for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE"} {
+			t.Setenv(k, "")
+		}
+		for _, k := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA"} {
+			t.Setenv(k, home)
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
+		defer srv.Close()
+		r, err := NewClaudeResearcher("", option.WithBaseURL(srv.URL), option.WithMaxRetries(0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		_, err = r.Research(context.Background(), ResearchRequest{Prompt: "hi", Model: DefaultAIModel})
+		testutil.Within(t, "failing without credentials", time.Since(start), testutil.ColdCall)
+		if err == nil || ExplainAuthError(err).Error() != NoKeyMessage {
+			t.Fatalf("got %v", err)
+		}
+	})
+
 	t.Run("explainAuthError > passes other errors through unchanged", func(t *testing.T) {
 		other := errors.New("socket hang up")
 		if got := ExplainAuthError(other); got != other {

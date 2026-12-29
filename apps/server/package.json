@@ -3,29 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "type": "module",
+  "description": "The Dust server, in Go: HTTP API, web app, inbound webhooks, CRM push and MCP over one SQLite file.",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
-    "build": "tsup",
-    "start": "node dist/index.js",
-    "test": "vitest run",
-    "test:ci": "vitest run --reporter=default --reporter=github-actions",
-    "typecheck": "tsc -p tsconfig.json"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
-    "@dust/core": "workspace:*",
-    "@hono/node-server": "^2.1.13",
-    "@modelcontextprotocol/server": "^2.6.0",
-    "hono": "^5.0.3",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@modelcontextprotocol/client": "^2.6.0",
-    "@types/node": "^26.6.12",
-    "tsup": "^9.0.0",
-    "tsx": "^4.23.16",
-    "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "dev": "go run ./cmd/dust -env-file ../../.env",
+    "build": "go build -trimpath -o bin/ ./cmd/dust",
+    "start": "go run ./cmd/dust -env-file ../../.env",
+    "test": "go test ./...",
+    "test:ci": "go test -count=1 ./...",
+    "typecheck": "go vet ./..."
   }
 }

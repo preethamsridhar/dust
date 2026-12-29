@@ -9,8 +9,8 @@
   <a href="https://github.com/preethamsridhar/dust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/preethamsridhar/dust/ci.yml?branch=main&label=CI&logo=github"></a>
   <a href="https://github.com/preethamsridhar/dust/releases"><img alt="Version" src="https://img.shields.io/github/v/tag/preethamsridhar/dust?label=version&color=d9962b"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1c1917"></a>
-  <img alt="Node 24+" src="https://img.shields.io/badge/node-24%2B-3c873a?logo=node.js&logoColor=white">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
+  <img alt="Go 1.26" src="https://img.shields.io/badge/server-Go%201.26-00add8?logo=go&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/web-TypeScript-3178c6?logo=typescript&logoColor=white">
   <a href="#run-it"><img alt="Docker" src="https://img.shields.io/badge/docker-one%20container-2496ed?logo=docker&logoColor=white"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-d9962b"></a>
 </p>
@@ -232,11 +232,11 @@ Open **<http://localhost:8787>**. Your data lives in the `dust-data` volume.
 
 ### From source
 
-Needs Node 24+ and pnpm (`corepack enable`).
+Needs Go 1.26+ (the server), Node 24+ and pnpm (`corepack enable`; the web app).
 
 ```bash
 pnpm install
-pnpm build
+pnpm build                  # the Go server binary and the web app
 pnpm start                  # http://localhost:8787
 ```
 
@@ -343,7 +343,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
 | 🔌 Any HTTP API | `DUST_SECRET_*` | anything the API returns | HTTP request column: templated URL, headers and body, extract path |
 
-A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers.md](docs/providers.md)**.
+A new provider is about 50 lines of Go plus tests: see **[docs/providers.md](docs/providers.md)**.
 
 ## Dust and Clay
 
@@ -361,15 +361,15 @@ and owned by you. See the [roadmap](#roadmap) for what's next.
 ## Architecture
 
 ```
-packages/core   data model, CSV, formulas, recipes, providers, waterfall: pure TypeScript, no I/O of its own
-apps/server     Hono API · SQLite (node:sqlite) · background runner · live event stream · Claude research
+packages/core   data model, CSV, formulas, recipes: TypeScript for the browser (mirrored in apps/server/internal/core)
+apps/server     Go: HTTP API · SQLite (pure Go) · background runner · live event stream · Claude research · MCP
 apps/web        React 19 + Tailwind 4 spreadsheet UI, virtualized grid
 e2e             Playwright browser tests against the built app
 ```
 
 ```mermaid
 flowchart LR
-    UI[React UI] -- REST --> API[Hono API]
+    UI[React UI] -- REST --> API[Go API]
     API -- events --> UI
     API --> DB[(SQLite)]
     API --> RUN[Runner]
@@ -386,7 +386,7 @@ Docker build in CI. Tests never call a paid API. The browser tests also assert t
 1.5 s, and the first enriched cells in under 3 s.
 
 ```bash
-pnpm test     # unit tests: core, server, web
+pnpm test     # unit tests: core and web (Vitest), server (go test)
 pnpm e2e      # browser tests (after pnpm build)
 pnpm smoke    # boots the built server and checks it end to end
 ```

@@ -5,6 +5,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The server is now written in Go.** One static binary (`apps/server/bin/dust`) replaces the Node server: same
+  HTTP API, web app, live event stream, inbound webhooks, CRM push and MCP server, over the same SQLite file, so an
+  existing database keeps working (the Docker image keeps uid 1000, so existing volumes stay writable). All 276
+  tests of the TypeScript server were logged (`docs/go-port/ts-tests.json`) and pass in Go under the same names,
+  with their time budgets; CI fails if any stops passing. The browser tests run against the Go binary. Building
+  from source now needs Go 1.26+ as well as Node 24+ (for the web app). The Docker image no longer ships Node.
+- The MCP server uses the official Go MCP SDK. `pnpm dev` and `pnpm start` still read `.env`.
+
 ### Fixed
 
 - Matching rows on a formula column (webhook or MCP `write_rows`) is refused: its values are computed, so nothing ever

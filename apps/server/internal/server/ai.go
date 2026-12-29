@@ -41,7 +41,7 @@ Never invent people, numbers, emails or URLs.`
 // NoKeyMessage tells a spreadsheet user how to give Dust an Anthropic key.
 const NoKeyMessage = "No Anthropic API key: add one in Settings or set ANTHROPIC_API_KEY"
 
-var credentialsError = regexp.MustCompile(`(?i)resolve authentication method|apiKey|authToken|x-api-key`)
+var credentialsError = regexp.MustCompile(`(?i)no anthropic credentials|resolve authentication method|apiKey|authToken|x-api-key`)
 
 // ExplainAuthError turns the SDK's credential errors into something a spreadsheet user can act on,
 // and passes other errors through unchanged.

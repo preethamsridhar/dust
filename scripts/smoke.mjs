@@ -1,4 +1,4 @@
-// Boots the *built* server (apps/server/dist) on a temp database and checks
+// Boots the *built* Go server (apps/server/bin/dust) on a temp database and checks
 // the API and the web app respond. Catches bundling mistakes unit tests can't.
 // Usage: node scripts/smoke.mjs   (after `pnpm build`)
 
@@ -6,13 +6,14 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dustBin } from "./dust-bin.mjs";
 
 const port = 8900 + Math.floor(Math.random() * 90);
 const dir = mkdtempSync(join(tmpdir(), "dust-smoke-"));
 const base = `http://127.0.0.1:${port}`;
 const started = Date.now();
 
-const child = spawn(process.execPath, ["apps/server/dist/index.js"], {
+const child = spawn(dustBin, [], {
   env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", DUST_DB: join(dir, "smoke.db"), DUST_TOKEN: "" },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -60,7 +61,7 @@ try {
   const deep = await fetch(`${base}/t/anything`);
   if (!(await deep.text()).includes('<div id="root">')) fail("SPA fallback not served");
 
-  // MCP: the bundled SDK answers a real tool call, within budget.
+  // MCP: a real tool call over Streamable HTTP, within budget.
   const mcp = (id, method, params) =>
     fetch(`${base}/mcp`, {
       method: "POST",

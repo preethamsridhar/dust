@@ -2,8 +2,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { dustBin } from "../scripts/dust-bin.mjs";
 
-// Runs against the *built* app (`pnpm build` first), on a throwaway database.
+// Runs against the *built* app (`pnpm build` first: the Go server binary and the web app), on a
+// throwaway database.
 const port = Number(process.env.E2E_PORT ?? 8799);
 const hubspotPort = port - 1;
 const salesforcePort = port - 3;
@@ -24,20 +26,20 @@ export default defineConfig({
   webServer: [
     {
       // A stand-in HubSpot, so CRM pushes are tested without a real account.
-      command: `node ../apps/server/test/fakeHubspot.ts ${hubspotPort}`,
+      command: `node fakes/fakeHubspot.ts ${hubspotPort}`,
       url: `http://127.0.0.1:${hubspotPort}/health`,
       reuseExistingServer: false,
       timeout: 20_000,
     },
     {
       // A stand-in Salesforce org, for the same reason.
-      command: `node ../apps/server/test/fakeSalesforce.ts ${salesforcePort}`,
+      command: `node fakes/fakeSalesforce.ts ${salesforcePort}`,
       url: `http://127.0.0.1:${salesforcePort}/health`,
       reuseExistingServer: false,
       timeout: 20_000,
     },
     {
-      command: "node ../apps/server/dist/index.js",
+      command: JSON.stringify(dustBin),
       url: `http://127.0.0.1:${port}/api/health`,
       reuseExistingServer: false,
       timeout: 20_000,
