@@ -96,6 +96,12 @@ export function App() {
       frame = 0;
       const batch = pending;
       pending = [];
+      if (batch.some((e) => e.type === "reload")) {
+        // Shape changed (another tab, the API, or this tab): refetch once for the whole batch.
+        void loadSnap(currentId);
+        void refreshTableList.current();
+        return;
+      }
       setSnap((s) => (s && s.table.id === currentId ? applyEvents(s, batch) : s));
     };
     void subscribeSse(

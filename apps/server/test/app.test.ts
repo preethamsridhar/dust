@@ -120,6 +120,19 @@ describe("tables and CSV", () => {
     expect(snap.rows[0]!.cells[res.json.id]?.value).toBe("example.org");
   });
 
+  it("tells open browsers to reload when columns, rows or the name change", async () => {
+    const { id, col } = await importTable(t);
+    const reasons: string[] = [];
+    t.bus.subscribe(id, (e) => e.type === "reload" && reasons.push(e.reason));
+    const c = await t.call<Column>("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    await t.call("PATCH", `/tables/${id}/columns/${c.json.id}`, { name: "Company domain" });
+    const rows = await t.call<Row[]>("POST", `/tables/${id}/rows`, { count: 2 });
+    await t.call("DELETE", `/tables/${id}/rows`, { ids: rows.json.map((r) => r.id) });
+    await t.call("DELETE", `/tables/${id}/columns/${c.json.id}`);
+    await t.call("PATCH", `/tables/${id}`, { name: "Renamed" });
+    expect(reasons).toEqual(["column added", "column changed", "rows added", "rows deleted", "column deleted", "table renamed"]);
+  });
+
   it("won't delete a column another column depends on", async () => {
     const { id, col } = await importTable(t);
     await t.call("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });

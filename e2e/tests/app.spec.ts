@@ -116,6 +116,21 @@ test("large tables stay fast: 2,000 rows render virtualized", async ({ page }) =
   await expect(page.getByRole("gridcell", { name: "Person1999" })).toBeVisible();
 });
 
+test("an open tab picks up columns added elsewhere (API or another tab)", async ({ page }) => {
+  await importCsv(page, "Shared", CSV);
+  const tableId = new URL(page.url()).hash.split("/").pop()!;
+  const snap = await (await page.request.get(`/api/tables/${tableId}`)).json();
+  const website = snap.columns.find((c: { name: string }) => c.name === "Website").id;
+  const started = Date.now();
+  const res = await page.request.post(`/api/tables/${tableId}/columns`, {
+    data: { name: "Domain", config: { type: "formula", op: "domain", source: website } },
+  });
+  expect(res.status()).toBe(201);
+  await expect(page.getByRole("columnheader", { name: "Domain" })).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText("acme.example");
+  expect(Date.now() - started, "API change -> visible in the open tab").toBeLessThan(1500);
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

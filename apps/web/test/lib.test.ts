@@ -37,6 +37,13 @@ describe("applyEvents", () => {
     expect(after.runs.c).toEqual({ running: true, done: 1, total: 2 });
   });
 
+  it("ignores reload events (the app refetches instead)", () => {
+    const s = snap();
+    const out = applyEvents(s, [{ type: "reload", reason: "column added" }]);
+    expect(out.runs).toEqual({});
+    expect(out.rows).toBe(s.rows);
+  });
+
   it("returns the same object when there's nothing to apply", () => {
     const s = snap();
     expect(applyEvents(s, [])).toBe(s);

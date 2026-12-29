@@ -15,9 +15,10 @@ export function applyEvents(snap: Snapshot, events: TableEvent[]): Snapshot {
       if (rows === snap.rows) rows = [...rows];
       const row = rows[i]!;
       rows[i] = { ...row, cells: { ...row.cells, [e.columnId]: e.cell } };
-    } else {
+    } else if (e.type === "run") {
       runs = { ...runs, [e.columnId]: { running: e.running, done: e.done, total: e.total } };
     }
+    // "reload" needs a fresh snapshot from the server; the caller handles it.
   }
   return { ...snap, rows, runs };
 }

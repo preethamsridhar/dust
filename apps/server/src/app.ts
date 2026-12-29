@@ -66,6 +66,7 @@ export function createApp(d: AppDeps) {
     if (!t) throw new HttpError(404, "table not found");
     return t;
   };
+  const reload = (tableId: string, reason: string) => d.bus.emit(tableId, { type: "reload", reason });
   const bad = (fn: () => unknown) => {
     try {
       return fn();
@@ -143,6 +144,7 @@ export function createApp(d: AppDeps) {
     const { name } = await body<{ name?: string }>(c);
     if (!name?.trim()) throw new HttpError(400, "name is empty");
     d.store.renameTable(t.id, name.trim());
+    reload(t.id, "table renamed");
     return c.json({ ...t, name: name.trim() });
   });
 
@@ -207,6 +209,7 @@ export function createApp(d: AppDeps) {
     for (const [colId, v] of Object.entries(values ?? {})) if (v) cells[colId] = { value: v, status: "done" };
     const rows = d.store.addRows(t.id, Array.from({ length: n }, () => structuredClone(cells)));
     d.runner.recomputeFormulas(t.id, rows.map((r) => r.id));
+    reload(t.id, "rows added");
     return c.json(rows.map((r) => d.store.getRow(r.id)), 201);
   });
 
@@ -215,6 +218,7 @@ export function createApp(d: AppDeps) {
     const { ids } = await body<{ ids?: string[] }>(c);
     if (!Array.isArray(ids) || !ids.length) throw new HttpError(400, "ids is required");
     d.store.deleteRows(t.id, ids);
+    reload(t.id, "rows deleted");
     return c.body(null, 204);
   });
 
@@ -248,6 +252,7 @@ export function createApp(d: AppDeps) {
     const cfg = bad(() => validateColumnConfig(config ?? { type: "text" }, columns)) as ReturnType<typeof validateColumnConfig>;
     const col = d.store.addColumn(t.id, name.trim(), cfg);
     if (cfg.type === "formula") d.runner.recomputeFormulas(t.id);
+    reload(t.id, "column added");
     return c.json(col, 201);
   });
 
@@ -265,6 +270,7 @@ export function createApp(d: AppDeps) {
     }
     const cfg = config === undefined ? undefined : (bad(() => validateColumnConfig(config, others)) as ReturnType<typeof validateColumnConfig>);
     d.store.updateColumn(col.id, { name: name?.trim(), config: cfg });
+    reload(t.id, "column changed");
     if (cfg?.type === "formula" || name !== undefined) d.runner.recomputeFormulas(t.id);
     return c.json(d.store.getColumn(col.id));
   });
@@ -280,6 +286,7 @@ export function createApp(d: AppDeps) {
     if (users.length) throw new HttpError(409, `used by: ${users.join(", ")}`);
     d.runner.stop(col.id);
     d.store.deleteColumn(t.id, col.id);
+    reload(t.id, "column deleted");
     return c.body(null, 204);
   });
 

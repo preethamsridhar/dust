@@ -102,4 +102,6 @@ export interface TableSnapshot {
 /** Server -> browser live updates for one table. */
 export type TableEvent =
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
-  | { type: "run"; columnId: string; done: number; total: number; running: boolean };
+  | { type: "run"; columnId: string; done: number; total: number; running: boolean }
+  /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */
+  | { type: "reload"; reason: string };
