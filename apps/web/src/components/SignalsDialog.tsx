@@ -1,5 +1,5 @@
 import type { SignalItem } from "@dust/core";
-import { Bell, CircleAlert, Send } from "lucide-react";
+import { Bell, CircleAlert, Send } from "./icons.tsx";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
 import { describeChange, timeAgo } from "../lib/signals.ts";

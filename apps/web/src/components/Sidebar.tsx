@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, FileUp, Plus, Settings, Table2 } from "lucide-react";
+import { Bell, FileUp, PanelLeft, Plus, Settings, Table2 } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -12,6 +12,8 @@ export function Sidebar({
   onSettings,
   onSignals,
   signalCount,
+  collapsed,
+  onToggle,
 }: {
   onSignals: () => void;
   /** Signals from the last 7 days. */
@@ -22,21 +24,71 @@ export function Sidebar({
   onCreate: () => void;
   onImport: (file: File) => void;
   onSettings: () => void;
+  /** Shrunk to an icon rail, so the table gets the width. */
+  collapsed: boolean;
+  onToggle: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const toggle = (
+    <button
+      onClick={onToggle}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-expanded={!collapsed}
+      title={`${collapsed ? "Expand" : "Collapse"} sidebar (Ctrl+B)`}
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-stone-500 hover:bg-stone-200/70 hover:text-stone-900"
+    >
+      <PanelLeft size={17} />
+    </button>
+  );
+  // In the rail every button keeps its name (aria-label) and shows it on hover (title).
+  const named = (name: string) => (collapsed ? { "aria-label": name, title: name } : {});
+  const signalsName = signalCount > 0 ? `Signals, ${signalCount} this week` : "Signals";
+
   return (
-    <nav className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-stone-100/70" aria-label="Tables">
-      <div className="flex items-center gap-2 px-4 py-3.5">
-        <img src="/favicon.svg" alt="" className="h-6 w-6" />
-        <span className="text-[15px] font-semibold tracking-tight">Dust</span>
-        <span className="ml-auto rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">open source</span>
-      </div>
-      <div className="flex gap-1.5 px-3 pb-3">
-        <button onClick={onCreate} className="flex flex-1 items-center justify-center gap-1 rounded-md bg-stone-900 px-2 py-1.5 text-xs font-medium text-white hover:bg-stone-700">
-          <Plus size={13} /> New table
+    <nav
+      aria-label="Tables"
+      className={cx(
+        "flex shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-stone-100/70 transition-[width] duration-150 ease-out motion-reduce:transition-none",
+        collapsed ? "w-[52px]" : "w-60",
+      )}
+    >
+      {collapsed ? (
+        <div className="flex flex-col items-center gap-2 py-3">
+          <img src="/favicon.svg" alt="Dust" className="h-6 w-6 rounded-md dark:ring-1 dark:ring-stone-300" />
+          {toggle}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 py-3 pr-2.5 pl-4">
+          <img src="/favicon.svg" alt="" className="h-6 w-6 rounded-md dark:ring-1 dark:ring-stone-300" />
+          <span className="text-[15px] font-semibold tracking-tight">Dust</span>
+          <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-stone-600">open source</span>
+          <span className="ml-auto" />
+          {toggle}
+        </div>
+      )}
+
+      <div className={cx("flex gap-1.5 pb-3", collapsed ? "flex-col items-center" : "px-3")}>
+        <button
+          onClick={onCreate}
+          {...named("New table")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md bg-stone-900 text-xs font-medium whitespace-nowrap text-white hover:bg-stone-700",
+            collapsed ? "h-8 w-8" : "flex-1 px-2 py-1.5",
+          )}
+        >
+          <Plus size={collapsed ? 16 : 13} />
+          {!collapsed && "New table"}
         </button>
-        <button onClick={() => fileRef.current?.click()} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-stone-300 bg-white px-2 py-1.5 text-xs font-medium hover:bg-stone-50">
-          <FileUp size={13} /> Import CSV
+        <button
+          onClick={() => fileRef.current?.click()}
+          {...named("Import CSV")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "flex-1 px-2 py-1.5",
+          )}
+        >
+          <FileUp size={collapsed ? 16 : 13} />
+          {!collapsed && "Import CSV"}
         </button>
         <input
           ref={fileRef}
@@ -51,38 +103,69 @@ export function Sidebar({
           }}
         />
       </div>
-      <div className="flex-1 overflow-y-auto px-2">
-        {tables.length === 0 && <p className="px-2 py-4 text-xs text-stone-500">No tables yet. Import a CSV of leads to start.</p>}
-        <ul className="space-y-0.5">
+
+      <div className={cx("flex-1 overflow-x-hidden overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
+        {tables.length === 0 && !collapsed && <p className="px-2 py-4 text-xs text-stone-500">No tables yet. Import a CSV of leads to start.</p>}
+        <ul className={cx("space-y-0.5", collapsed && "flex flex-col items-center")}>
           {tables.map((t) => (
             <li key={t.id}>
               <button
                 onClick={() => onSelect(t.id)}
                 aria-current={t.id === currentId ? "page" : undefined}
+                {...named(t.rowCount !== undefined ? `${t.name}, ${t.rowCount} rows` : t.name)}
                 className={cx(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]",
-                  t.id === currentId ? "bg-white font-medium shadow-sm ring-1 ring-stone-200" : "text-stone-700 hover:bg-stone-200/60",
+                  "flex items-center rounded-md text-left text-[13px]",
+                  collapsed ? "h-8 w-8 justify-center" : "w-full gap-2 px-2 py-1.5",
+                  t.id === currentId ? "bg-white font-medium text-stone-900 shadow-sm ring-1 ring-stone-200" : "text-stone-700 hover:bg-stone-200/60",
                 )}
               >
-                <Table2 size={14} className="shrink-0 text-stone-400" />
-                <span className="truncate">{t.name}</span>
-                {t.rowCount !== undefined && <span className="ml-auto text-[11px] tabular-nums text-stone-400">{t.rowCount}</span>}
+                <Table2 size={collapsed ? 16 : 14} className={cx("shrink-0", t.id === currentId && collapsed ? "text-accent" : "text-stone-400")} />
+                {!collapsed && (
+                  <>
+                    <span className="truncate">{t.name}</span>
+                    {t.rowCount !== undefined && <span className="ml-auto text-[11px] tabular-nums text-stone-400">{t.rowCount}</span>}
+                  </>
+                )}
               </button>
             </li>
           ))}
         </ul>
       </div>
-      <button onClick={onSignals} className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
-        <Bell size={15} /> Signals
-        {signalCount > 0 && (
-          <span aria-label={`${signalCount} signals this week`} className="ml-auto rounded-full bg-sky-600 px-1.5 text-[11px] font-medium tabular-nums text-white">
-            {signalCount}
-          </span>
-        )}
-      </button>
-      <button onClick={onSettings} className="mx-2 mb-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
-        <Settings size={15} /> Settings &amp; API keys
-      </button>
+
+      <div className={cx("mt-2 mb-2 flex flex-col gap-0.5", collapsed ? "items-center" : "mx-2")}>
+        <button
+          onClick={onSignals}
+          {...named(signalsName)}
+          className={cx(
+            "relative flex items-center rounded-md text-[13px] whitespace-nowrap text-stone-600 hover:bg-stone-200/60 hover:text-stone-900",
+            collapsed ? "h-8 w-8 justify-center" : "gap-2 px-2 py-1.5",
+          )}
+        >
+          <Bell size={16} />
+          {!collapsed && "Signals"}
+          {signalCount > 0 &&
+            (collapsed ? (
+              <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-sky-600 px-1 text-center text-[10px] leading-4 font-medium tabular-nums text-white">
+                {signalCount > 99 ? "99+" : signalCount}
+              </span>
+            ) : (
+              <span aria-label={`${signalCount} signals this week`} className="ml-auto rounded-full bg-sky-600 px-1.5 text-[11px] font-medium tabular-nums text-white">
+                {signalCount}
+              </span>
+            ))}
+        </button>
+        <button
+          onClick={onSettings}
+          {...named("Settings & API keys")}
+          className={cx(
+            "flex items-center rounded-md text-[13px] whitespace-nowrap text-stone-600 hover:bg-stone-200/60 hover:text-stone-900",
+            collapsed ? "h-8 w-8 justify-center" : "gap-2 px-2 py-1.5",
+          )}
+        >
+          <Settings size={16} />
+          {!collapsed && "Settings & API keys"}
+        </button>
+      </div>
     </nav>
   );
 }

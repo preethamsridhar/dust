@@ -1,5 +1,5 @@
 import { HTTP_METHODS, type Column, type HttpConfig, type HttpMethod } from "@dust/core";
-import { KeyRound, Loader2, Play, Plus, X } from "lucide-react";
+import { KeyRound, Loader2, Play, Plus, X } from "./icons.tsx";
 import { useRef, useState } from "react";
 import { api, type HttpPreview } from "../lib/api.ts";
 import { Button, cx, Field, inputClass } from "./ui.tsx";

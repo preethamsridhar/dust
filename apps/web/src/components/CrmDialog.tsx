@@ -1,5 +1,5 @@
 import type { Column, CrmPushSummary } from "@dust/core";
-import { CircleAlert, CircleCheck, Loader2, Send } from "lucide-react";
+import { CircleAlert, CircleCheck, Loader2, Send } from "./icons.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { api, type CrmId, type CrmInfo, type CrmObjectName, type CrmPropertyInfo } from "../lib/api.ts";
 import { CRM_SPECS, pushProgress, suggestMapping, WRITE_BACK } from "../lib/crm.ts";

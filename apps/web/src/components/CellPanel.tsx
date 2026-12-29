@@ -1,6 +1,6 @@
 import { prettyJson } from "./HttpFields.tsx";
 import type { Cell, Column } from "@dust/core";
-import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "lucide-react";
+import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
 import { useState } from "react";
 import type { Meta } from "../lib/api.ts";
 import { Badge, Button } from "./ui.tsx";

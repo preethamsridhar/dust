@@ -7,6 +7,63 @@
   --color-accent-soft: #fdf3e1;
 }
 
+/* `dark:` utilities follow the class set by lib/theme.ts, not only the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Dark theme. The components are written in light-theme terms (white surfaces,
+ * stone text, amber/red/sky/emerald tints), so instead of a dark: twin on every
+ * class, the dark theme gives those same colour names dark-theme values:
+ * "white" is the raised surface, stone-900 the brightest text, a -50 tint a deep
+ * wash and a -700 text a light one. Only the shades the app uses are mapped.
+ */
+.dark {
+  --color-white: #1c1b19;
+  --color-stone-50: #121110;
+  --color-stone-100: #242220;
+  --color-stone-200: #312e2b;
+  --color-stone-300: #423e3a;
+  --color-stone-400: #716b65;
+  --color-stone-500: #958f88;
+  --color-stone-600: #ada7a0;
+  --color-stone-700: #c9c4bd;
+  --color-stone-800: #ddd8d1;
+  --color-stone-900: #f1ede8;
+
+  --color-amber-50: #2a2010;
+  --color-amber-100: #392a12;
+  --color-amber-200: #574015;
+  --color-amber-300: #77591c;
+  --color-amber-400: #d29a35;
+  --color-amber-500: #e8ad42;
+  --color-amber-700: #f0c060;
+  --color-amber-800: #f4d087;
+  --color-amber-900: #f8e1b2;
+
+  --color-red-50: #2d1614;
+  --color-red-200: #5e2622;
+  --color-red-600: #ef6f68;
+  --color-red-700: #f48d86;
+
+  --color-sky-50: #0f2130;
+  --color-sky-100: #132f47;
+  --color-sky-500: #3fb9f0;
+  --color-sky-600: #50c2f4;
+  --color-sky-700: #84d4fb;
+  --color-sky-900: #d2ecfb;
+
+  --color-emerald-50: #0f2a20;
+  --color-emerald-600: #3ccf96;
+  --color-emerald-700: #66dcae;
+
+  --color-accent: #dba443;
+  --color-accent-soft: #392a12;
+}
+
+.dark ::selection {
+  background: #574015;
+}
+
 html,
 body,
 #root {

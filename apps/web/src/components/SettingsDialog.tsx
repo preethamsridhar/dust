@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "./icons.tsx";
 import { useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";

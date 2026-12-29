@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Dark theme:** a Light / Dark / System menu at the top right of the header. System follows the OS live; the pick is
+  remembered per browser and applied before the first paint, so a dark page never flashes white.
+- **Collapsible menu:** the left menu shrinks to an icon rail (button next to the logo, or Ctrl+B / Cmd+B) so the
+  table gets the width. Remembered per browser; every button keeps its name and a hover label.
 - **Push to Salesforce:** send all, selected or filtered rows as leads or contacts (matched by email; converted leads
   are left alone) or accounts (matched by the record ID from the last push, else by website domain). Signs in with an
   External Client App's client credentials and keeps the session. Only fields the Run As user can write are offered,
@@ -65,6 +69,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   and the raw response is shown in the cell panel.
 - `docs/clay-comparison.md`: Clay's products one by one, and where Dust stands on each.
 - `POST /api/tables/:id/rows` accepts values keyed by column name, and rejects unknown or computed columns.
+
+### Changed
+
+- **Icons:** Hugeicons Stroke Rounded (the free, MIT-licensed set) replace Lucide, for a lighter, more modern look.
+- **Tighter UI:** smaller buttons, inputs and grid rows (13 px text, 30 px rows). Export CSV, the CRM pushes and the
+  inbound webhook sit under one **Send** menu, so the header stays on one line.
 
 ## [0.1.0] - 2026-12-29
 

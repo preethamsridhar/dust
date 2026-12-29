@@ -259,7 +259,7 @@ test("a column can re-run on a schedule, and says what that costs", async ({ pag
   const icon = page.getByRole("columnheader", { name: /Checked/ }).getByLabel("re-runs weekly");
   await expect(icon).toBeVisible();
   expect(Date.now() - started, "save -> schedule shown in the header").toBeLessThan(1500);
-  await expect(icon.locator("title")).toHaveText(/Next: /);
+  await expect(icon).toHaveAttribute("title", /Next: /);
 
   // It opens again with the schedule, and turning it off removes the marker.
   await page.getByRole("button", { name: "Checked column menu" }).click();
@@ -448,4 +448,69 @@ test("push rows to Salesforce as leads, then push again to update them", async (
   await expect(dialog).toContainText("Last push: 1 created, 1 skipped");
   await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
   await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+});
+
+test("the left menu collapses to an icon rail, stays that way, and Ctrl+B brings it back", async ({ page }) => {
+  await importCsv(page, "Rail", CSV);
+  const nav = page.getByRole("navigation", { name: "Tables" });
+  const width = async () => (await nav.boundingBox())!.width;
+  expect(await width()).toBeGreaterThan(200);
+  const gridBefore = (await page.getByRole("grid").boundingBox())!.width;
+
+  const started = Date.now();
+  await nav.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect.poll(width).toBeLessThan(64);
+  expect(Date.now() - started, "click -> menu collapsed").toBeLessThan(500);
+  expect((await page.getByRole("grid").boundingBox())!.width, "the table gets the room").toBeGreaterThan(gridBefore + 150);
+
+  // Everything is still one click away, by name.
+  await expect(nav.getByRole("button", { name: "New table" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Settings & API keys" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: /^Rail/ })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByText("Settings & API keys")).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Rail" })).toBeVisible();
+  expect(await width(), "remembered after a reload").toBeLessThan(64);
+
+  const again = Date.now();
+  await page.keyboard.press("Control+b");
+  await expect(nav.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+  await expect.poll(width).toBeGreaterThan(200);
+  expect(Date.now() - again, "Ctrl+B -> menu back").toBeLessThan(500);
+});
+
+test("dark theme: pick it in the header, it sticks, and System follows the OS", async ({ page }) => {
+  await importCsv(page, "Night", CSV);
+  const html = page.locator("html");
+  const bodyBg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const isDark = (rgb: string) => rgb.match(/\d+/g)!.slice(0, 3).map(Number).reduce((a, b) => a + b, 0) < 3 * 80;
+  expect(isDark(await bodyBg())).toBe(false);
+
+  const menu = page.getByRole("button", { name: "Theme" });
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const started = Date.now();
+  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect(html).toHaveClass(/\bdark\b/);
+  await expect.poll(async () => isDark(await bodyBg())).toBe(true);
+  expect(Date.now() - started, "pick Dark -> page dark").toBeLessThan(300);
+  // The grid and dialogs come along: a cell is dark, its text light.
+  const cellColors = await cell(page, 1, 0).evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.closest("[role=row]")!).backgroundColor]);
+  expect(isDark(cellColors[0]!)).toBe(false);
+
+  // Applied before the app even renders, so a reload never flashes white.
+  await page.reload({ waitUntil: "commit" });
+  await page.waitForFunction(() => document.readyState !== "loading");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+
+  await menu.click();
+  await expect(page.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "System" }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).not.toHaveClass(/\bdark\b/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveClass(/\bdark\b/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).not.toHaveClass(/\bdark\b/);
 });

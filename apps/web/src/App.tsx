@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type TableEvent } from "@dust/core";
-import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "lucide-react";
+import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -11,6 +11,9 @@ import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { SignalsDialog } from "./components/SignalsDialog.tsx";
 import { describeChange, recentCount } from "./lib/signals.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { isSidebarShortcut, loadCollapsed, saveCollapsed } from "./lib/sidebar.ts";
+import { applyTheme, loadTheme, prefersDarkQuery, resolveTheme, saveTheme, type ThemePref } from "./lib/theme.ts";
+import { ThemeMenu } from "./components/ThemeMenu.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
@@ -42,6 +45,36 @@ export function App() {
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [signalCount, setSignalCount] = useState(0);
+  const [themePref, setThemePref] = useState<ThemePref>(loadTheme);
+  const [prefersDark, setPrefersDark] = useState(() => prefersDarkQuery().matches);
+  const theme = resolveTheme(themePref, prefersDark);
+  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    const q = prefersDarkQuery();
+    const on = () => setPrefersDark(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const changeTheme = useCallback((p: ThemePref) => {
+    saveTheme(p);
+    setThemePref(p);
+  }, []);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(loadCollapsed);
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((c) => {
+      saveCollapsed(!c);
+      return !c;
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isSidebarShortcut(e)) return;
+      e.preventDefault();
+      toggleSidebar();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
   /** A signal opened from the feed: show its cell once that table has loaded. */
   const pendingPanel = useRef<{ tableId: string; rowId: string; columnId: string } | null>(null);
   const onSignalsLoaded = useCallback((items: { at: string }[]) => setSignalCount(recentCount(items)), []);
@@ -315,6 +348,8 @@ export function App() {
         onSettings={() => setSettingsOpen(true)}
         onSignals={() => setSignalsOpen(true)}
         signalCount={signalCount}
+        collapsed={sidebarCollapsed}
+        onToggle={toggleSidebar}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         {snap ? (
@@ -366,6 +401,8 @@ export function App() {
                 <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
                   <Trash2 size={13} />
                 </Button>
+                <span aria-hidden className="mx-0.5 h-5 w-px bg-stone-200" />
+                <ThemeMenu pref={themePref} theme={theme} onChange={changeTheme} />
               </div>
             </header>
             {snap.columns.length > 0 && <ViewBar view={view} onChange={setView} columns={snap.columns} shown={viewRows.length} total={snap.rows.length} />}
@@ -403,7 +440,12 @@ export function App() {
             </div>
           </>
         ) : (
-          <EmptyState loading={loading || (Boolean(currentId) && !snap)} onCreate={createTable} onImport={importFile} />
+          <>
+            <div className="flex justify-end px-4 py-2">
+              <ThemeMenu pref={themePref} theme={theme} onChange={changeTheme} />
+            </div>
+            <EmptyState loading={loading || (Boolean(currentId) && !snap)} onCreate={createTable} onImport={importFile} />
+          </>
         )}
       </main>
 

@@ -22,7 +22,7 @@ import {
   Bell,
   RefreshCw,
   Zap,
-} from "lucide-react";
+} from "./icons.tsx";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RefreshInfo, RunStatus } from "../lib/api.ts";
 import { changedRecently } from "../lib/view.ts";
@@ -314,19 +314,13 @@ export function Grid({
                 <Icon size={13} className={cx("shrink-0", c.type === "text" ? "text-stone-400" : "text-accent")} />
                 <span className="truncate" title={c.name}>{c.name}</span>
                 {isRunnable(c.config.type) && "autoRun" in c.config && c.config.autoRun && (
-                  <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent">
-                    <title>Runs automatically on new and changed rows</title>
-                  </Zap>
+                  <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent" title="Runs automatically on new and changed rows" />
                 )}
                 {"signal" in c.config && c.config.signal && (
-                  <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600">
-                    <title>{`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}`}</title>
-                  </Bell>
+                  <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600" title={`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}`} />
                 )}
                 {refresh[c.id] && (
-                  <RefreshCw size={11} aria-label={`re-runs ${refresh[c.id]!.every}`} className="shrink-0 text-sky-600">
-                    <title>{`Re-runs ${refresh[c.id]!.every}. Next: ${new Date(refresh[c.id]!.nextAt).toLocaleString()}`}</title>
-                  </RefreshCw>
+                  <RefreshCw size={11} aria-label={`re-runs ${refresh[c.id]!.every}`} className="shrink-0 text-sky-600" title={`Re-runs ${refresh[c.id]!.every}. Next: ${new Date(refresh[c.id]!.nextAt).toLocaleString()}`} />
                 )}
                 {sort?.columnId === c.id &&
                   (sort.dir === "asc" ? (

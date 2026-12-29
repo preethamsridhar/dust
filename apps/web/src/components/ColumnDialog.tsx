@@ -1,5 +1,5 @@
 import { isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Bell, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";

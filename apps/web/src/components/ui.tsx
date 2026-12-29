@@ -1,4 +1,4 @@
-import { ChevronDown, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, X, type Icon } from "./icons.tsx";
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
@@ -51,7 +51,7 @@ export function Dialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-stone-900/30 p-4 pt-[8vh]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-stone-900/30 dark:bg-black/60 p-4 pt-[8vh]" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
@@ -134,7 +134,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 }
 
 /** A small button that opens a list of actions. Closes on a pick, a click outside or Escape. */
-export function MenuButton({ label, icon: Icon, items }: { label: string; icon?: LucideIcon; items: { label: string; icon: LucideIcon; onSelect: () => void }[] }) {
+export function MenuButton({ label, icon: Icon, items }: { label: string; icon?: Icon; items: { label: string; icon: Icon; onSelect: () => void }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

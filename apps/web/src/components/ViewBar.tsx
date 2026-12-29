@@ -1,5 +1,5 @@
 import type { Column } from "@dust/core";
-import { ArrowDownAZ, ArrowUpZA, Filter as FilterIcon, Plus, Search, X } from "lucide-react";
+import { ArrowDownAZ, ArrowUpZA, Filter as FilterIcon, Plus, Search, X } from "./icons.tsx";
 import { useEffect, useRef, useState } from "react";
 import { EMPTY_VIEW, FILTER_OPS, type Filter, type FilterOp, type View } from "../lib/view.ts";
 import { Button, cx, inputClass } from "./ui.tsx";

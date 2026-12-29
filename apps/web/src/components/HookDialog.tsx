@@ -1,5 +1,5 @@
 import type { Column } from "@dust/core";
-import { Check, Copy, KeyRound, Loader2, Webhook } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Webhook } from "./icons.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { api, type HookInfo } from "../lib/api.ts";
 import { deliveryLine, hookUrl, secretCurl, signingSnippet } from "../lib/hook.ts";
