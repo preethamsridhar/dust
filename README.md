@@ -1,59 +1,155 @@
-# Dust
+<div align="center">
 
-**An open-source, self-hosted lead enrichment spreadsheet.** Import a list of people or companies, then add
-columns that find work emails, job titles, LinkedIn pages and company details. Each enrichment column runs a
-**waterfall**: free sources first, then the paid providers you bring keys for, cheapest first. A paid provider
-only sees the rows everything before it missed.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
+  <img alt="Dust: open-source lead enrichment. Your keys, your data, your server." src="docs/images/banner-light.svg" width="660">
+</picture>
 
-It's an alternative to tools like Clay for teams that want to own their data, use their own provider
-accounts, and not pay a per-seat platform fee on top.
+<p>
+  <a href="https://github.com/preethamsridhar/dust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/preethamsridhar/dust/ci.yml?branch=main&label=CI&logo=github"></a>
+  <a href="https://github.com/preethamsridhar/dust/releases"><img alt="Version" src="https://img.shields.io/github/v/tag/preethamsridhar/dust?label=version&color=d9962b"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1c1917"></a>
+  <img alt="Node 24+" src="https://img.shields.io/badge/node-24%2B-3c873a?logo=node.js&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white">
+  <a href="#run-it"><img alt="Docker" src="https://img.shields.io/badge/docker-one%20container-2496ed?logo=docker&logoColor=white"></a>
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-d9962b"></a>
+</p>
 
-![Dust: a table of leads with company name, description and LinkedIn enriched; a side panel shows where the selected value came from](docs/screenshot.png)
+<p>
+  <a href="#what-is-dust">What it is</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#how-the-waterfall-works">Waterfall</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#providers">Providers</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## What it does
+</div>
 
-- **Spreadsheet UI.** Import a CSV, edit cells inline, add rows, and add columns of four kinds:
-  - **Text**: values you type or import.
-  - **Formula**: domain from a URL or email, first/last name from a full name, or combine columns with `{{Column}}`.
-  - **Enrichment**: a recipe (find work email, enrich person, enrich company, verify email) run as a waterfall across providers.
-  - **AI research**: a prompt per row, sent to Claude with optional web search. Answers come with source links.
-- **Waterfall with provenance.** Click any cell to see every provider that was tried, in order, with its result, confidence, time and credits used.
-- **Bring your own keys.** Keys come from environment variables or the Settings page, never reach the browser, and are only sent to the provider they belong to.
-- **No double-spending.** Provider answers are cached for 30 days. Two columns that read the same lookup (say, *Company name* and *Description*) cost one call.
-- **Live.** Cells update as they finish, across every open tab.
-- **CSV in and out.** Export is safe to open in Excel or Sheets (formula injection is neutralised).
-- **Self-hosted.** One Docker container, one SQLite file. No external database, queue or cache.
+<br>
 
-### Providers
+![Dust: a table of eight leads enriched with company name, description and LinkedIn page](docs/images/table.png)
 
-| Provider              | Key                | Enrichments                          | Notes                                                       |
-| --------------------- | ------------------ | ------------------------------------ | ----------------------------------------------------------- |
-| Company website       | none (free)        | company name, description, socials, contact email | Reads the homepage. Refuses private networks. |
-| Email pattern guess   | none (free)        | work email                           | `first.last@domain` if the domain takes mail. Unverified, so it's a last resort. |
-| MX check              | none (free)        | verify email                         | Catches malformed addresses and dead domains.               |
-| [Hunter](https://hunter.io/api) | `HUNTER_API_KEY` | work email, verify email         |                                                             |
-| [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, person (title, LinkedIn) |                                                      |
-| [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | work email, person, company (industry, size) |                              |
-| [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns       | Default model `claude-opus-5-5`; change it in Settings.     |
+## What is Dust?
 
-Adding a provider is about 50 lines; see [docs/providers.md](docs/providers.md).
+**Dust is an open-source, self-hosted alternative to Clay.** It is a spreadsheet where every column can go and
+find data for you.
 
-## Quick start
+You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
+description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
+
+- **Enrichment columns** ask data providers (Hunter, Apollo, People Data Labs, and free sources) in a
+  **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
+- **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
+- **Formula columns** derive values: a domain from a URL, a first name from a full name, or any combination of
+  columns.
+
+It runs on your machine or your server as **one Docker container with one SQLite file**. You bring your own API
+keys and pay the providers directly, with no platform credits or per-seat fee on top, and your lead lists never
+leave your infrastructure.
+
+> **Who it's for:** founders, sales and growth teams, recruiters and researchers who want Clay-style enrichment,
+> but need to own their data, control their spend, or just prefer software they can read and change.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🌊 Enrichment waterfalls
+Pick a recipe (*find work email*, *enrich person*, *enrich company*, *verify email*), map its inputs to your
+columns, and order the providers. Reorder, disable, and set a minimum confidence per column.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔎 See where every value came from
+Click any cell for its full trail: each provider that was tried, in order, what it returned, its
+confidence, how long it took and the credits it cost. Re-run a single cell in one click.
+
+</td>
+</tr>
+<tr>
+<td><img alt="Add an enrichment column: choose a recipe, map inputs, order the waterfall" src="docs/images/waterfall.png"></td>
+<td><img alt="Cell details panel showing the value, its source, confidence and the waterfall steps" src="docs/images/provenance.png"></td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### ✨ AI research columns
+Write a prompt with `{{Column}}` references. Each row gets its own answer from Claude, with optional web search,
+adjustable effort, and source links kept with the cell.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔐 Bring your own keys
+Keys come from the Settings page or environment variables. They never reach the browser and are only sent to the
+provider they belong to. Free sources work with no keys at all.
+
+</td>
+</tr>
+<tr>
+<td><img alt="Add an AI research column with a prompt referencing other columns" src="docs/images/ai-column.png"></td>
+<td><img alt="Settings page listing each provider with its key status" src="docs/images/settings.png"></td>
+</tr>
+</table>
+
+### And also
+
+| | |
+| --- | --- |
+| 📥 **CSV in, CSV out** | Import up to 50,000 rows (delimiter sniffed automatically). Export is safe for Excel and Sheets: formula injection is neutralised. |
+| ⚡ **Fast with big tables** | Rows are virtualized. 2,000 rows render in well under a second, and live updates are batched per frame. |
+| 🔴 **Live, across tabs** | Cells fill in as they finish, in every open tab, over a live event stream that reconnects on its own. |
+| 💸 **Never pay twice** | Provider answers are cached for 30 days and shared between columns: *Company name* and *Description* cost one lookup. |
+| 🔁 **Resilient runs** | Rate limits and server errors are retried with backoff (honouring `Retry-After`). Per-provider concurrency limits. Stop a run at any time. |
+| 🛡️ **Safe by default** | Listens on localhost only. Optional access token. The website reader refuses private networks and cloud-metadata addresses on every redirect. |
+| 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up by copying one file. |
+
+## How the waterfall works
+
+```mermaid
+flowchart LR
+    R([Row]) --> I{Inputs present?}
+    I -- no --> M[missing input]
+    I -- yes --> F1[Free source]
+    F1 -- confident answer --> W([✓ Cell filled])
+    F1 -- miss / low confidence --> P1[Provider A]
+    P1 -- confident answer --> W
+    P1 -- miss --> P2[Provider B]
+    P2 -- confident answer --> W
+    P2 -- miss --> B{Any weaker answer?}
+    B -- yes --> L([Best guess, flagged])
+    B -- no --> N([no result])
+```
+
+For every row, Dust tries the column's providers top to bottom:
+
+1. A provider with **no key** is skipped.
+2. A provider that **errors** (rate limit, timeout, 5xx) is retried with backoff, then recorded, and the waterfall moves on.
+3. An answer **below the column's minimum confidence** is kept aside, and the waterfall moves on.
+4. The **first confident answer wins**. Nothing after it is called, so you don't pay for it.
+5. If nothing clears the bar, the best weaker answer is used and **flagged** with an amber dot.
+
+## Run it
 
 ### Docker (recommended)
 
 ```bash
 git clone https://github.com/preethamsridhar/dust.git
 cd dust
-cp .env.example .env        # optional: add any API keys you have
+cp .env.example .env        # optional: add the API keys you have
 docker compose up -d
 ```
 
-Open <http://localhost:8787>. Data lives in the `dust-data` volume.
+Open **<http://localhost:8787>**. Your data lives in the `dust-data` volume.
 
 ### From source
 
-Needs Node 24+ and pnpm (via `corepack enable`).
+Needs Node 24+ and pnpm (`corepack enable`).
 
 ```bash
 pnpm install
@@ -63,55 +159,117 @@ pnpm start                  # http://localhost:8787
 
 For development, `pnpm dev` runs the API on :8787 and the UI with hot reload on <http://localhost:5173>.
 
+### Your first enrichment in a minute
+
+1. **Import CSV**: any list with names and company websites or domains.
+2. **+ Column → Formula → Domain from** your website column.
+3. **+ Column → Enrichment → Enrich company → Company name.** It runs with no keys, using the free website reader.
+4. Add a Hunter, Apollo or PDL key in **Settings**, then add a **Find work email** column.
+5. **Export CSV**.
+
 ## Configuration
 
-| Variable              | Default            | What it does                                                         |
-| --------------------- | ------------------ | -------------------------------------------------------------------- |
-| `HOST`                | `127.0.0.1`        | Interface to listen on. The Docker image uses `0.0.0.0`.             |
-| `PORT`                | `8787`             |                                                                      |
-| `DUST_DB`             | `data/dust.db`     | SQLite file.                                                         |
-| `DUST_TOKEN`          | unset              | If set, every API call needs `Authorization: Bearer <token>`; the UI asks for it once. **Set this whenever Dust is reachable by anyone but you.** |
-| `DUST_AI_MODEL`       | `claude-opus-5-5`  | Default model for AI columns.                                        |
-| `HUNTER_API_KEY`, `APOLLO_API_KEY`, `PDL_API_KEY`, `ANTHROPIC_API_KEY` | unset | Provider keys. Keys saved on the Settings page take precedence. |
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Interface to listen on. The Docker image uses `0.0.0.0` and Compose publishes it on localhost only. |
+| `PORT` | `8787` | |
+| `DUST_DB` | `data/dust.db` | SQLite file. |
+| `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
+| `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 
-**Backups:** stop the container (or use `sqlite3 dust.db ".backup copy.db"`) and copy the database file.
+**Backups:** stop the container, or run `sqlite3 dust.db ".backup copy.db"`, and copy the file.
 
-## How the waterfall decides
+## Providers
 
-For each row, Dust tries the column's providers top to bottom:
+| Provider | Key | Finds | Notes |
+| --- | --- | --- | --- |
+| 🌐 Company website | free | company name, description, socials, contact email | Reads the homepage; refuses private networks |
+| ✉️ Email pattern | free | work email | `first.last@domain` when the domain takes mail. Unverified, so it's the last resort |
+| 📮 MX check | free | email validity | Catches malformed addresses and dead domains |
+| [Hunter](https://hunter.io/api) | `HUNTER_API_KEY` | work email, verification | |
+| [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, title, LinkedIn | |
+| [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
+| [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
 
-1. A provider with no key configured is **skipped**.
-2. A provider that errors (rate limit, timeout, 5xx) is **retried** with backoff, honouring `Retry-After`, then recorded as an error. The waterfall moves on.
-3. An answer below the column's **minimum confidence** is kept aside and the waterfall moves on.
-4. The first answer that meets the bar **wins**, and no later (paid) provider is called.
-5. If nothing meets the bar, the best weaker answer is used and flagged with an amber dot.
+A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers.md](docs/providers.md)**.
 
-Rows missing a required input (no last name, say) are marked *missing input* without calling anything.
+## Dust and Clay
 
-## Honest limits
+| | Dust | Clay |
+| --- | --- | --- |
+| Hosting | Your machine or server | Hosted SaaS |
+| Your data | Stays in your SQLite file | Stored by the vendor |
+| Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
+| Source code | MIT, every line readable | Closed |
+| Breadth | 6 providers + AI research today | Many more integrations, CRM sync, automations, teams |
 
-- Data quality is only as good as the providers you use. Dust shows where each value came from so you can judge it.
-- Pattern-guessed emails are unverified. Verify before sending to them.
-- Single-user by design: there are no accounts, only an optional shared token.
-- Respect each provider's terms and the privacy laws that apply to the people in your lists. Dust doesn't scrape LinkedIn and won't add it.
+Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
+and owned by you. See the [roadmap](#roadmap) for what's next.
 
-## Project layout
+## Architecture
 
 ```
-packages/core   data model, CSV, formulas, recipes, providers, waterfall (no I/O of its own)
-apps/server     Hono API, SQLite storage, background runner, live updates, Claude research
-apps/web        React + Tailwind spreadsheet UI
+packages/core   data model, CSV, formulas, recipes, providers, waterfall: pure TypeScript, no I/O of its own
+apps/server     Hono API · SQLite (node:sqlite) · background runner · live event stream · Claude research
+apps/web        React 19 + Tailwind 4 spreadsheet UI, virtualized grid
 e2e             Playwright browser tests against the built app
 ```
 
-`pnpm test` runs the unit tests, `pnpm e2e` the browser tests (after `pnpm build`), and `pnpm smoke` boots the
-built server and checks it end to end.
+```mermaid
+flowchart LR
+    UI[React UI] -- REST --> API[Hono API]
+    API -- events --> UI
+    API --> DB[(SQLite)]
+    API --> RUN[Runner]
+    RUN --> WF[Waterfall]
+    WF --> FREE[Free sources]
+    WF --> PAID[Hunter · Apollo · PDL]
+    RUN --> AI[Claude + web search]
+```
+
+### Quality
+
+Every push runs typecheck, unit tests, a production build, a boot smoke test, Playwright browser tests and a
+Docker build in CI. Tests never call a paid API. The browser tests also assert timing: an edit shows up in under
+1.5 s, and the first enriched cells in under 3 s.
+
+```bash
+pnpm test     # unit tests: core, server, web
+pnpm e2e      # browser tests (after pnpm build)
+pnpm smoke    # boots the built server and checks it end to end
+```
+
+## Roadmap
+
+- [x] Spreadsheet UI: import, edit, add rows and columns, virtualized grid
+- [x] Waterfall enrichment across free and paid providers, with provenance
+- [x] AI research columns with web search and citations
+- [x] CSV import and export
+- [x] Docker image, CI, browser tests
+- [ ] Sort, filter and search
+- [ ] Auto-run enrichment on new rows
+- [ ] HTTP request column (call any API per row)
+- [ ] More providers (Prospeo, Dropcontact, more company-data sources)
+- [ ] Push results to a CRM (HubSpot, Salesforce) and webhooks
+- [ ] Credits spent per column and per run
+
+Ideas and votes are welcome in [issues](https://github.com/preethamsridhar/dust/issues).
+
+## Good to know
+
+- Results are only as good as the providers you use. Dust shows the source of every value so you can judge it.
+- Pattern-guessed emails are unverified. Verify them before sending.
+- Dust is single-user by design: one optional shared token, no accounts.
+- Respect each provider's terms and the privacy laws that apply to the people in your lists. Dust doesn't scrape LinkedIn and won't.
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, see
-[SECURITY.md](SECURITY.md).
+Issues and pull requests are very welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). For security
+reports, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Use it, fork it, ship it.
+
+<div align="center"><br><img src="docs/images/logo.svg" width="48" alt="Dust logo"></div>
