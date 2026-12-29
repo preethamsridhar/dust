@@ -1,6 +1,6 @@
 import type { Cell, Column, Row } from "@dust/core";
 import { describe, expect, it } from "vitest";
-import { applyView, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "../src/lib/view.ts";
+import { applyView, changedRecently, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "../src/lib/view.ts";
 
 const col = (id: string, name: string, type: Column["type"] = "text"): Column =>
   ({ id, tableId: "t", name, position: 0, type, config: { type } }) as unknown as Column;
@@ -24,6 +24,29 @@ const rows = [
 ];
 const ids = (rs: Row[]) => rs.map((r) => r.id);
 const view = (v: Partial<View>): View => ({ ...EMPTY_VIEW, ...v });
+
+describe("changed by a scheduled re-run", () => {
+  const NOW = Date.parse("2026-12-29T12:00:00.000Z");
+  const day = 24 * 60 * 60 * 1000;
+  const changed = (daysAgo: number): Partial<Cell> => ({
+    value: "CRO",
+    status: "done",
+    meta: { previous: "VP Sales", changedAt: new Date(NOW - daysAgo * day).toISOString() },
+  });
+  const signalRows = [row("new", { name: "A", email: changed(1) }), row("old", { name: "B", email: changed(9) }), row("never", { name: "C", email: "x@c.example" })];
+
+  it("finds rows whose value changed in the last 7 days", () => {
+    const v = view({ filters: [{ columnId: "email", op: "changed_recently", value: "" }] });
+    expect(ids(applyView(signalRows, columns, v, NOW))).toEqual(["new"]);
+  });
+
+  it("marks only recent changes", () => {
+    expect(changedRecently(signalRows[0]!.cells.email, NOW)).toBe(true);
+    expect(changedRecently(signalRows[1]!.cells.email, NOW)).toBe(false);
+    expect(changedRecently(signalRows[2]!.cells.email, NOW)).toBe(false);
+    expect(changedRecently(undefined, NOW)).toBe(false);
+  });
+});
 
 describe("applyView", () => {
   it("returns the rows untouched when there is no view", () => {

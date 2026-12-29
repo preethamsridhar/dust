@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS provider_cache (
   result TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS column_refresh (
+  column_id TEXT PRIMARY KEY REFERENCES columns(id) ON DELETE CASCADE,
+  last_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -225,6 +229,23 @@ export class Store {
       }
     });
     return rows.length;
+  }
+
+  // ------------------------------------------------------------ scheduled re-runs
+
+  /** Every column with a refresh schedule, with when it last ran (null if never seen). */
+  listScheduled(): (Column & { lastAt: number | null })[] {
+    const rows = this.db
+      .prepare(
+        `SELECT c.*, r.last_at FROM columns c LEFT JOIN column_refresh r ON r.column_id = c.id
+         WHERE json_extract(c.config, '$.refresh') IS NOT NULL`,
+      )
+      .all() as unknown as (ColumnRow & { last_at: number | null })[];
+    return rows.map((r) => ({ ...toColumn(r), lastAt: r.last_at === null ? null : Number(r.last_at) }));
+  }
+
+  setRefreshedAt(columnId: string, at: number) {
+    this.db.prepare("INSERT OR REPLACE INTO column_refresh (column_id, last_at) VALUES (?, ?)").run(columnId, at);
   }
 
   // ------------------------------------------------------------ cache + settings

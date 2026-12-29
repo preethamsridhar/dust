@@ -1,6 +1,6 @@
 import { prettyJson } from "./HttpFields.tsx";
 import type { Cell, Column } from "@dust/core";
-import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X } from "lucide-react";
+import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "lucide-react";
 import { useState } from "react";
 import type { Meta } from "../lib/api.ts";
 import { Badge, Button } from "./ui.tsx";
@@ -73,6 +73,19 @@ export function CellPanel({
               <CircleSlash size={14} /> {cell?.status === "queued" || cell?.status === "running" ? "Working…" : "Empty"}
             </div>
           )}
+          {m?.previous && m.changedAt && (
+            <p className="mt-2 flex gap-1.5 rounded-md bg-sky-50 p-2 text-xs text-sky-900">
+              <History size={14} className="shrink-0" />
+              <span>
+                Changed on {new Date(m.changedAt).toLocaleDateString()} by a scheduled re-run. It was “<span className="font-medium break-all">{m.previous}</span>”.
+              </span>
+            </p>
+          )}
+          {m?.refreshError && (
+            <p className="mt-2 flex gap-1.5 rounded-md bg-stone-100 p-2 text-xs text-stone-600">
+              <TriangleAlert size={14} className="shrink-0" /> The last scheduled re-run didn't get an answer ({m.refreshError}), so this is the value from before.
+            </p>
+          )}
           {m?.lowConfidence && (
             <p className="mt-2 flex gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
               <TriangleAlert size={14} className="shrink-0" /> No provider was confident enough; this is the best weaker answer. Check it before you use it.
@@ -144,6 +157,7 @@ export function CellPanel({
         )}
 
         {m?.updatedAt && <p className="text-[11px] text-stone-400">Updated {new Date(m.updatedAt).toLocaleString()}</p>}
+        {m?.checkedAt && <p className="text-[11px] text-stone-400">Last checked {new Date(m.checkedAt).toLocaleString()}</p>}
       </div>
       {onRerun && (
         <div className="border-t border-stone-200 p-3">

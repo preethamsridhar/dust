@@ -242,6 +242,33 @@ test("HTTP request column: build a request, test it, and the server refuses loca
   await expect(page.getByRole("dialog").getByLabel("Extract path")).toHaveValue("auth");
 });
 
+test("a column can re-run on a schedule, and says what that costs", async ({ page }) => {
+  await importCsv(page, "Scheduled", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Checked");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  await dialog.getByLabel("Run on empty rows after saving").uncheck();
+  await dialog.getByLabel("Re-run on a schedule").selectOption("weekly");
+  await expect(dialog.getByText("up to 3 provider lookups each time")).toBeVisible();
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  const icon = page.getByRole("columnheader", { name: /Checked/ }).getByLabel("re-runs weekly");
+  await expect(icon).toBeVisible();
+  expect(Date.now() - started, "save -> schedule shown in the header").toBeLessThan(1500);
+  await expect(icon.locator("title")).toHaveText(/Next: /);
+
+  // It opens again with the schedule, and turning it off removes the marker.
+  await page.getByRole("button", { name: "Checked column menu" }).click();
+  await page.getByRole("menuitem", { name: "Edit column" }).click();
+  const edit = page.getByRole("dialog");
+  await expect(edit.getByLabel("Re-run on a schedule")).toHaveValue("weekly");
+  await edit.getByLabel("Re-run on a schedule").selectOption("");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("columnheader", { name: /Checked/ }).getByLabel("re-runs weekly")).toHaveCount(0);
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

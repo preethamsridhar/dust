@@ -19,10 +19,12 @@ import {
   Type,
   Wand2,
   Webhook,
+  RefreshCw,
   Zap,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { RunStatus } from "../lib/api.ts";
+import type { RefreshInfo, RunStatus } from "../lib/api.ts";
+import { changedRecently } from "../lib/view.ts";
 import { cx } from "./ui.tsx";
 
 const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
@@ -112,6 +114,9 @@ function CellView({ cell, column }: { cell: Cell | undefined; column: Column }) 
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {cell.meta?.lowConfidence && <span title="Low confidence" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />}
+      {changedRecently(cell) && (
+        <span role="img" aria-label="changed recently" title={`Changed from “${cell.meta?.previous}”`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
+      )}
       <span className="truncate">{cell.value}</span>
     </span>
   );
@@ -174,6 +179,7 @@ export function Grid({
   columns,
   rows,
   runs,
+  refresh,
   selected,
   active,
   setActive,
@@ -186,6 +192,7 @@ export function Grid({
   columns: Column[];
   rows: Row[];
   runs: Record<string, RunStatus>;
+  refresh: Record<string, RefreshInfo>;
   selected: Set<string>;
   active: { row: number; col: number } | null;
   setActive: (a: { row: number; col: number } | null) => void;
@@ -306,6 +313,11 @@ export function Grid({
                   <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent">
                     <title>Runs automatically on new and changed rows</title>
                   </Zap>
+                )}
+                {refresh[c.id] && (
+                  <RefreshCw size={11} aria-label={`re-runs ${refresh[c.id]!.every}`} className="shrink-0 text-sky-600">
+                    <title>{`Re-runs ${refresh[c.id]!.every}. Next: ${new Date(refresh[c.id]!.nextAt).toLocaleString()}`}</title>
+                  </RefreshCw>
                 )}
                 {sort?.columnId === c.id &&
                   (sort.dir === "asc" ? (

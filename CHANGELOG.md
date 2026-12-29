@@ -15,6 +15,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Run automatically** option on enrichment and AI columns: new rows are enriched as they arrive (from the grid or
   the API), cells re-run when a column they read changes, and auto-run columns chain into each other. Rows without
   the needed inputs wait; hand-typed values are never overwritten; rows that arrive mid-run are queued.
+- **Scheduled re-runs**: any enrichment, AI or HTTP column can re-run every hour, day or week on every row that
+  has its inputs. A changed value keeps what it replaced and when (shown in the cell panel, marked with a dot, and
+  found with the new "changed in the last 7 days" filter). Re-runs skip the provider cache, never touch values typed
+  in by hand, keep the old value when a provider fails, and feed changes on to formulas and auto-run columns. When
+  each column last ran is stored in the database, so an overdue column runs once after a restart.
+- Fix: "Run all" now includes HTTP columns, and stopping a run puts cells back to the value they had.
 - **HTTP request** column: call any API once per row (GET, POST, PUT, PATCH, DELETE) with `{{Column}}` values in the
   URL, headers and body, keep one field with an extract path, and test the request on one row before saving.
   API keys are `{{secret:NAME}}` references filled from `DUST_SECRET_NAME` on the server. Same protections as the

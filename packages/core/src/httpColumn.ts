@@ -3,6 +3,7 @@
 // Secrets come from the server ({{secret:NAME}} -> DUST_SECRET_NAME) so they
 // never sit in the table or reach the browser.
 
+import type { RefreshEvery } from "./refresh.ts";
 import { parseRetryAfter } from "./providers/http.ts";
 import { isSafeHost, readTextLimited } from "./providers/net.ts";
 import { ProviderError, type ProviderContext } from "./providers/types.ts";
@@ -20,6 +21,8 @@ export interface HttpConfig {
   /** Path into a JSON response, e.g. "data.company.name" or "items[0].id". Empty: the whole response. */
   extract?: string;
   autoRun?: boolean;
+  /** Run again on every filled row on this schedule. */
+  refresh?: RefreshEvery;
 }
 
 export interface HttpRunContext extends Pick<ProviderContext, "resolveHost"> {

@@ -329,6 +329,7 @@ export function App() {
                   columns={snap.columns}
                   rows={viewRows}
                   runs={snap.runs}
+                  refresh={snap.refresh ?? {}}
                   selected={selected}
                   active={active}
                   setActive={setActive}
@@ -362,6 +363,7 @@ export function App() {
         <ColumnDialog
           tableId={snap.table.id}
           columns={snap.columns}
+          rowCount={snap.rows.length}
           meta={meta}
           existing={columnDialog.existing}
           onClose={() => setColumnDialog(null)}

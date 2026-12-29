@@ -78,6 +78,14 @@ export interface Snapshot {
   columns: Column[];
   rows: Row[];
   runs: Record<string, RunStatus>;
+  /** Scheduled re-runs per column: when it last ran and runs next. */
+  refresh?: Record<string, RefreshInfo>;
+}
+
+export interface RefreshInfo {
+  every: "hourly" | "daily" | "weekly";
+  lastAt: string;
+  nextAt: string;
 }
 
 export const api = {

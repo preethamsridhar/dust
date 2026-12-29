@@ -5,6 +5,7 @@ import { ClaudeResearcher } from "./ai.ts";
 import { createApp } from "./app.ts";
 import { Store } from "./db.ts";
 import { EventBus, Runner } from "./runner.ts";
+import { Scheduler } from "./scheduler.ts";
 import { Settings } from "./settings.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -25,7 +26,9 @@ if (reset) console.log(`reset ${reset} row(s) left mid-run by the last shutdown`
 const settings = new Settings(store);
 const bus = new EventBus();
 const runner = new Runner({ store, settings, bus, makeResearcher: (key) => new ClaudeResearcher(key) });
-const app = createApp({ store, settings, runner, bus, token, webDir });
+const scheduler = new Scheduler({ store, runner });
+scheduler.start();
+const app = createApp({ store, settings, runner, bus, scheduler, token, webDir });
 
 const server = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
   console.log(`dust listening on http://${host === "0.0.0.0" ? "localhost" : host}:${info.port}`);
@@ -33,6 +36,7 @@ const server = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
 });
 
 const shutdown = () => {
+  scheduler.stop();
   server.close();
   store.close();
   process.exit(0);

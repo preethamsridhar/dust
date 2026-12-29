@@ -1,4 +1,4 @@
-import type { Column, Row } from "@dust/core";
+import type { Cell, Column, Row } from "@dust/core";
 
 /** How one table is looked at: never changes the data, only which rows show and in what order. */
 export interface View {
@@ -15,6 +15,7 @@ export type FilterOp =
   | "not_empty"
   | "has_error"
   | "low_confidence"
+  | "changed_recently"
   | "greater_than"
   | "less_than";
 
@@ -36,7 +37,16 @@ export const FILTER_OPS: { op: FilterOp; label: string; needsValue: boolean }[] 
   { op: "less_than", label: "<", needsValue: true },
   { op: "has_error", label: "has an error", needsValue: false },
   { op: "low_confidence", label: "is low confidence", needsValue: false },
+  { op: "changed_recently", label: "changed in the last 7 days", needsValue: false },
 ];
+
+const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A scheduled re-run changed this cell's value in the last 7 days. */
+export function changedRecently(cell: Cell | undefined, now = Date.now()): boolean {
+  const at = cell?.meta?.changedAt ? Date.parse(cell.meta.changedAt) : NaN;
+  return Boolean(cell?.value) && now - at <= RECENT_MS;
+}
 
 const needsValue = (op: FilterOp) => FILTER_OPS.find((o) => o.op === op)?.needsValue ?? false;
 
@@ -63,7 +73,7 @@ export function isFiltered(view: View): boolean {
   return view.search.trim() !== "" || view.filters.length > 0;
 }
 
-function matches(row: Row, f: Filter): boolean {
+function matches(row: Row, f: Filter, now: number): boolean {
   const cell = row.cells[f.columnId];
   const value = cell?.value ?? "";
   const needle = f.value.trim().toLowerCase();
@@ -82,6 +92,8 @@ function matches(row: Row, f: Filter): boolean {
       return cell?.status === "error";
     case "low_confidence":
       return Boolean(cell?.meta?.lowConfidence) && value !== "";
+    case "changed_recently":
+      return changedRecently(cell, now);
     case "greater_than":
     case "less_than": {
       const n = asNumber(value);
@@ -96,7 +108,7 @@ function matches(row: Row, f: Filter): boolean {
  * Search, then filter (every filter must match), then sort. Returns the input
  * array itself when nothing applies, so React can skip work.
  */
-export function applyView(rows: Row[], columns: Column[], view: View): Row[] {
+export function applyView(rows: Row[], columns: Column[], view: View, now = Date.now()): Row[] {
   const columnIds = new Set(columns.map((c) => c.id));
   const filters = activeFilters(view, columnIds);
   const search = view.search.trim().toLowerCase();
@@ -108,7 +120,7 @@ export function applyView(rows: Row[], columns: Column[], view: View): Row[] {
     const ids = columns.map((c) => c.id);
     out = rows.filter((r) => {
       if (search && !ids.some((id) => r.cells[id]?.value?.toLowerCase().includes(search))) return false;
-      return filters.every((f) => matches(r, f));
+      return filters.every((f) => matches(r, f, now));
     });
   }
 

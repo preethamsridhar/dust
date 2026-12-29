@@ -1,4 +1,12 @@
-import { HTTP_METHODS, httpRefs, PROVIDERS, RECIPES, type Column, type ColumnConfig } from "@dust/core";
+import { HTTP_METHODS, httpRefs, PROVIDERS, RECIPES, REFRESH_EVERY, type Column, type ColumnConfig, type RefreshEvery } from "@dust/core";
+
+/** The optional re-run schedule shared by every runnable column. */
+function refreshOf(v: unknown): { refresh?: RefreshEvery } {
+  if (v === undefined || v === null || v === "" || v === "never") return {};
+  const found = REFRESH_EVERY.find((r) => r.id === v);
+  if (!found) throw new Error(`refresh must be one of: ${REFRESH_EVERY.map((r) => r.id).join(", ")}`);
+  return { refresh: found.id };
+}
 
 /** Checks a column config from the browser and fills in defaults. Throws with a readable message. */
 export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnConfig {
@@ -53,6 +61,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
         inputs,
         providers: [...new Set(order)],
         autoRun: c.autoRun === true,
+        ...refreshOf(c.refresh),
         ...(typeof min === "number" && min >= 0 && min <= 100 ? { minConfidence: min } : {}),
       };
     }
@@ -62,7 +71,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       if (c.prompt.length > 8000) throw new Error("prompt is too long");
       const effort = ["low", "medium", "high"].includes(c.effort as string) ? (c.effort as "low" | "medium" | "high") : undefined;
       const model = typeof c.model === "string" && c.model.trim() ? c.model.trim() : undefined;
-      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...refreshOf(c.refresh), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
     }
 
     case "http": {
@@ -91,7 +100,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       for (const ref of httpRefs({ url, headers, body }).columns) {
         if (!names.has(ref.toLowerCase())) throw new Error(`no column named "${ref}"`);
       }
-      return { type: "http", method, url, headers, ...(body ? { body } : {}), ...(extract ? { extract } : {}), autoRun: c.autoRun === true };
+      return { type: "http", method, url, headers, ...(body ? { body } : {}), ...(extract ? { extract } : {}), autoRun: c.autoRun === true, ...refreshOf(c.refresh) };
     }
 
     default:

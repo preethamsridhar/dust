@@ -4,6 +4,7 @@ import type { ResearchRequest, Researcher } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { Store } from "../src/db.ts";
 import { EventBus, Runner } from "../src/runner.ts";
+import { Scheduler } from "../src/scheduler.ts";
 import { Settings } from "../src/settings.ts";
 
 interface Snapshot {
@@ -16,6 +17,9 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
   const settings = new Settings(store, opts.env ?? {});
   const bus = new EventBus();
   const hunterCalls: string[] = [];
+  /** What the fake company API answers; tests change it to simulate the world changing. */
+  const world = { employees: 42, down: false };
+  const clock = { now: Date.parse("2026-12-29T09:00:00.000Z") };
   const fetchFn = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("https://api.hunter.io/v2/email-finder")) {
@@ -26,7 +30,8 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
     }
     if (u.startsWith("https://api.example.com/company")) {
       const q = new URL(u).searchParams;
-      if (q.get("domain") === "acme.io") return Response.json({ company: { name: "Acme Rockets", employees: 42 }, auth: (init as RequestInit | undefined)?.headers ? new Headers((init as RequestInit).headers).get("x-api-key") : null });
+      if (world.down) return new Response("maintenance", { status: 503 });
+      if (q.get("domain") === "acme.io") return Response.json({ company: { name: "Acme Rockets", employees: world.employees }, auth: (init as RequestInit | undefined)?.headers ? new Headers((init as RequestInit).headers).get("x-api-key") : null });
       return Response.json({ error: "unknown company" }, { status: 404 });
     }
     if (u === "https://acme.io/") {
@@ -52,7 +57,8 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
     resolveMx: async (d) => (d === "acme.io" ? [{ exchange: "mx.acme.io", priority: 1 }] : []),
     resolveHost: async () => ["93.184.215.14"],
   });
-  const app = createApp({ store, settings, runner, bus, token: opts.token });
+  const scheduler = new Scheduler({ store, runner, now: () => clock.now });
+  const app = createApp({ store, settings, runner, bus, scheduler, token: opts.token });
 
   const call = async <T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const init: RequestInit = { method, headers: { ...headers } };
@@ -71,7 +77,7 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
     return { status: res.status, json: json as T, text };
   };
 
-  return { store, settings, bus, runner, app, call, hunterCalls, prompts };
+  return { store, settings, bus, runner, scheduler, app, call, hunterCalls, prompts, world, clock, fetchFn };
 }
 
 const CSV = "First name,Last name,Website\nAda,Lovelace,https://www.acme.io\nNobody,Here,acme.io\nGrace,,beta.dev\n";
@@ -556,5 +562,156 @@ describe("trying an HTTP column before saving it", () => {
     expect(res.json.error).toMatch(/private or local/);
     const invalid = await t.call<{ error: string }>("POST", `/tables/${id}/http-preview`, { config: { type: "http", method: "GET", url: "nope" } });
     expect(invalid.status).toBe(400);
+  });
+});
+
+describe("scheduled re-runs", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup({ env: { HUNTER_API_KEY: "test-key" } })));
+  afterEach(() => t.store.close());
+  const HOUR = 60 * 60 * 1000;
+  const companyCalls = () => t.fetchFn.mock.calls.filter(([u]) => String(u).startsWith("https://api.example.com/company")).length;
+
+  /** Leads table, Domain formula and a daily "Employees" HTTP column, already run once. */
+  async function refreshTable(refresh: string | undefined = "daily") {
+    const base = await importTable(t);
+    const domain = await t.call<Column>("POST", `/tables/${base.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: base.col("Website") } });
+    const c = await t.call<Column>("POST", `/tables/${base.id}/columns`, {
+      name: "Employees",
+      config: { type: "http", method: "GET", url: "https://api.example.com/company?domain={{Domain}}", headers: [], extract: "company.employees", refresh },
+    });
+    expect(c.status).toBe(201);
+    await t.call("POST", `/tables/${base.id}/columns/${c.json.id}/run`, {});
+    await t.runner.wait(c.json.id);
+    const rows = t.store.listRows(base.id);
+    const cell = (i: number) => t.store.getRow(rows[i]!.id)!.cells[c.json.id];
+    return { ...base, colId: c.json.id, domainId: domain.json.id, rows, cell };
+  }
+
+  async function tick() {
+    const started = performance.now();
+    const ran = t.scheduler.tick();
+    for (const id of ran) await t.runner.wait(id);
+    return { ran, ms: performance.now() - started };
+  }
+
+  it("saves the schedule and reports when the next run is", async () => {
+    const tb = await refreshTable();
+    expect((t.store.getColumn(tb.colId)!.config as { refresh?: string }).refresh).toBe("daily");
+    const snap = await t.call<{ refresh: Record<string, { every: string; nextAt: string }> }>("GET", `/tables/${tb.id}`);
+    expect(snap.json.refresh[tb.colId]).toEqual({ every: "daily", lastAt: "2026-12-29T09:00:00.000Z", nextAt: "2026-12-30T09:00:00.000Z" });
+  });
+
+  it("re-runs nothing before it's due", async () => {
+    const tb = await refreshTable();
+    const before = companyCalls();
+    t.clock.now += 23 * HOUR;
+    expect((await tick()).ran).toEqual([]);
+    expect(companyCalls()).toBe(before);
+    expect(tb.cell(0)!.meta?.checkedAt).toBeUndefined();
+  });
+
+  it("re-runs the column when due and records what changed", async () => {
+    const tb = await refreshTable();
+    expect(tb.cell(0)).toMatchObject({ value: "42" });
+    t.world.employees = 58;
+    t.clock.now += 24 * HOUR;
+    const { ran, ms } = await tick();
+    expect(ran).toEqual([tb.colId]);
+    expect(ms, "due check + 3-row re-run").toBeLessThan(500);
+    expect(tb.cell(0)).toMatchObject({ value: "58", status: "done", meta: { previous: "42", changedAt: expect.any(String), checkedAt: expect.any(String) } });
+    // Next run is a full interval after this one, not a catch-up loop.
+    expect((await tick()).ran).toEqual([]);
+    t.clock.now += 24 * HOUR;
+    t.world.employees = 58;
+    await tick();
+    // Same value again: the last change is kept, so filters on "changed" still find it.
+    expect(tb.cell(0)!.meta).toMatchObject({ previous: "42" });
+  });
+
+  it("keeps good values when the API is down during a re-run", async () => {
+    const tb = await refreshTable();
+    t.world.down = true;
+    t.clock.now += 24 * HOUR;
+    await tick();
+    expect(tb.cell(0)).toMatchObject({ value: "42", status: "done", meta: { refreshError: expect.stringMatching(/HTTP 503/) } });
+  });
+
+  it("never re-runs a value typed in by hand, or a row missing its inputs", async () => {
+    const tb = await refreshTable();
+    await t.call("PATCH", `/tables/${tb.id}/rows/${tb.rows[0]!.id}`, { columnId: tb.colId, value: "1000" });
+    await t.call("PATCH", `/tables/${tb.id}/rows/${tb.rows[1]!.id}`, { columnId: tb.col("Website"), value: "" });
+    const before = companyCalls();
+    t.clock.now += 24 * HOUR;
+    await tick();
+    expect(tb.cell(0)).toMatchObject({ value: "1000" });
+    expect(companyCalls() - before).toBe(1); // only row 3 (beta.dev)
+  });
+
+  it("asks paid providers again instead of answering from the 30-day cache", async () => {
+    const base = await importTable(t);
+    const domain = await t.call<Column>("POST", `/tables/${base.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: base.col("Website") } });
+    const email = await t.call<Column>("POST", `/tables/${base.id}/columns`, {
+      name: "Email",
+      config: { type: "enrich", recipe: "work_email", output: "email", inputs: { first_name: base.col("First name"), last_name: base.col("Last name"), domain: domain.json.id }, providers: ["hunter"], refresh: "weekly" },
+    });
+    await t.call("POST", `/tables/${base.id}/columns/${email.json.id}/run`, {});
+    await t.runner.wait(email.json.id);
+    const first = t.hunterCalls.length;
+    expect(first).toBeGreaterThan(0);
+    t.clock.now += 7 * 24 * HOUR;
+    await tick();
+    expect(t.hunterCalls.length).toBe(first * 2);
+  });
+
+  it("feeds changes on to formulas that read the column", async () => {
+    const tb = await refreshTable();
+    const label = await t.call<Column>("POST", `/tables/${tb.id}/columns`, { name: "Label", config: { type: "formula", op: "template", template: "{{Employees}} people" } });
+    t.world.employees = 99;
+    t.clock.now += 24 * HOUR;
+    await tick();
+    expect(t.store.getRow(tb.rows[0]!.id)!.cells[label.json.id]?.value).toBe("99 people");
+  });
+
+  it("starts counting from when the schedule is turned on, and stops when it's turned off", async () => {
+    const tb = await refreshTable(undefined);
+    t.clock.now += 30 * 24 * HOUR;
+    const cfg = t.store.getColumn(tb.colId)!.config;
+    await t.call("PATCH", `/tables/${tb.id}/columns/${tb.colId}`, { config: { ...cfg, refresh: "hourly" } });
+    expect((await tick()).ran).toEqual([]); // not immediately: it was just turned on
+    t.clock.now += HOUR;
+    expect((await tick()).ran).toEqual([tb.colId]);
+    await t.call("PATCH", `/tables/${tb.id}/columns/${tb.colId}`, { config: { ...cfg, refresh: undefined } });
+    t.clock.now += 10 * HOUR;
+    expect((await tick()).ran).toEqual([]);
+  });
+
+  it("catches up once after downtime, from what's saved in the database", async () => {
+    const tb = await refreshTable();
+    t.clock.now += 5 * 24 * HOUR; // the server was off for days
+    const fresh = new Scheduler({ store: t.store, runner: t.runner, now: () => t.clock.now });
+    const ran = fresh.tick();
+    expect(ran).toEqual([tb.colId]);
+    await t.runner.wait(tb.colId);
+    expect(fresh.tick()).toEqual([]);
+  });
+
+  it("rejects an unknown schedule", async () => {
+    const { id } = await importTable(t);
+    const bad = await t.call<{ error: string }>("POST", `/tables/${id}/columns`, {
+      name: "X",
+      config: { type: "ai", prompt: "hi {{Website}}", webSearch: false, refresh: "every minute" },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/refresh/);
+  });
+
+  it("checks 300 scheduled columns that aren't due in under 30 ms", async () => {
+    const { id } = await importTable(t);
+    for (let i = 0; i < 300; i++) t.store.addColumn(id, `AI ${i}`, { type: "ai", prompt: "{{Website}}", webSearch: false, refresh: "daily" });
+    t.scheduler.tick(); // first sight: starts their clocks
+    const started = performance.now();
+    expect(t.scheduler.tick()).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(30);
   });
 });

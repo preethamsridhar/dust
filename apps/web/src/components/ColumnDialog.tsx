@@ -1,5 +1,5 @@
-import { isRunnable, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Calculator, Globe, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
+import { isRunnable, REFRESH_EVERY, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
+import { ArrowDown, ArrowUp, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";
@@ -38,7 +38,10 @@ export function ColumnDialog({
   onClose,
   onSaved,
   onOpenSettings,
+  rowCount = 0,
 }: {
+  /** Rows in the table, to say what a schedule will cost. */
+  rowCount?: number;
   tableId: string;
   columns: Column[];
   meta: Meta;
@@ -88,9 +91,10 @@ export function ColumnDialog({
   const [effort, setEffort] = useState(cfg?.type === "ai" ? (cfg.effort ?? "") : "");
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
+  const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
   const [http, setHttp] = useState<HttpDraft>(() => {
     if (cfg?.type !== "http") return EMPTY_HTTP;
-    const { type: _t, autoRun: _a, ...rest } = cfg;
+    const { type: _t, autoRun: _a, refresh: _r, ...rest } = cfg;
     return { ...EMPTY_HTTP, ...rest };
   });
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -132,6 +136,7 @@ export function ColumnDialog({
     return "New column";
   }, [kind, recipe, output, op, http.extract]);
 
+  const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly" } : {};
   const buildConfig = (): ColumnConfig => {
     switch (kind) {
       case "text":
@@ -148,6 +153,7 @@ export function ColumnDialog({
           providers: providers.filter((p) => p.enabled).map((p) => p.id),
           ...(min !== undefined && !Number.isNaN(min) ? { minConfidence: min } : {}),
           autoRun,
+          ...schedule,
         };
       }
       case "ai":
@@ -156,11 +162,12 @@ export function ColumnDialog({
           prompt,
           webSearch,
           autoRun,
+          ...schedule,
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
         };
       case "http":
-        return { type: "http", ...http, autoRun };
+        return { type: "http", ...http, autoRun, ...schedule };
     }
   };
 
@@ -390,6 +397,35 @@ export function ColumnDialog({
             </span>
           </span>
         </label>
+      )}
+
+      {isRunnable(kind) && (
+        <div className="mt-2 flex items-start gap-3 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm">
+          <RefreshCw size={13} className="mt-1 shrink-0 text-sky-600" />
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-stone-800">Re-run on a schedule</span>
+              <div className="w-36">
+                <Select
+                  aria-label="Re-run on a schedule"
+                  value={refresh}
+                  onChange={setRefresh}
+                  options={[{ value: "", label: "Never" }, ...REFRESH_EVERY.map((r) => ({ value: r.id, label: r.label }))]}
+                />
+              </div>
+            </div>
+            <span className="mt-1 block text-xs text-stone-500">
+              Runs again on every row that has its inputs, and marks values that changed (filter on “changed in the last 7 days” to find them). A failed re-run keeps the old value;
+              values you typed in are left alone.{" "}
+              {refresh && rowCount > 0 && (
+                <span className="text-stone-700">
+                  That's up to {rowCount.toLocaleString()} {kind === "enrich" ? "provider lookups" : kind === "ai" ? "Claude requests" : "API calls"} each time
+                  {kind === "enrich" ? ", and paid providers charge for each one" : ""}.
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
       )}
     </Dialog>
   );

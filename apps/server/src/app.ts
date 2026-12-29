@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import type { Store } from "./db.ts";
 import type { EventBus, Runner, RunMode } from "./runner.ts";
+import type { Scheduler } from "./scheduler.ts";
 import type { Settings } from "./settings.ts";
 import { validateColumnConfig } from "./validate.ts";
 
@@ -16,6 +17,8 @@ export interface AppDeps {
   settings: Settings;
   runner: Runner;
   bus: EventBus;
+  /** Scheduled re-runs; without it, refresh schedules are saved but never fire. */
+  scheduler?: Scheduler;
   /** When set, every /api call needs `Authorization: Bearer <token>`. */
   token?: string;
   /** Built web app to serve at /, if present. */
@@ -136,7 +139,7 @@ export function createApp(d: AppDeps) {
     const t = table(c.req.param("id"));
     const columns = d.store.listColumns(t.id);
     const runs = Object.fromEntries(columns.map((col) => [col.id, d.runner.status(col.id)]));
-    return c.json({ table: t, columns, rows: d.store.listRows(t.id), runs });
+    return c.json({ table: t, columns, rows: d.store.listRows(t.id), runs, refresh: d.scheduler?.info(t.id) ?? {} });
   });
 
   api.patch("/tables/:id", async (c) => {
@@ -265,6 +268,7 @@ export function createApp(d: AppDeps) {
     }
     const cfg = bad(() => validateColumnConfig(config ?? { type: "text" }, columns)) as ReturnType<typeof validateColumnConfig>;
     const col = d.store.addColumn(t.id, name.trim(), cfg);
+    if ("refresh" in cfg && cfg.refresh) d.scheduler?.reset(col.id);
     if (cfg.type === "formula") d.runner.recomputeFormulas(t.id);
     reload(t.id, "column added");
     return c.json(col, 201);
@@ -284,6 +288,9 @@ export function createApp(d: AppDeps) {
     }
     const cfg = config === undefined ? undefined : (bad(() => validateColumnConfig(config, others)) as ReturnType<typeof validateColumnConfig>);
     d.store.updateColumn(col.id, { name: name?.trim(), config: cfg });
+    const refreshOf = (x: unknown) => (x && typeof x === "object" && "refresh" in x ? (x as { refresh?: string }).refresh : undefined);
+    // A schedule turned on or changed counts from now, so it doesn't fire straight away.
+    if (cfg && refreshOf(cfg) && refreshOf(cfg) !== refreshOf(col.config)) d.scheduler?.reset(col.id);
     reload(t.id, "column changed");
     if (cfg?.type === "formula" || name !== undefined) d.runner.recomputeFormulas(t.id);
     return c.json(d.store.getColumn(col.id));

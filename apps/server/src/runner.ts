@@ -7,6 +7,7 @@ import {
   createLimiter,
   httpRefs,
   isRunnable,
+  mergeRefresh,
   runHttpRequest,
   evaluateFormula,
   renderTemplate,
@@ -47,6 +48,8 @@ interface Job {
   /** How many auto-run hops led to this run; stops runaway chains between columns. */
   depth: number;
   rowIds: string[];
+  /** A scheduled re-run: skip the cache, record changes, keep old values on failure. */
+  refresh: boolean;
   abort: AbortController;
   total: number;
   done: number;
@@ -86,7 +89,7 @@ export function dependencies(column: Column, columns: Column[]): string[] {
 }
 
 /** True when a row has what the column needs, so running it won't just say "missing input". */
-function ready(column: Column, columns: Column[], row: Row): boolean {
+export function ready(column: Column, columns: Column[], row: Row): boolean {
   const has = (id: string | undefined) => Boolean(id && row.cells[id]?.value?.trim());
   const cfg = column.config;
   if (cfg.type === "enrich") return RECIPES[cfg.recipe].inputs.every((i) => !i.required || has(cfg.inputs[i.name]));
@@ -214,7 +217,11 @@ export class Runner {
   }
 
   /** Starts a run in the background; returns how many rows were queued. */
-  run(tableId: string, columnId: string, opts: { mode?: RunMode; rowIds?: string[]; depth?: number } = {}): { queued: number } {
+  run(
+    tableId: string,
+    columnId: string,
+    opts: { mode?: RunMode; rowIds?: string[]; depth?: number; refresh?: boolean } = {},
+  ): { queued: number } {
     const column = this.o.store.getColumn(columnId);
     if (!column || column.tableId !== tableId) throw new Error("column not found");
     if (column.config.type === "text") throw new Error("text columns have nothing to run");
@@ -235,10 +242,10 @@ export class Runner {
     });
     if (!rows.length) return { queued: 0 };
 
-    for (const r of rows) this.setCell(tableId, r.id, columnId, { value: r.cells[columnId]?.value ?? null, status: "queued" });
+    for (const r of rows) this.setCell(tableId, r.id, columnId, { ...r.cells[columnId], value: r.cells[columnId]?.value ?? null, status: "queued" });
 
     const abort = new AbortController();
-    const job: Job = { abort, depth: opts.depth ?? 0, rowIds: rows.map((r) => r.id), total: rows.length, done: 0, promise: Promise.resolve() };
+    const job: Job = { abort, refresh: opts.refresh === true, depth: opts.depth ?? 0, rowIds: rows.map((r) => r.id), total: rows.length, done: 0, promise: Promise.resolve() };
     const before = new Map(rows.map((r) => [r.id, r.cells[columnId]?.value ?? null]));
     this.jobs.set(columnId, job);
     this.o.bus.emit(tableId, { type: "run", columnId, done: 0, total: job.total, running: true });
@@ -279,11 +286,11 @@ export class Runner {
     return { queued: rows.length };
   }
 
-  /** Runs every enrichment and AI column left to right, each on its empty cells. */
+  /** Runs every enrichment, AI and HTTP column left to right, each on its empty cells. */
   async runAll(tableId: string) {
     for (const col of this.o.store.listColumns(tableId)) {
       if (col.config.type === "formula") this.recomputeFormulas(tableId);
-      if (col.config.type !== "enrich" && col.config.type !== "ai") continue;
+      if (!isRunnable(col.config.type)) continue;
       try {
         this.run(tableId, col.id, { mode: "empty" });
       } catch {
@@ -305,7 +312,9 @@ export class Runner {
         const error = `No Anthropic API key: add one in Settings or set ANTHROPIC_API_KEY (${detail})`;
         const updatedAt = new Date().toISOString();
         for (const id of rowIds) {
-          this.setCell(tableId, id, column.id, { value: null, status: "error", meta: { error, updatedAt } });
+          const cell: Cell = { value: null, status: "error", meta: { error, updatedAt } };
+          const old = this.o.store.getRow(id)?.cells[column.id];
+          this.setCell(tableId, id, column.id, job.refresh ? mergeRefresh(old, cell, updatedAt) : cell);
           job.done++;
         }
         return;
@@ -314,11 +323,10 @@ export class Runner {
     const worker = async () => {
       for (let id = queue.shift(); id; id = queue.shift()) {
         if (job.abort.signal.aborted) {
-          const row = this.o.store.getRow(id);
-          this.setCell(tableId, id, column.id, { value: row?.cells[column.id]?.value ?? null, status: "idle" });
+          this.restore(tableId, id, column.id, this.o.store.getRow(id)?.cells[column.id]);
           continue;
         }
-        await this.processRow(tableId, column, id, job.abort.signal, researcher);
+        await this.processRow(tableId, column, id, job, researcher);
         job.done++;
         this.o.bus.emit(tableId, { type: "run", columnId: column.id, done: job.done, total: job.total, running: true });
       }
@@ -327,13 +335,22 @@ export class Runner {
     await Promise.all(Array.from({ length: n }, worker));
   }
 
-  private async processRow(tableId: string, column: Column, rowId: string, signal: AbortSignal, researcher?: Researcher) {
+  /** A stopped cell goes back to what it held before the run. */
+  private restore(tableId: string, rowId: string, columnId: string, cell: Cell | undefined) {
+    this.setCell(tableId, rowId, columnId, cell?.value ? { ...cell, status: "done" } : { value: null, status: "idle" });
+  }
+
+  private async processRow(tableId: string, column: Column, rowId: string, job: Job, researcher?: Researcher) {
     // Re-read the row and columns: earlier columns may have filled inputs meanwhile.
     const row = this.o.store.getRow(rowId);
     if (!row) return;
+    const signal = job.abort.signal;
+    const old = row.cells[column.id];
     const columns = this.o.store.listColumns(tableId);
-    this.setCell(tableId, rowId, column.id, { value: row.cells[column.id]?.value ?? null, status: "running" });
+    this.setCell(tableId, rowId, column.id, { ...old, value: old?.value ?? null, status: "running" });
     const updatedAt = new Date().toISOString();
+    // A scheduled re-run merges with the value already there (see mergeRefresh).
+    const put = (cell: Cell) => this.setCell(tableId, rowId, column.id, job.refresh ? mergeRefresh(old, cell, updatedAt) : cell);
 
     try {
       if (column.config.type === "enrich") {
@@ -354,7 +371,7 @@ export class Runner {
             signal,
           },
           cache: {
-            get: (k) => this.o.store.getCached(k, this.o.cacheTtlMs ?? 30 * DAY),
+            get: (k) => (job.refresh ? undefined : this.o.store.getCached(k, this.o.cacheTtlMs ?? 30 * DAY)),
             set: (k, v) => this.o.store.setCached(k, v),
           },
           limiter: this.limiter,
@@ -369,7 +386,7 @@ export class Runner {
           updatedAt,
         };
         const status = res.value ? "done" : res.error && !res.error.startsWith("missing input") ? "error" : "empty";
-        this.setCell(tableId, rowId, column.id, { value: res.value, status, meta });
+        put({ value: res.value, status, meta });
         return;
       }
 
@@ -379,7 +396,7 @@ export class Runner {
         const refs = templateRefs(cfg.prompt);
         const lower = new Map(Object.entries(values).map(([k, v]) => [k.toLowerCase(), v]));
         if (refs.length && refs.every((r) => !lower.get(r.toLowerCase()))) {
-          this.setCell(tableId, rowId, column.id, { value: null, status: "empty", meta: { error: "missing input", updatedAt } });
+          put({ value: null, status: "empty", meta: { error: "missing input", updatedAt } });
           return;
         }
         const started = performance.now();
@@ -393,7 +410,7 @@ export class Runner {
           }),
         );
         const notFound = !out.text || /^not found\.?$/i.test(out.text);
-        this.setCell(tableId, rowId, column.id, {
+        put({
           value: notFound ? null : out.text,
           status: notFound ? "empty" : "done",
           meta: {
@@ -417,10 +434,10 @@ export class Runner {
         );
         const ms = Math.round(performance.now() - started);
         if (res.missing) {
-          this.setCell(tableId, rowId, column.id, { value: null, status: "empty", meta: { error: `missing input: ${res.missing.join(", ")}`, updatedAt } });
+          put({ value: null, status: "empty", meta: { error: `missing input: ${res.missing.join(", ")}`, updatedAt } });
           return;
         }
-        this.setCell(tableId, rowId, column.id, {
+        put({
           value: res.value,
           status: res.value ? "done" : "empty",
           meta: {
@@ -434,12 +451,9 @@ export class Runner {
         return;
       }
     } catch (err) {
+      if (signal.aborted) return this.restore(tableId, rowId, column.id, old);
       const message = err instanceof Error ? err.message : String(err);
-      this.setCell(tableId, rowId, column.id, {
-        value: null,
-        status: signal.aborted ? "idle" : "error",
-        meta: { error: signal.aborted ? "stopped" : message, updatedAt },
-      });
+      put({ value: null, status: "error", meta: { error: message, updatedAt } });
     }
   }
 }

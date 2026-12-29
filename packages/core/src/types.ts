@@ -2,6 +2,7 @@
 // these and the web app renders them, so both import from here.
 
 import type { HttpConfig } from "./httpColumn.ts";
+import type { RefreshEvery } from "./refresh.ts";
 
 export type ColumnType = "text" | "formula" | "enrich" | "ai" | "http";
 
@@ -31,6 +32,8 @@ export interface EnrichConfig {
   minConfidence?: number;
   /** Run by itself on new rows, and again when one of its inputs changes. */
   autoRun?: boolean;
+  /** Run again on every filled row on this schedule. */
+  refresh?: RefreshEvery;
 }
 
 export interface AiConfig {
@@ -41,6 +44,8 @@ export interface AiConfig {
   effort?: "low" | "medium" | "high";
   /** Run by itself on new rows, and again when a column the prompt reads changes. */
   autoRun?: boolean;
+  /** Run again on every filled row on this schedule. */
+  refresh?: RefreshEvery;
 }
 
 export type ColumnConfig =
@@ -85,6 +90,12 @@ export interface CellMeta {
   /** HTTP columns: the start of the response, to help write an extract path. */
   raw?: string;
   updatedAt?: string;
+  /** Scheduled re-runs: the value this one replaced, and when it changed. */
+  previous?: string;
+  changedAt?: string;
+  /** Scheduled re-runs: when the value was last checked, and why the last check kept the old value. */
+  checkedAt?: string;
+  refreshError?: string;
 }
 
 export interface Cell {

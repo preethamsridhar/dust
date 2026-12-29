@@ -112,6 +112,21 @@ one field with a path like `data.company.name`, and try it on one row before sav
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="50%"><img alt="Column editor with 'Re-run on a schedule' set to Every day, noting it's up to 8 API calls each time" src="docs/images/schedule.png"></td>
+<td width="50%" valign="top">
+
+### 🔁 Keep data fresh
+Set any enrichment, AI or HTTP column to **re-run every hour, day or week**. When a value changes, Dust keeps
+what it was and when it changed: a blue dot marks the cell, and the filter **changed in the last 7 days** finds
+every job change, new headcount or new funding round. A re-run that fails keeps the old value, values typed in by
+hand are never touched, and a server that was off catches up once when it starts.
+
+</td>
+</tr>
+</table>
+
 ### And also
 
 | | |
@@ -281,7 +296,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Sort, filter and search
 - [x] Auto-run enrichment on new and changed rows
 - [x] HTTP request column (call any API per row)
-- [ ] Scheduled re-runs (the base for job-change and news signals)
+- [x] Scheduled re-runs, with changed values marked (the base for job-change and news signals)
 - [ ] More providers: phone numbers, firmographics, tech stack (Prospeo, Findymail, Dropcontact, ...)
 - [ ] Push results to a CRM (HubSpot, Salesforce) and a signed inbound webhook per table
 - [ ] MCP server, so Claude and coding agents can read and fill tables
