@@ -33,7 +33,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "email_status", label: "Email status" },
     ],
     // Pattern guessing is free but a guess, so it goes last as the fallback.
-    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "pdl", "pattern"],
+    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "dropcontact", "lusha", "pdl", "pattern"],
     minConfidence: 50,
   },
   person_profile: {
@@ -52,7 +52,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "email", label: "Email" },
       { name: "company_name", label: "Company name" },
     ],
-    defaultProviders: ["apollo", "pdl"],
+    defaultProviders: ["apollo", "pdl", "dropcontact"],
     minConfidence: 0,
   },
   company_profile: {
@@ -87,7 +87,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "status", label: "Status" },
       { name: "score", label: "Score" },
     ],
-    defaultProviders: ["mx", "hunter", "findymail"],
+    defaultProviders: ["mx", "hunter", "findymail", "dropcontact"],
     minConfidence: 50,
   },
   phone_number: {
@@ -99,7 +99,8 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "phone", label: "Phone" },
       { name: "phone_type", label: "Line type" },
     ],
-    defaultProviders: ["findymail", "prospeo"],
+    // Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.
+    defaultProviders: ["findymail", "prospeo", "lusha", "dropcontact"],
     minConfidence: 0,
   },
   tech_stack: {
@@ -108,7 +109,9 @@ export const RECIPES: Record<RecipeId, Recipe> = {
     description: "The tools a company's website uses: analytics, CRM, chat, payments, hosting.",
     inputs: [{ name: "domain", label: "Company domain", required: true }],
     outputs: [{ name: "technologies", label: "Technologies" }],
-    defaultProviders: ["website", "apollo"],
+    // The one paid-first waterfall: BuiltWith sees the whole site, the free scan only the homepage.
+    // Without a BuiltWith key it is skipped and the free scan answers.
+    defaultProviders: ["builtwith", "website", "apollo"],
     minConfidence: 0,
   },
 };

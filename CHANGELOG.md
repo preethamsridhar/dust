@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **More providers:** Dropcontact (work email, title, LinkedIn, mobile number and email verification; strongest in
+  Europe; pay on success), Lusha (mobile and direct numbers from LinkedIn, work email; skips do-not-call numbers) and
+  BuiltWith (every live technology across a company's site). *Find phone number* now also tries Lusha and
+  Dropcontact for European numbers, and *Detect tech stack* asks BuiltWith first when it has a key, falling back to
+  the free homepage scan.
 - Sort any column A → Z or Z → A from its menu. Numbers sort by value, text naturally, and empty cells always go last.
 - Search across every column, and filters: contains, doesn't contain, is, is empty, is not empty, greater than,
   less than, has an error, is low confidence. Rows must match every filter.

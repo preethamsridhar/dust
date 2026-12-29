@@ -25,6 +25,8 @@ export interface ProviderContext {
   resolveHost?: (host: string) => Promise<string[]>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Waits between polls of an asynchronous API. Defaults to a timer that stops early when `signal` aborts. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface Provider {

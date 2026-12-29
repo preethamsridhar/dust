@@ -112,7 +112,11 @@ export class Runner {
 
   constructor(private o: RunnerOptions) {
     // Paid APIs rate-limit per key; keep a few calls in flight per provider.
-    this.limiter = o.limiter ?? createLimiter({ hunter: 3, apollo: 3, pdl: 5, website: 8, ai: 4, http: 4 }, 4);
+    this.limiter = o.limiter ?? createLimiter(
+        // Dropcontact holds a slot while it polls, and allows 60 requests a second; Lusha plans allow ~40 a minute.
+        { hunter: 3, apollo: 3, pdl: 5, website: 8, ai: 4, http: 4, dropcontact: 10, lusha: 2, builtwith: 4 },
+        4,
+      );
   }
 
   status(columnId: string) {

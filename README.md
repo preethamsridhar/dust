@@ -39,7 +39,7 @@ find data for you.
 You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
 description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
 
-- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, People Data Labs, and free sources) in a
+- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, Dropcontact, Lusha, People Data Labs, BuiltWith, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
 - **HTTP request columns** call any API per row and keep the field you pick.
@@ -236,7 +236,7 @@ never overwritten.
 | `DUST_DB` | `data/dust.db` | SQLite file. |
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
-| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
@@ -253,7 +253,10 @@ never overwritten.
 | [Apollo](https://www.apollo.io/) | `APOLLO_API_KEY` | work email, title, LinkedIn; company size, revenue, founded year, HQ, funding, tech stack | |
 | [Prospeo](https://prospeo.io/api) | `PROSPEO_API_KEY` | work email, **mobile number** (from LinkedIn) | Masked numbers are ignored |
 | [Findymail](https://www.findymail.com/) | `FINDYMAIL_API_KEY` | verified work email, **phone** (from LinkedIn, US only), verification | |
+| [Dropcontact](https://www.dropcontact.com/) | `DROPCONTACT_API_KEY` | work email, title, LinkedIn, **mobile number** (from LinkedIn), verification | Strongest in Europe. Pay on success: a credit only when it finds an email. Answers take a few seconds to a minute |
+| [Lusha](https://www.lusha.com/) | `LUSHA_API_KEY` | **mobile and direct numbers** (from LinkedIn), work email | Good European coverage. Numbers marked do-not-call are skipped |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
+| [BuiltWith](https://api.builtwith.com/) | `BUILTWITH_API_KEY` | **full tech stack** | Every live technology across the whole site. Tried before the free scan when it has a key |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
 | 🔌 Any HTTP API | `DUST_SECRET_*` | anything the API returns | HTTP request column: templated URL, headers and body, extract path |
 
@@ -267,7 +270,7 @@ A new provider is about 50 lines of TypeScript plus tests: see **[docs/providers
 | Your data | Stays in your SQLite file | Stored by the vendor |
 | Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
 | Source code | MIT, every line readable | Closed |
-| Breadth | 8 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
+| Breadth | 11 providers, AI research and any HTTP API today | Many more integrations, CRM sync, automations, teams |
 
 Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
 and owned by you. See the [roadmap](#roadmap) for what's next.
@@ -289,7 +292,7 @@ flowchart LR
     API --> RUN[Runner]
     RUN --> WF[Waterfall]
     WF --> FREE[Free sources]
-    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · PDL]
+    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · Dropcontact · Lusha · PDL · BuiltWith]
     RUN --> AI[Claude + web search]
 ```
 
@@ -318,7 +321,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Scheduled re-runs, with changed values marked
 - [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
-- [ ] More providers: Dropcontact, deeper tech-stack data, EU phone coverage
+- [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
 - [ ] Push results to a CRM (HubSpot, Salesforce) and a signed inbound webhook per table
 - [ ] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history

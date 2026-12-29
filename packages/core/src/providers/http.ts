@@ -35,6 +35,8 @@ export async function getJson<T>(
       body = null;
     }
   }
+  // A provider that explains its own errors in the body takes those statuses over by accepting them.
+  if (accept.includes(res.status)) return { status: res.status, body };
   if (res.status === 401 || res.status === 403) throw new ProviderError("API key rejected", res.status);
   if (res.status === 402) throw new ProviderError("out of credits", res.status);
   if (res.status === 429) throw new ProviderError("rate limited", res.status, true, parseRetryAfter(res.headers.get("retry-after")));
@@ -52,6 +54,21 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
   if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
   const at = Date.parse(value);
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
+
+/** Wait `ms`, or less if the run is cancelled. Tests pass their own `ctx.sleep`. */
+export function pause(ctx: ProviderContext, ms: number): Promise<void> {
+  if (ctx.sleep) return ctx.sleep(ms);
+  return new Promise((resolve) => {
+    if (ctx.signal?.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    ctx.signal?.addEventListener("abort", done, { once: true });
+    function done() {
+      clearTimeout(timer);
+      ctx.signal?.removeEventListener("abort", done);
+      resolve();
+    }
+  });
 }
 
 export function requireKey(ctx: ProviderContext, id: string): string {

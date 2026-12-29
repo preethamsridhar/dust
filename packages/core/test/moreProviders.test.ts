@@ -227,7 +227,8 @@ describe("recipes and providers fit together", () => {
       for (const id of r.defaultProviders) expect(PROVIDERS[id]?.recipes, `${r.id}: ${id}`).toContain(r.id);
       const firstPaid = r.defaultProviders.findIndex((id) => PROVIDERS[id]!.keyEnv);
       const lastFree = r.defaultProviders.map((id) => !PROVIDERS[id]!.keyEnv).lastIndexOf(true);
-      if (r.id !== "work_email") expect(lastFree < firstPaid || firstPaid === -1, r.id).toBe(true);
+      // Two deliberate exceptions: pattern guessing is a last resort, and BuiltWith is far deeper than the free scan.
+      if (r.id !== "work_email" && r.id !== "tech_stack") expect(lastFree < firstPaid || firstPaid === -1, r.id).toBe(true);
     }
     // Every recipe can be answered by at least one provider.
     for (const r of Object.values(RECIPES)) expect(Object.values(PROVIDERS).some((p) => p.recipes.includes(r.id))).toBe(true);

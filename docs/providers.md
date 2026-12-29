@@ -36,7 +36,9 @@ export const acmeData: Provider = {
 Rules:
 
 - **Not found is not an error.** Return `{ fields: {}, credits: 0 }`. Throw only for real failures; `getJson`
-  already turns 401/403/402/429/5xx into `ProviderError`s, and 429/5xx/timeouts are retried for you.
+  already turns 401/403/402/429/5xx into `ProviderError`s, and 429/5xx/timeouts are retried for you. Statuses you pass in
+  `accept` come back to you instead, for providers that explain errors in the body (Dropcontact sends "out of credits"
+  as a 403). An asynchronous API should wait with `pause(ctx, ms)`, which stops early when the run is cancelled.
 - **Return every field you got**, not just the one the column asked for. Other columns reuse the cached result
   at no extra cost.
 - **`confidence`** is 0-100. Leave it undefined if the provider doesn't score answers.
