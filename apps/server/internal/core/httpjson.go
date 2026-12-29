@@ -15,7 +15,7 @@ import (
 // JSONResponse is a provider's answer: its status and parsed body (nil when empty or not JSON).
 type JSONResponse struct {
 	Status int
-	Body   any
+	Body   *JNode // nil when empty or not JSON
 	Raw    []byte
 	Header http.Header
 }
@@ -81,10 +81,7 @@ func GetJSON(ctx context.Context, pc *ProviderContext, r Request, accept ...int)
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 10<<20))
 	out := JSONResponse{Status: res.StatusCode, Raw: raw, Header: res.Header}
 	if len(raw) > 0 {
-		var v any
-		if json.Unmarshal(raw, &v) == nil {
-			out.Body = v
-		}
+		out.Body, _ = ParseJSON(raw)
 	}
 	for _, s := range accept {
 		if s == res.StatusCode {

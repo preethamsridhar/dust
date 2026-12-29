@@ -10,81 +10,90 @@ import (
 // Free tech-stack detection from a homepage: script and stylesheet URLs, meta tags, framework
 // markers and response headers. Only URL-like or tag-level fingerprints count, so a page that
 // merely mentions "Stripe" in its copy doesn't.
+//
+// Matching is on the lower-cased page. Most fingerprints are plain substrings (fast on a 1 MB
+// page); the few that need a pattern name a substring that must be present first.
 
 type techSig struct {
-	name      string
-	html      *regexp.Regexp
-	header    string
-	headerVal *regexp.Regexp
+	name   string
+	any    []string       // matches when the page contains any of these
+	need   string         // or: the page contains this, and...
+	re     *regexp.Regexp // ...this pattern matches (written for lower-case text)
+	header string
+	hval   string // header value must contain this (lower case); "" means any value
 }
 
-func re(s string) *regexp.Regexp { return regexp.MustCompile("(?i)" + s) }
-
 var techSignatures = []techSig{
-	{name: "Google Analytics", html: re(`googletagmanager\.com/gtag/js|google-analytics\.com/(analytics|ga)\.js`)},
-	{name: "Google Tag Manager", html: re(`googletagmanager\.com/gtm\.js`)},
-	{name: "Segment", html: re(`cdn\.segment\.com|segment\.io/analytics`)},
-	{name: "Mixpanel", html: re(`cdn\.mxpnl\.com|cdn4\.mxpnl\.com`)},
-	{name: "Amplitude", html: re(`cdn\.amplitude\.com|amplitude\.com/libs`)},
-	{name: "PostHog", html: re(`[a-z.]*posthog\.com/static/array\.js|posthog\.init\(`)},
-	{name: "Heap", html: re(`cdn\.heapanalytics\.com|heap\.load\(`)},
-	{name: "Hotjar", html: re(`static\.hotjar\.com`)},
-	{name: "FullStory", html: re(`fullstory\.com/s/fs\.js|edge\.fullstory\.com`)},
-	{name: "Plausible", html: re(`plausible\.io/js/`)},
-	{name: "Microsoft Clarity", html: re(`www\.clarity\.ms/tag`)},
-	{name: "HubSpot", html: re(`js\.hs-scripts\.com|js\.hsforms\.net|js\.hs-analytics\.net`)},
-	{name: "Marketo", html: re(`munchkin\.marketo\.net|mktoForms`)},
-	{name: "Salesforce Pardot", html: re(`pi\.pardot\.com`)},
-	{name: "LinkedIn Insight Tag", html: re(`snap\.licdn\.com/li\.lms-analytics`)},
-	{name: "Meta Pixel", html: re(`connect\.facebook\.net/[a-z_]+/fbevents\.js`)},
-	{name: "Google Ads", html: re(`googleadservices\.com/pagead|googleads\.g\.doubleclick\.net`)},
-	{name: "6sense", html: re(`j\.6sc\.co`)},
-	{name: "Clearbit", html: re(`tag\.clearbitscripts\.com|reveal\.clearbit\.com`)},
-	{name: "Calendly", html: re(`assets\.calendly\.com`)},
-	{name: "Intercom", html: re(`widget\.intercom\.io|js\.intercomcdn\.com`)},
-	{name: "Drift", html: re(`js\.driftt\.com`)},
-	{name: "Zendesk", html: re(`static\.zdassets\.com`)},
-	{name: "Crisp", html: re(`client\.crisp\.chat`)},
-	{name: "Stripe", html: re(`js\.stripe\.com`)},
-	{name: "Algolia", html: re(`cdn\.jsdelivr\.net/npm/algoliasearch|algolianet\.com|algolia\.net`)},
-	{name: "Sentry", html: re(`browser\.sentry-cdn\.com|js\.sentry-cdn\.com`)},
-	{name: "Optimizely", html: re(`cdn\.optimizely\.com`)},
-	{name: "OneTrust", html: re(`cdn\.cookielaw\.org`)},
-	{name: "Cookiebot", html: re(`consent\.cookiebot\.com`)},
-	{name: "reCAPTCHA", html: re(`google\.com/recaptcha/|recaptcha/api\.js`)},
-	{name: "WordPress", html: re(`/wp-content/|/wp-includes/|<meta[^>]+generator[^>]+WordPress`)},
-	{name: "Webflow", html: re(`assets\.website-files\.com|cdn\.prod\.website-files\.com|data-wf-page=`)},
-	{name: "Shopify", html: re(`cdn\.shopify\.com`)},
-	{name: "Framer", html: re(`framerusercontent\.com`)},
-	{name: "Wix", html: re(`static\.wixstatic\.com`)},
-	{name: "Squarespace", html: re(`static1\.squarespace\.com`)},
-	{name: "Ghost", html: re(`<meta[^>]+generator[^>]+Ghost`)},
-	{name: "Next.js", html: re(`/_next/static/|id="__NEXT_DATA__"`)},
-	{name: "Nuxt", html: re(`/_nuxt/|window\.__NUXT__`)},
-	{name: "Gatsby", html: re(`id="___gatsby"`)},
-	{name: "Vercel", header: "x-vercel-id", headerVal: re(`.`)},
-	{name: "Netlify", header: "server", headerVal: re(`netlify`)},
-	{name: "Cloudflare", header: "server", headerVal: re(`cloudflare`)},
-	{name: "Amazon CloudFront", header: "via", headerVal: re(`cloudfront`)},
-	{name: "Fastly", header: "x-served-by", headerVal: re(`cache-`)},
+	{name: "Google Analytics", any: []string{"googletagmanager.com/gtag/js", "google-analytics.com/analytics.js", "google-analytics.com/ga.js"}},
+	{name: "Google Tag Manager", any: []string{"googletagmanager.com/gtm.js"}},
+	{name: "Segment", any: []string{"cdn.segment.com", "segment.io/analytics"}},
+	{name: "Mixpanel", any: []string{"cdn.mxpnl.com", "cdn4.mxpnl.com"}},
+	{name: "Amplitude", any: []string{"cdn.amplitude.com", "amplitude.com/libs"}},
+	{name: "PostHog", any: []string{"posthog.com/static/array.js", "posthog.init("}},
+	{name: "Heap", any: []string{"cdn.heapanalytics.com", "heap.load("}},
+	{name: "Hotjar", any: []string{"static.hotjar.com"}},
+	{name: "FullStory", any: []string{"fullstory.com/s/fs.js", "edge.fullstory.com"}},
+	{name: "Plausible", any: []string{"plausible.io/js/"}},
+	{name: "Microsoft Clarity", any: []string{"www.clarity.ms/tag"}},
+	{name: "HubSpot", any: []string{"js.hs-scripts.com", "js.hsforms.net", "js.hs-analytics.net"}},
+	{name: "Marketo", any: []string{"munchkin.marketo.net", "mktoforms"}},
+	{name: "Salesforce Pardot", any: []string{"pi.pardot.com"}},
+	{name: "LinkedIn Insight Tag", any: []string{"snap.licdn.com/li.lms-analytics"}},
+	{name: "Meta Pixel", need: "/fbevents.js", re: regexp.MustCompile(`connect\.facebook\.net/[a-z_]+/fbevents\.js`)},
+	{name: "Google Ads", any: []string{"googleadservices.com/pagead", "googleads.g.doubleclick.net"}},
+	{name: "6sense", any: []string{"j.6sc.co"}},
+	{name: "Clearbit", any: []string{"tag.clearbitscripts.com", "reveal.clearbit.com"}},
+	{name: "Calendly", any: []string{"assets.calendly.com"}},
+	{name: "Intercom", any: []string{"widget.intercom.io", "js.intercomcdn.com"}},
+	{name: "Drift", any: []string{"js.driftt.com"}},
+	{name: "Zendesk", any: []string{"static.zdassets.com"}},
+	{name: "Crisp", any: []string{"client.crisp.chat"}},
+	{name: "Stripe", any: []string{"js.stripe.com"}},
+	{name: "Algolia", any: []string{"cdn.jsdelivr.net/npm/algoliasearch", "algolianet.com", "algolia.net"}},
+	{name: "Sentry", any: []string{"browser.sentry-cdn.com", "js.sentry-cdn.com"}},
+	{name: "Optimizely", any: []string{"cdn.optimizely.com"}},
+	{name: "OneTrust", any: []string{"cdn.cookielaw.org"}},
+	{name: "Cookiebot", any: []string{"consent.cookiebot.com"}},
+	{name: "reCAPTCHA", any: []string{"google.com/recaptcha/", "recaptcha/api.js"}},
+	{name: "WordPress", any: []string{"/wp-content/", "/wp-includes/"}, need: "wordpress", re: regexp.MustCompile(`<meta[^>]+generator[^>]+wordpress`)},
+	{name: "Webflow", any: []string{"assets.website-files.com", "cdn.prod.website-files.com", "data-wf-page="}},
+	{name: "Shopify", any: []string{"cdn.shopify.com"}},
+	{name: "Framer", any: []string{"framerusercontent.com"}},
+	{name: "Wix", any: []string{"static.wixstatic.com"}},
+	{name: "Squarespace", any: []string{"static1.squarespace.com"}},
+	{name: "Ghost", need: "ghost", re: regexp.MustCompile(`<meta[^>]+generator[^>]+ghost`)},
+	{name: "Next.js", any: []string{"/_next/static/", `id="__next_data__"`}},
+	{name: "Nuxt", any: []string{"/_nuxt/", "window.__nuxt__"}},
+	{name: "Gatsby", any: []string{`id="___gatsby"`}},
+	{name: "Vercel", header: "x-vercel-id"},
+	{name: "Netlify", header: "server", hval: "netlify"},
+	{name: "Cloudflare", header: "server", hval: "cloudflare"},
+	{name: "Amazon CloudFront", header: "via", hval: "cloudfront"},
+	{name: "Fastly", header: "x-served-by", hval: "cache-"},
 }
 
 // DetectTech lists the technologies found on a page, sorted alphabetically (case ignored).
 func DetectTech(html string, headers http.Header) []string {
-	found := map[string]bool{}
+	page := strings.ToLower(html)
+	out := []string{}
 	for _, s := range techSignatures {
-		if s.html != nil && s.html.MatchString(html) {
-			found[s.name] = true
-		}
-		if s.header != "" {
-			if v := headers.Get(s.header); v != "" && s.headerVal.MatchString(v) {
-				found[s.name] = true
+		found := false
+		for _, lit := range s.any {
+			if strings.Contains(page, lit) {
+				found = true
+				break
 			}
 		}
-	}
-	out := make([]string, 0, len(found))
-	for n := range found {
-		out = append(out, n)
+		if !found && s.re != nil && strings.Contains(page, s.need) {
+			found = s.re.MatchString(page)
+		}
+		if !found && s.header != "" {
+			v := strings.ToLower(headers.Get(s.header))
+			found = v != "" && strings.Contains(v, s.hval)
+		}
+		if found {
+			out = append(out, s.name)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
 	return out
