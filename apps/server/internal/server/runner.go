@@ -301,27 +301,36 @@ func (r *Runner) AutoRun(tableID string, rowIDs []string, changed map[string]boo
 	}
 }
 
+// schedule runs the rows now, or queues them behind the column's current run. Two goroutines can
+// race to start the same column; the loser queues its rows instead of dropping them.
 func (r *Runner) schedule(tableID, columnID string, rowIDs []string, depth int) {
-	r.mu.Lock()
-	if r.jobs[columnID] != nil {
-		p := r.pending[columnID]
-		if p == nil {
-			p = &pendingRun{tableID: tableID, seen: map[string]bool{}, depth: depth}
-			r.pending[columnID] = p
-		}
-		for _, id := range rowIDs {
-			if !p.seen[id] {
-				p.seen[id] = true
-				p.rowIDs = append(p.rowIDs, id)
+	for {
+		r.mu.Lock()
+		if r.jobs[columnID] != nil {
+			// finish() takes the queue under this same lock, so these rows can't be missed.
+			p := r.pending[columnID]
+			if p == nil {
+				p = &pendingRun{tableID: tableID, seen: map[string]bool{}, depth: depth}
+				r.pending[columnID] = p
 			}
+			for _, id := range rowIDs {
+				if !p.seen[id] {
+					p.seen[id] = true
+					p.rowIDs = append(p.rowIDs, id)
+				}
+			}
+			p.depth = max(p.depth, depth)
+			r.mu.Unlock()
+			return
 		}
-		p.depth = max(p.depth, depth)
 		r.mu.Unlock()
-		return
-	}
-	r.mu.Unlock()
-	if _, err := r.Run(tableID, columnID, RunOptions{Mode: "all", RowIDs: rowIDs, Depth: depth}); err != nil {
-		log.Printf("auto-run of column %s: %v", columnID, err)
+		_, err := r.Run(tableID, columnID, RunOptions{Mode: "all", RowIDs: rowIDs, Depth: depth})
+		if !errors.Is(err, ErrColumnBusy) {
+			if err != nil {
+				log.Printf("auto-run of column %s: %v", columnID, err)
+			}
+			return
+		}
 	}
 }
 
@@ -484,9 +493,7 @@ func (r *Runner) finish(tableID string, column core.Column, j *job, before map[s
 	}
 	// Rows that asked while this run was busy go next.
 	if waiting != nil {
-		if _, err := r.Run(waiting.tableID, columnID, RunOptions{Mode: "all", RowIDs: waiting.rowIDs, Depth: waiting.depth}); err != nil {
-			log.Printf("queued auto-run of column %s failed: %v", columnID, err)
-		}
+		r.schedule(waiting.tableID, columnID, waiting.rowIDs, waiting.depth)
 	}
 	// Columns that read this one can now run for the rows whose value changed.
 	var changedRows []string

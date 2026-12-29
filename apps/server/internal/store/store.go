@@ -221,6 +221,9 @@ func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z"
 // NowISO is the current time as JavaScript's toISOString writes it.
 func NowISO() string { return nowISO() }
 
+// NowISOAt is t as JavaScript's toISOString writes it.
+func NowISOAt(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
 func nullStr(s *string) any {
 	if s == nil {
 		return nil
