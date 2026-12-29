@@ -1,0 +1,1069 @@
+package server
+
+// MCP server: lets Claude, coding agents and other MCP clients read and fill Dust tables.
+//
+// Served over Streamable HTTP at /mcp by the same process as the app and API, stateless
+// (no sessions to keep or leak), with JSON responses.
+// Access: when the server has DUST_TOKEN, every call needs `Authorization: Bearer <token>`,
+// exactly like /api. Without a token, only requests addressed to this machine are answered
+// (Host and Origin must be localhost, 127.0.0.1 or [::1], or a name in DUST_ALLOWED_HOSTS),
+// which keeps a web page from reaching the server through DNS rebinding.
+//
+// Tools take tables and columns by name (or id), the way an agent sees them, and every
+// change goes through Ops, so it behaves exactly like the same change in the app.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/store"
+)
+
+const (
+	mcpVersion    = "0.1.0"
+	mcpReadLimit  = 200
+	mcpWriteLimit = 1000
+	// mcpMaxBody is the largest request /mcp reads.
+	mcpMaxBody = 4 << 20
+)
+
+var localHosts = []string{"localhost", "127.0.0.1", "[::1]"}
+
+const mcpInstructions = `Dust is a self-hosted lead-enrichment spreadsheet. Tables have rows and named columns.
+Column kinds: text (typed or imported values), formula (computed from other columns), enrichment
+(a waterfall across data providers, e.g. find a work email), ai (a Claude prompt per row, optionally
+with web search) and http (calls an API per row).
+
+Typical flow: list_tables -> describe_table -> read_rows. To fill a table, use write_rows (upsert with
+match_on). To enrich, list_enrichments shows what can run and which providers have keys, add_column
+creates the column, run_column runs it and waits for the result.
+
+Running enrichment, AI or HTTP columns calls outside services and can spend the user's provider
+credits: check with the user before running a column on many rows. Tables and columns are referred
+to by name (case-insensitive) or id; rows by id (from read_rows).`
+
+// toolErr is a mistake the agent can fix: returned as a tool error with this text.
+func toolErr(format string, a ...any) error { return errors.New(fmt.Sprintf(format, a...)) }
+
+// mcpHostname is the lower-case host name of "host[:port]" or a URL (IPv6 kept in brackets), or "".
+func mcpHostname(hostOrURL string) string {
+	s := hostOrURL
+	if !strings.Contains(s, "://") {
+		s = "http://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	h := strings.ToLower(u.Hostname())
+	if strings.Contains(h, ":") {
+		h = "[" + h + "]"
+	}
+	return h
+}
+
+// MCPHandler serves /mcp: the access rules above, then the MCP server.
+func MCPHandler(ops *Ops, settings *Settings, token string, allowedHosts []string) http.Handler {
+	allowed := map[string]bool{}
+	for _, h := range localHosts {
+		allowed[h] = true
+	}
+	for _, h := range allowedHosts {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+			allowed[h] = true
+		}
+	}
+	server := newMCPServer(ops, settings)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: mcpMaxBody,
+		// The Host and Origin checks below replace the SDK's own, which would refuse a token-holding
+		// client that reaches this server through a local reverse proxy.
+		DisableLocalhostProtection: true,
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token != "" {
+			if !SafeEqual(r.Header.Get("Authorization"), "Bearer "+token) {
+				_ = WriteJSON(w, 401, map[string]string{"error": "unauthorized"})
+				return
+			}
+		} else {
+			host := mcpHostname(r.Host)
+			origin := r.Header.Get("Origin")
+			if host == "" || !allowed[host] || (origin != "" && !allowed[mcpHostname(origin)]) {
+				_ = WriteJSON(w, 403, map[string]string{"error": "this MCP server only answers requests addressed to this machine; set DUST_TOKEN to reach it from elsewhere, or add the host name to DUST_ALLOWED_HOSTS"})
+				return
+			}
+		}
+		if r.ContentLength > mcpMaxBody {
+			_ = WriteJSON(w, 413, map[string]string{"error": "body over 4 MB"})
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+}
+
+// args are a tool call's arguments, checked against the tool's schema with defaults filled in.
+type args map[string]any
+
+func (a args) str(k string) string {
+	s, _ := a[k].(string)
+	return s
+}
+
+func (a args) has(k string) bool { _, ok := a[k]; return ok && a[k] != nil }
+
+func (a args) obj(k string) args {
+	m, _ := a[k].(map[string]any)
+	return m
+}
+
+func (a args) strs(k string) []string {
+	list, _ := a[k].([]any)
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		s, _ := v.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+func (a args) num(k string) float64 {
+	n, _ := a[k].(float64)
+	return n
+}
+
+type mcpTools struct {
+	ops      *Ops
+	settings *Settings
+}
+
+func ptrBool(b bool) *bool { return &b }
+
+var (
+	readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)}
+	writes   = &mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(false)}
+)
+
+const tableProp = `"table": {"type": "string", "description": "Table name (case-insensitive) or id"}`
+
+func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "dust", Version: mcpVersion}, &mcp.ServerOptions{Instructions: mcpInstructions})
+	m := &mcpTools{ops, settings}
+	add := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(a args, raw *core.JNode) (any, error)) {
+		var s jsonschema.Schema
+		if err := json.Unmarshal([]byte(`{"type": "object", "properties": {`+schema+`}}`), &s); err != nil {
+			panic(fmt.Errorf("%s: schema: %w", name, err))
+		}
+		resolved, err := s.Resolve(&jsonschema.ResolveOptions{ValidateDefaults: true})
+		if err != nil {
+			panic(fmt.Errorf("%s: schema: %w", name, err))
+		}
+		server.AddTool(&mcp.Tool{Name: name, Title: title, Description: desc, Annotations: ann, InputSchema: &s}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			fail := func(msg string) (*mcp.CallToolResult, error) {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}, nil
+			}
+			rawArgs := req.Params.Arguments
+			if len(rawArgs) == 0 || string(rawArgs) == "null" {
+				rawArgs = []byte("{}")
+			}
+			a := map[string]any{}
+			if err := json.Unmarshal(rawArgs, &a); err != nil {
+				return fail("arguments must be a JSON object")
+			}
+			if err := resolved.ApplyDefaults(&a); err != nil {
+				return fail(err.Error())
+			}
+			if err := resolved.Validate(a); err != nil {
+				return fail("invalid arguments: " + err.Error())
+			}
+			// The arguments as sent, keeping key order (rows' fields become columns in that order).
+			tree, _ := core.ParseJSON(rawArgs)
+			out, err := run(a, tree)
+			if err != nil {
+				return fail(err.Error())
+			}
+			text, err := json.Marshal(out)
+			if err != nil {
+				return nil, err
+			}
+			var structured any
+			_ = json.Unmarshal(text, &structured)
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: structured}, nil
+		})
+	}
+
+	// ------------------------------------------------------------------ read
+
+	add("list_tables", "List tables", "Lists every table with its id, number of rows and column names. Start here to find the table to work on.", readOnly, ``, m.listTables)
+	add("describe_table", "Describe a table",
+		"Shows a table's columns: kind (text, formula, enrichment, ai, http), what each computes or calls, whether it runs automatically or on a schedule, and how many cells are filled, empty or failed. Use it before reading, writing or running columns.",
+		readOnly, tableProp, m.describeTable)
+	add("read_rows", "Read rows",
+		fmt.Sprintf("Reads rows as {id, values: {column name: value}}, a page at a time (up to %d; follow next_offset). Optionally pick columns and filter on one column. Failed cells are listed under errors. Row ids are what update_cell, get_cell and run_column take.", mcpReadLimit),
+		readOnly, tableProp+`,
+		"columns": {"type": "array", "items": {"type": "string"}, "description": "Column names to include; default: all"},
+		"where": {"type": "object", "required": ["column", "op"], "properties": {
+			"column": {"type": "string"},
+			"op": {"type": "string", "enum": ["equals", "contains", "empty", "not_empty"]},
+			"value": {"type": "string", "description": "For equals and contains; case-insensitive"}}},
+		"offset": {"type": "integer", "minimum": 0, "default": 0},
+		"limit": {"type": "integer", "minimum": 1, "maximum": `+fmt.Sprint(mcpReadLimit)+`, "default": 50, "description": "Rows per page, at most `+fmt.Sprint(mcpReadLimit)+`"}`,
+		m.readRows)
+	add("get_cell", "Explain a cell",
+		"Shows one cell in full: its value and status, which provider or source it came from, the confidence, the web sources an AI answer used, every provider tried in the waterfall, the error if it failed, and its last 10 runs and edits (newest first), so you can see what it said before.",
+		readOnly, tableProp+`, "row": {"type": "string", "description": "Row id"}, "column": {"type": "string", "description": "Column name or id"}`, m.getCell)
+	add("list_enrichments", "List enrichments",
+		"Lists the enrichments add_column can create (find a work email, enrich a person or a company, verify an email, find a phone, detect a tech stack...), with their inputs and outputs, and which providers are ready (free, or with an API key set). Also says whether AI columns can run, and lists ready-made AI prompts (ai_presets: summarise, categorise, personalised opener, fit score...) that add_column takes as ai.preset.",
+		readOnly, ``, m.listEnrichments)
+	add("run_status", "Run status",
+		"Shows, for each column that runs (enrichment, ai, http), whether it is running and how far along, and how many cells are filled, empty or failed.",
+		readOnly, tableProp+`, "column": {"type": "string", "description": "Only this column"}`, m.runStatus)
+
+	// ------------------------------------------------------------------ write
+
+	add("create_table", "Create a table",
+		"Creates an empty table with the given text columns (default: First name, Last name, Company domain). Fill it with write_rows.",
+		writes, `"name": {"type": "string", "minLength": 1}, "columns": {"type": "array", "items": {"type": "string", "minLength": 1}, "maxItems": 100}`, m.createTable)
+	add("write_rows", "Write rows",
+		fmt.Sprintf("Adds rows (up to %d per call), each an object of {column name: value}. With match_on, a row whose value in that column matches (case-insensitive) is updated instead of added, so the same rows can be written again safely. Fields the table has no column for become new text columns unless add_columns is false. A blank value never clears a cell. Formula columns are computed and can't be written; auto-run columns start on the new rows.", mcpWriteLimit),
+		writes, tableProp+`,
+		"rows": {"type": "array", "minItems": 1, "maxItems": `+fmt.Sprint(mcpWriteLimit)+`, "items": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "null"]}}},
+		"match_on": {"type": "string", "description": "Column whose value identifies a row, e.g. Email or Domain"},
+		"add_columns": {"type": "boolean", "default": true}`, m.writeRows)
+	add("update_cell", "Update a cell",
+		"Sets one cell's value (null or an empty string clears it). Overrides an enriched value, noting it was set by an agent. Formula columns can't be set.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)},
+		tableProp+`, "row": {"type": "string", "description": "Row id"}, "column": {"type": "string"}, "value": {"type": ["string", "null"]}`, m.updateCell)
+	add("add_column", "Add a column",
+		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
+		writes, tableProp+`,
+		"name": {"type": "string", "minLength": 1},
+		"type": {"type": "string", "enum": ["text", "formula", "enrichment", "ai", "http"]},
+		"formula": {"type": "object", "required": ["op"], "properties": {
+			"op": {"type": "string", "enum": ["template", "domain", "first_name", "last_name", "lower", "trim"]},
+			"source": {"type": "string"}, "template": {"type": "string"}}},
+		"enrichment": {"type": "object", "required": ["recipe", "output", "inputs"], "properties": {
+			"recipe": {"type": "string"}, "output": {"type": "string"},
+			"inputs": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Recipe input name -> column name"},
+			"providers": {"type": "array", "items": {"type": "string"}, "description": "Waterfall order; default: the recipe's ready providers"},
+			"min_confidence": {"type": "integer", "minimum": 0, "maximum": 100}}},
+		"ai": {"type": "object", "properties": {
+			"prompt": {"type": "string"},
+			"preset": {"type": "string", "description": "A preset id from list_enrichments' ai_presets; used when there's no prompt"},
+			"web_search": {"type": "boolean", "description": "Default: true, or the preset's choice"},
+			"model": {"type": "string"},
+			"effort": {"type": "string", "enum": ["low", "medium", "high"]}}},
+		"http": {"type": "object", "required": ["url"], "properties": {
+			"url": {"type": "string"},
+			"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "description": "Default: GET"},
+			"headers": {"type": "object", "additionalProperties": {"type": "string"}},
+			"body": {"type": "string"}, "extract": {"type": "string"}}},
+		"auto_run": {"type": "boolean"},
+		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]}`, m.addColumn)
+	add("run_column", "Run a column",
+		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "column": {"type": "string"},
+		"mode": {"type": "string", "enum": ["empty", "all", "errors"], "default": "empty"},
+		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids"},
+		"wait_seconds": {"type": "number", "minimum": 0, "maximum": 120, "default": 30}`, m.runColumn)
+	return server
+}
+
+// ------------------------------------------------------------------ lookups
+
+func (m *mcpTools) findTable(ref string) (*core.Table, error) {
+	if t, err := m.ops.Store.GetTable(ref); err != nil || t != nil {
+		return t, err
+	}
+	all, err := m.ops.Store.ListTables()
+	if err != nil {
+		return nil, err
+	}
+	var hits []core.Table
+	for _, t := range all {
+		if norm(t.Name) == norm(ref) {
+			hits = append(hits, t)
+		}
+	}
+	if len(hits) == 1 {
+		return &hits[0], nil
+	}
+	if len(hits) > 1 {
+		ids := make([]string, len(hits))
+		for i, t := range hits {
+			ids[i] = t.ID
+		}
+		return nil, toolErr(`%d tables are called "%s": use an id (%s)`, len(hits), ref, strings.Join(ids, ", "))
+	}
+	names := make([]string, len(all))
+	for i, t := range all {
+		names[i] = t.Name + " (" + t.ID + ")"
+	}
+	list := strings.Join(names, ", ")
+	if list == "" {
+		list = "none yet"
+	}
+	return nil, toolErr(`no table "%s". Tables: %s`, ref, list)
+}
+
+func findColumn(table *core.Table, ref string, columns []core.Column) (*core.Column, error) {
+	for i := range columns {
+		if columns[i].ID == ref {
+			return &columns[i], nil
+		}
+	}
+	for i := range columns {
+		if norm(columns[i].Name) == norm(ref) {
+			return &columns[i], nil
+		}
+	}
+	names := make([]string, len(columns))
+	for i, c := range columns {
+		names[i] = c.Name
+	}
+	list := strings.Join(names, ", ")
+	if list == "" {
+		list = "none"
+	}
+	return nil, toolErr(`no column "%s" in %s. Columns: %s`, ref, table.Name, list)
+}
+
+func (m *mcpTools) column(t *core.Table, ref string) (*core.Column, []core.Column, error) {
+	cols, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := findColumn(t, ref, cols)
+	return c, cols, err
+}
+
+func columnKind(c *core.Column) string {
+	if c.Config.Type == "enrich" {
+		return "enrichment"
+	}
+	return c.Config.Type
+}
+
+type readiness struct {
+	providers map[string]bool
+	ai        bool
+	model     string
+}
+
+func (m *mcpTools) ready() readiness {
+	info := m.settings.Describe()
+	r := readiness{providers: map[string]bool{}}
+	for _, p := range info["providers"].([]map[string]any) {
+		r.providers[p["id"].(string)] = p["keySource"] != nil
+	}
+	ai := info["ai"].(map[string]any)
+	r.ai, r.model = ai["keySource"] != nil, ai["model"].(string)
+	return r
+}
+
+func cellCounts(col *core.Column, rows []core.Row) map[string]int {
+	filled, errs := 0, 0
+	for _, r := range rows {
+		cell, ok := r.Cells[col.ID]
+		if ok && cell.Status == "error" {
+			errs++
+		} else if ok && strings.TrimSpace(cell.Str()) != "" {
+			filled++
+		}
+	}
+	return map[string]int{"filled": filled, "empty": len(rows) - filled - errs, "errors": errs}
+}
+
+func (m *mcpTools) describeColumn(col *core.Column, columns []core.Column, rows []core.Row) map[string]any {
+	name := func(id string) string {
+		for _, c := range columns {
+			if c.ID == id {
+				return c.Name
+			}
+		}
+		return id
+	}
+	cfg := col.Config
+	out := map[string]any{"id": col.ID, "name": col.Name, "type": columnKind(col)}
+	set := func(k string, v string) {
+		if v != "" {
+			out[k] = v
+		}
+	}
+	switch cfg.Type {
+	case "formula":
+		out["op"] = cfg.Op
+		if cfg.Source != "" {
+			out["source"] = name(cfg.Source)
+		}
+		set("template", cfg.Template)
+	case "enrich":
+		inputs := map[string]string{}
+		for k, v := range cfg.Inputs {
+			inputs[k] = name(v)
+		}
+		out["recipe"], out["output"], out["inputs"], out["providers"] = cfg.Recipe, cfg.Output, inputs, cfg.Providers
+		if cfg.MinConfidence != nil {
+			out["min_confidence"] = *cfg.MinConfidence
+		}
+	case "ai":
+		out["prompt"], out["web_search"] = cfg.Prompt, cfg.WebSearch
+		set("model", cfg.Model)
+		set("effort", cfg.Effort)
+	case "http":
+		out["method"], out["url"] = cfg.Method, cfg.URL
+		set("extract", cfg.Extract)
+	}
+	if cfg.AutoRun {
+		out["auto_run"] = true
+	}
+	set("schedule", cfg.Refresh)
+	if cfg.Signal != nil {
+		out["signal"] = cfg.Signal
+	}
+	if run := m.ops.Runner.Status(col.ID); run.Running {
+		out["running"] = map[string]int{"done": run.Done, "total": run.Total}
+	}
+	for k, v := range cellCounts(col, rows) {
+		out[k] = v
+	}
+	return out
+}
+
+// ------------------------------------------------------------------ read
+
+func (m *mcpTools) listTables(args, *core.JNode) (any, error) {
+	all, err := m.ops.Store.ListTables()
+	if err != nil {
+		return nil, err
+	}
+	tables := []map[string]any{}
+	for _, t := range all {
+		cols, err := m.ops.Store.ListColumns(t.ID)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, len(cols))
+		for i, c := range cols {
+			names[i] = c.Name
+		}
+		n := 0
+		if t.RowCount != nil {
+			n = *t.RowCount
+		} else {
+			rows, err := m.ops.Store.ListRows(t.ID)
+			if err != nil {
+				return nil, err
+			}
+			n = len(rows)
+		}
+		tables = append(tables, map[string]any{"id": t.ID, "name": t.Name, "rows": n, "columns": names, "created_at": t.CreatedAt})
+	}
+	return map[string]any{"tables": tables}, nil
+}
+
+func (m *mcpTools) describeTable(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	cols, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	described := make([]map[string]any, len(cols))
+	for i := range cols {
+		described[i] = m.describeColumn(&cols[i], cols, rows)
+	}
+	return map[string]any{"id": t.ID, "name": t.Name, "rows": len(rows), "columns": described}, nil
+}
+
+func (m *mcpTools) readRows(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	all, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	cols := all
+	if refs := a.strs("columns"); len(refs) > 0 {
+		cols = nil
+		for _, ref := range refs {
+			c, err := findColumn(t, ref, all)
+			if err != nil {
+				return nil, err
+			}
+			cols = append(cols, *c)
+		}
+	}
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	total := len(rows)
+	if where := a.obj("where"); where != nil {
+		col, err := findColumn(t, where.str("column"), all)
+		if err != nil {
+			return nil, err
+		}
+		op := where.str("op")
+		if (op == "equals" || op == "contains") && !where.has("value") {
+			return nil, toolErr(`where.op "%s" needs a value`, op)
+		}
+		want := norm(where.str("value"))
+		kept := rows[:0:0]
+		for _, r := range rows {
+			cell := r.Cells[col.ID]
+			v := norm(cell.Str())
+			if (op == "empty" && v == "") || (op == "not_empty" && v != "") || (op == "equals" && v == want) || (op == "contains" && strings.Contains(v, want)) {
+				kept = append(kept, r)
+			}
+		}
+		rows = kept
+	}
+	offset, limit := int(a.num("offset")), int(a.num("limit"))
+	end := min(offset+limit, len(rows))
+	page := []map[string]any{}
+	for _, r := range rows[min(offset, len(rows)):end] {
+		values := map[string]any{}
+		errs := map[string]string{}
+		for _, c := range cols {
+			cell, ok := r.Cells[c.ID]
+			values[c.Name] = nil
+			if ok && cell.Value != nil {
+				values[c.Name] = *cell.Value
+			}
+			if ok && cell.Status == "error" {
+				msg := "failed"
+				if cell.Meta != nil && cell.Meta.Error != "" {
+					msg = cell.Meta.Error
+				}
+				errs[c.Name] = msg
+			}
+		}
+		item := map[string]any{"id": r.ID, "values": values}
+		if len(errs) > 0 {
+			item["errors"] = errs
+		}
+		page = append(page, item)
+	}
+	var next any
+	if offset+limit < len(rows) {
+		next = offset + limit
+	}
+	return map[string]any{"table": t.Name, "total": total, "matched": len(rows), "offset": offset, "next_offset": next, "rows": page}, nil
+}
+
+func (m *mcpTools) getCell(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	row, err := m.ops.Store.GetRow(a.str("row"))
+	if err != nil {
+		return nil, err
+	}
+	if row == nil || row.TableID != t.ID {
+		return nil, toolErr("row not found: %s", a.str("row"))
+	}
+	col, _, err := m.column(t, a.str("column"))
+	if err != nil {
+		return nil, err
+	}
+	cell, ok := row.Cells[col.ID]
+	if !ok {
+		cell = core.Cell{Status: "idle"}
+		if col.Config.Type == "text" {
+			cell.Status = "empty"
+		}
+	}
+	out := map[string]any{"table": t.Name, "row": row.ID, "column": col.Name, "value": cell.Value, "status": cell.Status}
+	if mt := cell.Meta; mt != nil {
+		put := func(k, v string) {
+			if v != "" {
+				out[k] = v
+			}
+		}
+		put("source", mt.Provider)
+		if mt.Confidence != nil {
+			out["confidence"] = *mt.Confidence
+		}
+		if mt.LowConfidence {
+			out["low_confidence"] = true
+		}
+		if mt.Sources != nil {
+			out["sources"] = mt.Sources
+		}
+		put("error", mt.Error)
+		put("updated_at", mt.UpdatedAt)
+		put("previous", mt.Previous)
+		put("changed_at", mt.ChangedAt)
+		if mt.Attempts != nil {
+			attempts := make([]map[string]any, len(mt.Attempts))
+			for i, at := range mt.Attempts {
+				attempts[i] = map[string]any{"provider": at.Provider, "outcome": at.Outcome, "ms": at.Ms, "credits": at.Credits}
+				if at.Cached {
+					attempts[i]["cached"] = true
+				}
+				if at.Note != "" {
+					attempts[i]["note"] = at.Note
+				}
+			}
+			out["attempts"] = attempts
+		}
+	}
+	if col.Config.Type != "text" {
+		runs, err := m.ops.Store.ListCellRuns(row.ID, col.ID)
+		if err != nil {
+			return nil, err
+		}
+		history := []map[string]any{}
+		for _, r := range runs[:min(10, len(runs))] {
+			h := map[string]any{"at": r.At, "kind": r.Kind, "status": r.Status, "value": r.Value}
+			if r.Provider != "" {
+				h["source"] = r.Provider
+			}
+			if r.Credits != nil {
+				h["credits"] = *r.Credits
+			}
+			if r.Error != "" {
+				h["error"] = r.Error
+			}
+			if r.Ms != nil {
+				h["ms"] = *r.Ms
+			}
+			history = append(history, h)
+		}
+		out["history"] = history
+	}
+	return out, nil
+}
+
+var presetSlot = regexp.MustCompile(`\{\{@(\w+)\}\}`)
+
+func (m *mcpTools) listEnrichments(args, *core.JNode) (any, error) {
+	r := m.ready()
+	infos := map[string]core.ProviderInfo{}
+	for _, p := range core.ProviderList {
+		infos[p.Info().ID] = p.Info()
+	}
+	enrichments := []map[string]any{}
+	for _, rec := range core.RecipeList {
+		inputs := make([]map[string]any, len(rec.Inputs))
+		for i, in := range rec.Inputs {
+			inputs[i] = map[string]any{"name": in.Name, "label": in.Label, "required": in.Required}
+		}
+		providers := make([]map[string]any, len(rec.DefaultProviders))
+		for i, id := range rec.DefaultProviders {
+			info, known := infos[id]
+			name := id
+			if known {
+				name = info.Name
+			}
+			providers[i] = map[string]any{"id": id, "name": name, "ready": r.providers[id], "free": info.KeyEnv == ""}
+		}
+		enrichments = append(enrichments, map[string]any{"id": rec.ID, "label": rec.Label, "description": rec.Description, "inputs": inputs, "outputs": rec.Outputs, "providers": providers})
+	}
+	presets := make([]map[string]any, len(core.AIPresets))
+	for i, p := range core.AIPresets {
+		presets[i] = map[string]any{"id": p.ID, "label": p.Label, "description": p.Description, "column_name": p.Name, "web_search": p.WebSearch, "prompt": presetSlot.ReplaceAllString(p.Template, "{{<${1} column>}}")}
+	}
+	return map[string]any{"enrichments": enrichments, "ai": map[string]any{"ready": r.ai, "model": r.model}, "ai_presets": presets}, nil
+}
+
+func (m *mcpTools) runStatus(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	all, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	var cols []core.Column
+	if a.has("column") {
+		c, err := findColumn(t, a.str("column"), all)
+		if err != nil {
+			return nil, err
+		}
+		cols = []core.Column{*c}
+	} else {
+		for _, c := range all {
+			if slices.Contains([]string{"enrich", "ai", "http"}, c.Config.Type) {
+				cols = append(cols, c)
+			}
+		}
+	}
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for i := range cols {
+		s := m.ops.Runner.Status(cols[i].ID)
+		item := map[string]any{"column": cols[i].Name, "type": columnKind(&cols[i]), "running": s.Running, "done": s.Done, "total": s.Total}
+		for k, v := range cellCounts(&cols[i], rows) {
+			item[k] = v
+		}
+		out = append(out, item)
+	}
+	return map[string]any{"columns": out}, nil
+}
+
+// ------------------------------------------------------------------ write
+
+func (m *mcpTools) createTable(a args, _ *core.JNode) (any, error) {
+	name := strings.TrimSpace(a.str("name"))
+	if name == "" {
+		return nil, toolErr("name is empty")
+	}
+	names := []string{"First name", "Last name", "Company domain"}
+	if cols := a.strs("columns"); len(cols) > 0 {
+		names = make([]string, len(cols))
+		for i, c := range cols {
+			names[i] = strings.TrimSpace(c)
+		}
+	}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if seen[norm(n)] {
+			return nil, toolErr(`column "%s" is listed twice`, n)
+		}
+		seen[norm(n)] = true
+	}
+	var t core.Table
+	err := m.ops.Store.Tx(func(tx *store.Store) error {
+		var err error
+		if t, err = tx.CreateTable(name); err != nil {
+			return err
+		}
+		for _, n := range names {
+			if _, err := tx.AddColumn(t.ID, n, core.ColumnConfig{Type: "text"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"id": t.ID, "name": t.Name, "columns": names}, nil
+}
+
+func (m *mcpTools) writeRows(a args, raw *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	match := ""
+	if a.has("match_on") {
+		col, _, err := m.column(t, a.str("match_on"))
+		if err != nil {
+			return nil, err
+		}
+		if col.Config.Type == "formula" {
+			return nil, toolErr("%s is a formula column: its values are computed, so rows can't be matched on it. Match on the column it reads instead", col.Name)
+		}
+		match = col.ID
+	}
+	list := raw.Get("rows").Vals
+	rows := make([]core.Fields, len(list))
+	for i, item := range list {
+		rows[i] = core.Fields{Values: map[string]string{}}
+		for j, k := range item.Keys {
+			rows[i].Set(k, item.Vals[j].Text())
+		}
+	}
+	addColumns, _ := a["add_columns"].(bool)
+	res, err := m.ops.UpsertRows(t.ID, rows, UpsertOptions{MatchColumnID: match, AddColumns: addColumns, Provider: "mcp", Reason: "rows written over MCP"})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func (m *mcpTools) updateCell(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	col, _, err := m.column(t, a.str("column"))
+	if err != nil {
+		return nil, err
+	}
+	var value *string
+	if v, ok := a["value"].(string); ok {
+		value = &v
+	}
+	row, err := m.ops.SetCellValue(t.ID, a.str("row"), col.ID, value, "mcp")
+	if err != nil {
+		return nil, err
+	}
+	cell := row.Cells[col.ID]
+	return map[string]any{"row": row.ID, "column": col.Name, "value": cell.Value}, nil
+}
+
+func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	columns, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	ref := func(name string) (string, error) {
+		c, err := findColumn(t, name, columns)
+		if err != nil {
+			return "", err
+		}
+		return c.ID, nil
+	}
+	typ := a.str("type")
+	need := func(what, example string) error { return toolErr(`a %s column needs "%s": %s`, typ, what, example) }
+	extra := func(cfg map[string]any) map[string]any {
+		if a["auto_run"] == true {
+			cfg["autoRun"] = true
+		}
+		if a.has("schedule") {
+			cfg["refresh"] = a.str("schedule")
+		}
+		return cfg
+	}
+	var config map[string]any
+	switch typ {
+	case "text":
+		config = map[string]any{"type": "text"}
+	case "formula":
+		f := a.obj("formula")
+		if f == nil {
+			return nil, need("formula", `{"op": "domain", "source": "Website"}`)
+		}
+		config = map[string]any{"type": "formula", "op": f.str("op")}
+		if f.has("template") {
+			config["template"] = f.str("template")
+		}
+		if f.has("source") {
+			if config["source"], err = ref(f.str("source")); err != nil {
+				return nil, err
+			}
+		}
+	case "enrichment":
+		e := a.obj("enrichment")
+		if e == nil {
+			return nil, need("enrichment", `{"recipe": "work_email", "output": "email", "inputs": {"first_name": "First name", "last_name": "Last name", "domain": "Domain"}}`)
+		}
+		recipe, ok := core.Recipes[e.str("recipe")]
+		if !ok {
+			ids := make([]string, len(core.RecipeList))
+			for i, r := range core.RecipeList {
+				ids[i] = r.ID
+			}
+			return nil, toolErr(`no enrichment "%s". Enrichments: %s`, e.str("recipe"), strings.Join(ids, ", "))
+		}
+		providers := e.strs("providers")
+		if len(providers) == 0 {
+			r := m.ready()
+			for _, p := range recipe.DefaultProviders {
+				if r.providers[p] {
+					providers = append(providers, p)
+				}
+			}
+		}
+		if len(providers) == 0 {
+			return nil, toolErr("no provider for %s has an API key yet (%s); the user can add one in Settings", recipe.Label, strings.Join(recipe.DefaultProviders, ", "))
+		}
+		inputs := map[string]any{}
+		for k, v := range e.obj("inputs") {
+			s, _ := v.(string)
+			if inputs[k], err = ref(s); err != nil {
+				return nil, err
+			}
+		}
+		config = extra(map[string]any{"type": "enrich", "recipe": recipe.ID, "output": e.str("output"), "inputs": inputs, "providers": providers})
+		if e.has("min_confidence") {
+			config["minConfidence"] = e.num("min_confidence")
+		}
+	case "ai":
+		ai := a.obj("ai")
+		prompt := ""
+		if ai != nil {
+			prompt = strings.TrimSpace(ai.str("prompt"))
+		}
+		if ai == nil || (prompt == "" && !ai.has("preset")) {
+			return nil, toolErr(`an ai column needs a prompt or a preset: {"prompt": "What does {{Company}} sell?"} or {"preset": "summarise"}`)
+		}
+		var preset *core.AIPreset
+		if prompt == "" {
+			for i := range core.AIPresets {
+				if core.AIPresets[i].ID == ai.str("preset") {
+					preset = &core.AIPresets[i]
+				}
+			}
+			if preset == nil {
+				ids := make([]string, len(core.AIPresets))
+				for i, p := range core.AIPresets {
+					ids[i] = p.ID
+				}
+				return nil, toolErr(`no preset "%s". Presets: %s`, ai.str("preset"), strings.Join(ids, ", "))
+			}
+			names := make([]string, len(columns))
+			for i, c := range columns {
+				names[i] = c.Name
+			}
+			prompt = core.FillAIPreset(*preset, names)
+		} else {
+			prompt = ai.str("prompt")
+		}
+		webSearch := true
+		if preset != nil {
+			webSearch = preset.WebSearch
+		}
+		if w, ok := ai["web_search"].(bool); ok {
+			webSearch = w
+		}
+		config = extra(map[string]any{"type": "ai", "prompt": prompt, "webSearch": webSearch})
+		if ai.has("model") {
+			config["model"] = ai.str("model")
+		}
+		if ai.has("effort") {
+			config["effort"] = ai.str("effort")
+		} else if preset != nil && preset.Effort != "" {
+			config["effort"] = preset.Effort
+		}
+	case "http":
+		h := a.obj("http")
+		if h == nil {
+			return nil, need("http", `{"url": "https://api.example.com/companies?domain={{Domain}}", "extract": "data.name"}`)
+		}
+		headerMap := h.obj("headers")
+		keys := make([]string, 0, len(headerMap))
+		for k := range headerMap {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		headers := []map[string]any{}
+		for _, k := range keys {
+			headers = append(headers, map[string]any{"name": k, "value": headerMap[k]})
+		}
+		// Defaulted here, not in the schema: a nested default would make an "http" object appear on
+		// every call, which then fails its own "url" requirement.
+		method := h.str("method")
+		if method == "" {
+			method = "GET"
+		}
+		config = extra(map[string]any{"type": "http", "method": method, "url": h.str("url"), "headers": headers})
+		if h.has("body") {
+			config["body"] = h.str("body")
+		}
+		if h.has("extract") {
+			config["extract"] = h.str("extract")
+		}
+	}
+	// CreateColumn checks a config as decoded JSON, the way it arrives over the API.
+	b, err := json.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
+	var decoded any
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		return nil, err
+	}
+	col, err := m.ops.CreateColumn(t.ID, a.str("name"), decoded)
+	if err != nil {
+		return nil, err
+	}
+	cols, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	return m.describeColumn(col, cols, rows), nil
+}
+
+func (m *mcpTools) runColumn(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	col, _, err := m.column(t, a.str("column"))
+	if err != nil {
+		return nil, err
+	}
+	if col.Config.Type == "text" {
+		return nil, toolErr("%s is a text column: there is nothing to run", col.Name)
+	}
+	if col.Config.Type == "ai" && !m.ready().ai {
+		return nil, toolErr("AI columns need an Anthropic API key; the user can add one in Settings")
+	}
+	var rowIDs []string
+	if a.has("rows") {
+		rowIDs = a.strs("rows")
+	}
+	queued, err := m.ops.Runner.Run(t.ID, col.ID, RunOptions{Mode: a.str("mode"), RowIDs: rowIDs})
+	if err != nil {
+		if strings.Contains(err.Error(), "already running") {
+			return nil, toolErr("%s is already running; check run_status", col.Name)
+		}
+		return nil, err
+	}
+	if wait := a.num("wait_seconds"); wait > 0 {
+		done := make(chan struct{})
+		go func() {
+			m.ops.Runner.Wait(col.ID)
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(time.Duration(wait * float64(time.Second))):
+		}
+	}
+	status := m.ops.Runner.Status(col.ID)
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"column": col.Name, "queued": queued, "finished": !status.Running}
+	if status.Running {
+		out["done"], out["total"], out["hint"] = status.Done, status.Total, "still running: call run_status to follow it"
+	}
+	for k, v := range cellCounts(col, rows) {
+		out[k] = v
+	}
+	var samples []map[string]any
+	for _, r := range rows {
+		if cell, ok := r.Cells[col.ID]; ok && cell.Status == "error" && len(samples) < 3 {
+			msg := "failed"
+			if cell.Meta != nil && cell.Meta.Error != "" {
+				msg = cell.Meta.Error
+			}
+			samples = append(samples, map[string]any{"row": r.ID, "error": msg})
+		}
+	}
+	if samples != nil {
+		out["error_samples"] = samples
+	}
+	return out, nil
+}

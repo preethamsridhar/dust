@@ -34,11 +34,15 @@ type AppDeps struct {
 	Token string
 	// WebDir is the built web app to serve at /, if present.
 	WebDir string
-	// Extra routes mounted outside /api (CRM, webhooks, MCP), added by the packages that own them.
+	// DisableMCP turns off the MCP server at /mcp (on by default).
+	DisableMCP bool
+	// AllowedHosts are extra host names /mcp answers without a token (besides localhost).
+	AllowedHosts []string
 	// Hooks takes rows POSTed to each table's webhook URL; nil turns webhooks off.
 	Hooks *InboundHooks
 	// CRM pushes rows to HubSpot or Salesforce; nil turns CRM push off.
-	CRM   *CrmPusher
+	CRM *CrmPusher
+	// Mount adds more routes, outside or under /api.
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
 
@@ -775,6 +779,10 @@ func NewApp(d AppDeps) http.Handler {
 	})
 
 	a.crmRoutes(api)
+	if !d.DisableMCP {
+		// Same token as /api; see mcp.go for the no-token rules.
+		mux.Handle("/mcp", MCPHandler(a.ops, d.Settings, d.Token, d.AllowedHosts))
+	}
 	a.hookRoutes(mux, api)
 	if d.Mount != nil {
 		d.Mount(mux, api)
