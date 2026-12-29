@@ -31,7 +31,8 @@ jobs:
       - name: gofmt
         working-directory: apps/server
         shell: bash
-        run: test -z "$(gofmt -l .)" || { echo "::error title=gofmt::run gofmt -w on: $(gofmt -l . | xargs)"; exit 1; }
+        run: |
+          test -z "$(gofmt -l .)" || { echo "::error title=gofmt::run gofmt -w on: $(gofmt -l . | xargs)"; exit 1; }
       # tsc for TypeScript, go vet for the server.
       - run: pnpm typecheck
       # The github-actions reporter turns a failing test into an annotation on the run.
