@@ -221,6 +221,9 @@ importers:
       '@dust/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@fontsource-variable/outfit':
+        specifier: ^6.0.0
+        version: 6.0.0
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -453,6 +456,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/outfit@6.0.0':
+    resolution: {integrity: sha512-hwzsy4fgMO65Rmb3brRQT2LE3EhrgPX7iK+gHWy/hoqcOCPSWXjHmKgtbR0Of690AaCdJ8p0WN6NxHqRHr1T9A==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -1579,6 +1585,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/outfit@6.0.0': {}
 
   '@hono/node-server@2.1.13(hono@5.0.3)':
     dependencies:
