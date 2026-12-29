@@ -5,6 +5,8 @@ import { createApp } from "../src/app.ts";
 import { Store } from "../src/db.ts";
 import { EventBus, Runner } from "../src/runner.ts";
 import { Scheduler } from "../src/scheduler.ts";
+import { SignalHub } from "../src/signals.ts";
+import { SIGNAL_PRESETS } from "@dust/core";
 import { Settings } from "../src/settings.ts";
 
 interface Snapshot {
@@ -17,6 +19,7 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
   const settings = new Settings(store, opts.env ?? {});
   const bus = new EventBus();
   const hunterCalls: string[] = [];
+  const webhooks: { text: string; signal: Record<string, unknown> }[] = [];
   /** What the fake company API answers; tests change it to simulate the world changing. */
   const world = { employees: 42, down: false };
   const clock = { now: Date.parse("2026-12-29T09:00:00.000Z") };
@@ -34,6 +37,11 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
       if (q.get("domain") === "acme.io") return Response.json({ company: { name: "Acme Rockets", employees: world.employees }, auth: (init as RequestInit | undefined)?.headers ? new Headers((init as RequestInit).headers).get("x-api-key") : null });
       return Response.json({ error: "unknown company" }, { status: 404 });
     }
+    if (u.startsWith("https://hooks.example.com/")) {
+      webhooks.push(JSON.parse(String(init?.body)) as { text: string; signal: Record<string, unknown> });
+      return new Response("ok");
+    }
+    if (u.startsWith("https://hooks-down.example.com/")) return new Response("boom", { status: 500 });
     if (u === "https://acme.io/") {
       return new Response('<title>Acme | Rockets</title><meta name="description" content="Rockets.">', {
         headers: { "content-type": "text/html" },
@@ -48,15 +56,19 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
       return { text: req.prompt.includes("Beta") ? "Not found" : "Series B, 2025", sources: ["https://news.example/acme"] };
     },
   };
+  // eslint-disable-next-line prefer-const
+  let signals: SignalHub;
   const runner = new Runner({
     store,
     settings,
     bus,
+    onSignal: (sig) => signals.record(sig),
     makeResearcher: () => researcher,
     fetch: fetchFn as unknown as typeof fetch,
     resolveMx: async (d) => (d === "acme.io" ? [{ exchange: "mx.acme.io", priority: 1 }] : []),
     resolveHost: async () => ["93.184.215.14"],
   });
+  signals = new SignalHub({ store, bus, settings, fetch: fetchFn as unknown as typeof fetch, resolveHost: async (h) => (h.endsWith(".internal.example") ? ["10.0.0.5"] : ["93.184.215.14"]) });
   const scheduler = new Scheduler({ store, runner, now: () => clock.now });
   const app = createApp({ store, settings, runner, bus, scheduler, token: opts.token });
 
@@ -77,7 +89,7 @@ function setup(opts: { token?: string; env?: Record<string, string> } = {}) {
     return { status: res.status, json: json as T, text };
   };
 
-  return { store, settings, bus, runner, scheduler, app, call, hunterCalls, prompts, world, clock, fetchFn };
+  return { store, settings, bus, runner, scheduler, signals, app, call, hunterCalls, prompts, world, clock, fetchFn, webhooks };
 }
 
 const CSV = "First name,Last name,Website\nAda,Lovelace,https://www.acme.io\nNobody,Here,acme.io\nGrace,,beta.dev\n";
@@ -713,5 +725,177 @@ describe("scheduled re-runs", () => {
     const started = performance.now();
     expect(t.scheduler.tick()).toEqual([]);
     expect(performance.now() - started).toBeLessThan(30);
+  });
+});
+
+describe("signals", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.store.close());
+  const HOUR = 60 * 60 * 1000;
+  interface SignalItem { tableName: string; columnName: string; rowLabel: string; previous: string; value: string; delivery: string | null }
+
+  /** Leads table + Domain + a daily "Employees" HTTP column with a signal rule, run once. */
+  async function watched(signal: Record<string, unknown> = { when: "changed" }) {
+    const base = await importTable(t);
+    await t.call("POST", `/tables/${base.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: base.col("Website") } });
+    const c = await t.call<Column>("POST", `/tables/${base.id}/columns`, {
+      name: "Employees",
+      config: { type: "http", method: "GET", url: "https://api.example.com/company?domain={{Domain}}", headers: [], extract: "company.employees", refresh: "daily", signal },
+    });
+    expect(c.status).toBe(201);
+    await t.call("POST", `/tables/${base.id}/columns/${c.json.id}/run`, {});
+    await t.runner.wait(c.json.id);
+    return { ...base, colId: c.json.id };
+  }
+  async function nextDay() {
+    t.clock.now += 24 * HOUR;
+    for (const id of t.scheduler.tick()) await t.runner.wait(id);
+    await t.signals.flush();
+  }
+  const feed = async (q = "") => (await t.call<SignalItem[]>("GET", `/signals${q}`)).json;
+
+  it("records a change from a scheduled re-run and posts it to the webhook", async () => {
+    const saved = await t.call<{ signalWebhook: string | null }>("PUT", "/settings", { signalWebhook: "https://hooks.example.com/services/T0/B0/s3cretpath" });
+    expect(saved.json.signalWebhook).toBe("hooks.example.com");
+    expect(JSON.stringify((await t.call("GET", "/meta")).json)).not.toContain("s3cretpath");
+
+    const w = await watched();
+    expect(await feed()).toEqual([]); // the first run is a baseline, not news
+    t.world.employees = 58;
+    const started = performance.now();
+    await nextDay();
+    expect(performance.now() - started, "re-run -> signal stored and delivered").toBeLessThan(500);
+
+    const items = await feed();
+    expect(items).toHaveLength(2); // both acme.io rows changed; the 404 row stays an error
+    expect(items.find((i) => i.rowLabel === "Ada Lovelace")).toMatchObject({ tableName: "Leads", columnName: "Employees", rowLabel: "Ada Lovelace", previous: "42", value: "58", delivery: "sent" });
+    expect(t.webhooks).toHaveLength(2);
+    expect(t.webhooks.map((h) => h.text).join(" | ")).toContain("Ada Lovelace");
+    expect(t.webhooks[0]!.text).toContain("42 → 58");
+    expect(t.webhooks[0]!.signal).toMatchObject({ table: "Leads", column: "Employees", previous: "42", value: "58" });
+    expect(t.store.getRow(t.store.listRows(w.id)[0]!.id)!.cells[w.colId]!.meta?.signalAt).toEqual(expect.any(String));
+  });
+
+  it("only fires past the growth threshold", async () => {
+    await watched({ when: "increased", minChangePct: 50 });
+    t.world.employees = 58; // +38%
+    await nextDay();
+    expect(await feed()).toEqual([]);
+    t.world.employees = 90; // +55% on 58
+    await nextDay();
+    expect((await feed()).map((s) => `${s.previous}->${s.value}`)).toEqual(["58->90", "58->90"]);
+  });
+
+  it("stays quiet without a rule, without a change, and on ordinary runs", async () => {
+    const w = await watched();
+    await nextDay(); // same value
+    t.world.employees = 77;
+    await t.call("POST", `/tables/${w.id}/columns/${w.colId}/run`, { mode: "all" }); // a manual re-run, not a scheduled one
+    await t.runner.wait(w.colId);
+    await t.signals.flush();
+    expect(await feed()).toEqual([]);
+    expect(t.webhooks).toEqual([]);
+  });
+
+  it("streams each signal to open tabs", async () => {
+    const w = await watched();
+    const events: TableEvent[] = [];
+    t.bus.subscribe(w.id, (e) => events.push(e));
+    t.world.employees = 60;
+    await nextDay();
+    expect(events.filter((e) => e.type === "signal")).toHaveLength(2);
+  });
+
+  it("refuses to post signals to a private address, but still records them", async () => {
+    await t.call("PUT", "/settings", { signalWebhook: "https://hooks.internal.example/x" });
+    await watched();
+    t.world.employees = 61;
+    await nextDay();
+    const [item] = await feed();
+    expect(item!.delivery).toMatch(/failed: .*private or local/);
+    expect(t.webhooks).toEqual([]);
+  });
+
+  it("records a failed delivery", async () => {
+    await t.call("PUT", "/settings", { signalWebhook: "https://hooks-down.example.com/x" });
+    await watched();
+    t.world.employees = 62;
+    await nextDay();
+    expect((await feed())[0]!.delivery).toMatch(/failed: .*500/);
+  });
+
+  it("rejects a webhook that isn't an http(s) URL", async () => {
+    const bad = await t.call<{ error: string }>("PUT", "/settings", { signalWebhook: "ftp://hooks.example.com/x" });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/webhook/);
+  });
+
+  it("'Refresh now' re-runs a column at once, with change tracking and signals", async () => {
+    const w = await watched();
+    t.world.employees = 70;
+    const res = await t.call<{ queued: number }>("POST", `/tables/${w.id}/columns/${w.colId}/refresh`, {});
+    expect(res.status).toBe(202);
+    expect(res.json.queued).toBe(3);
+    await t.runner.wait(w.colId);
+    await t.signals.flush();
+    expect((await feed())[0]).toMatchObject({ previous: "42", value: "70" });
+    // ...and the schedule counts from now.
+    expect((await t.call<{ refresh: Record<string, { lastAt: string }> }>("GET", `/tables/${w.id}`)).json.refresh[w.colId]!.lastAt).toBe(new Date(t.clock.now).toISOString());
+  });
+
+  it("filters the feed by table, and deleting a table deletes its signals", async () => {
+    const w = await watched();
+    t.world.employees = 80;
+    await nextDay();
+    expect(await feed(`?tableId=${w.id}`)).toHaveLength(2);
+    expect(await feed("?tableId=tbl_other")).toHaveLength(0);
+    await t.call("DELETE", `/tables/${w.id}`);
+    expect(await feed()).toHaveLength(0);
+  });
+
+  it("every ready-made signal saves as a valid column", async () => {
+    const { id, col } = await importTable(t);
+    const domain = await t.call<Column>("POST", `/tables/${id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: col("Website") } });
+    for (const p of SIGNAL_PRESETS) {
+      const config =
+        p.kind === "ai"
+          ? { type: "ai", prompt: p.prompt("Website", "Domain"), webSearch: p.webSearch, refresh: p.refresh, signal: p.signal }
+          : {
+              type: "enrich",
+              recipe: p.recipe,
+              output: p.output,
+              providers: p.providers,
+              inputs: { first_name: col("First name"), last_name: col("Last name"), domain: domain.json.id },
+              refresh: p.refresh,
+              signal: p.signal,
+            };
+      const res = await t.call<Column>("POST", `/tables/${id}/columns`, { name: p.name, config });
+      expect(res.status, `${p.id}: ${res.text}`).toBe(201);
+      expect(res.json.config).toMatchObject({ refresh: p.refresh, signal: p.signal });
+    }
+  });
+
+  it("rejects a broken signal rule", async () => {
+    const { id } = await importTable(t);
+    const bad = await t.call<{ error: string }>("POST", `/tables/${id}/columns`, {
+      name: "X",
+      config: { type: "ai", prompt: "{{Website}}", webSearch: false, refresh: "daily", signal: { when: "sometimes" } },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error).toMatch(/signal/);
+  });
+
+  it("lists 2,000 signals in under 100 ms", async () => {
+    const w = await watched();
+    const row = t.store.listRows(w.id)[0]!;
+    t.store.transaction(() => {
+      for (let i = 0; i < 2000; i++) t.store.addSignal({ tableId: w.id, columnId: w.colId, rowId: row.id, previous: String(i), value: String(i + 1), at: new Date(1_800_000_000_000 + i).toISOString() });
+    });
+    const started = performance.now();
+    const items = await feed("?limit=2000");
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(items).toHaveLength(2000);
+    expect(items[0]!.value).toBe("2000"); // newest first
   });
 });

@@ -1,4 +1,17 @@
-import { HTTP_METHODS, httpRefs, PROVIDERS, RECIPES, REFRESH_EVERY, type Column, type ColumnConfig, type RefreshEvery } from "@dust/core";
+import { HTTP_METHODS, httpRefs, PROVIDERS, RECIPES, REFRESH_EVERY, SIGNAL_WHEN, type Column, type ColumnConfig, type RefreshEvery, type SignalRule } from "@dust/core";
+
+/** The optional signal rule: which changes from scheduled re-runs are worth an alert. */
+function signalOf(v: unknown): { signal?: SignalRule } {
+  if (v === undefined || v === null || v === "") return {};
+  const r = v as { when?: unknown; minChangePct?: unknown };
+  const when = SIGNAL_WHEN.find((w) => w.id === r?.when)?.id;
+  if (!when) throw new Error(`signal: "when" must be one of: ${SIGNAL_WHEN.map((w) => w.id).join(", ")}`);
+  const pct = r.minChangePct;
+  if (pct !== undefined && (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 10_000)) {
+    throw new Error("signal: minChangePct must be a number from 0 to 10000");
+  }
+  return { signal: { when, ...(when !== "changed" && typeof pct === "number" && pct > 0 ? { minChangePct: pct } : {}) } };
+}
 
 /** The optional re-run schedule shared by every runnable column. */
 function refreshOf(v: unknown): { refresh?: RefreshEvery } {
@@ -61,7 +74,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
         inputs,
         providers: [...new Set(order)],
         autoRun: c.autoRun === true,
-        ...refreshOf(c.refresh),
+        ...refreshOf(c.refresh), ...signalOf(c.signal),
         ...(typeof min === "number" && min >= 0 && min <= 100 ? { minConfidence: min } : {}),
       };
     }
@@ -71,7 +84,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       if (c.prompt.length > 8000) throw new Error("prompt is too long");
       const effort = ["low", "medium", "high"].includes(c.effort as string) ? (c.effort as "low" | "medium" | "high") : undefined;
       const model = typeof c.model === "string" && c.model.trim() ? c.model.trim() : undefined;
-      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...refreshOf(c.refresh), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      return { type: "ai", prompt: c.prompt, webSearch: Boolean(c.webSearch), autoRun: c.autoRun === true, ...refreshOf(c.refresh), ...signalOf(c.signal), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
     }
 
     case "http": {
@@ -100,7 +113,7 @@ export function validateColumnConfig(raw: unknown, columns: Column[]): ColumnCon
       for (const ref of httpRefs({ url, headers, body }).columns) {
         if (!names.has(ref.toLowerCase())) throw new Error(`no column named "${ref}"`);
       }
-      return { type: "http", method, url, headers, ...(body ? { body } : {}), ...(extract ? { extract } : {}), autoRun: c.autoRun === true, ...refreshOf(c.refresh) };
+      return { type: "http", method, url, headers, ...(body ? { body } : {}), ...(extract ? { extract } : {}), autoRun: c.autoRun === true, ...refreshOf(c.refresh), ...signalOf(c.signal) };
     }
 
     default:

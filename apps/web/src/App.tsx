@@ -5,6 +5,8 @@ import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import { SignalsDialog } from "./components/SignalsDialog.tsx";
+import { describeChange, recentCount } from "./lib/signals.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass } from "./components/ui.tsx";
@@ -33,6 +35,11 @@ export function App() {
   const [panel, setPanel] = useState<{ rowId: string; columnId: string } | null>(null);
   const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [signalsOpen, setSignalsOpen] = useState(false);
+  const [signalCount, setSignalCount] = useState(0);
+  /** A signal opened from the feed: show its cell once that table has loaded. */
+  const pendingPanel = useRef<{ tableId: string; rowId: string; columnId: string } | null>(null);
+  const onSignalsLoaded = useCallback((items: { at: string }[]) => setSignalCount(recentCount(items)), []);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [editingName, setEditingName] = useState(false);
   const [view, setViewState] = useState<View>(() => (currentId ? loadView(currentId) : EMPTY_VIEW));
@@ -67,7 +74,16 @@ export function App() {
   useEffect(() => {
     void loadMeta();
     void loadTables();
-  }, [loadMeta, loadTables]);
+    api.signals().then(onSignalsLoaded).catch(() => undefined);
+  }, [loadMeta, loadTables, onSignalsLoaded]);
+
+  useEffect(() => {
+    const p = pendingPanel.current;
+    if (p && snap?.table.id === p.tableId) {
+      pendingPanel.current = null;
+      setPanel({ rowId: p.rowId, columnId: p.columnId });
+    }
+  }, [snap]);
 
   useEffect(() => {
     const onHash = () => setCurrentId(tableFromHash());
@@ -110,6 +126,11 @@ export function App() {
       frame = 0;
       const batch = pending;
       pending = [];
+      for (const e of batch) {
+        if (e.type !== "signal") continue;
+        setSignalCount((n) => n + 1);
+        toastRef.current(`Signal: ${e.signal.rowLabel} · ${e.signal.columnName}: ${describeChange(e.signal.previous, e.signal.value)}`);
+      }
       if (batch.some((e) => e.type === "reload")) {
         // Shape changed (another tab, the API, or this tab): refetch once for the whole batch.
         void loadSnap(currentId);
@@ -135,6 +156,8 @@ export function App() {
     };
   }, [currentId, loadSnap]);
 
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const refreshTableList = useRef(loadTables);
   refreshTableList.current = loadTables;
 
@@ -169,6 +192,13 @@ export function App() {
           .catch(handle);
       },
       onStop: (columnId) => currentId && api.stopColumn(currentId, columnId).catch(handle),
+      onRefreshNow: (columnId) => {
+        if (!currentId) return;
+        api
+          .refreshColumn(currentId, columnId)
+          .then((r) => toast(r.queued ? `Checking ${r.queued} rows again. Changes are marked, and signals fire if the column has one.` : "No rows have this column's inputs yet."))
+          .catch(handle);
+      },
       onEditColumn: (column) => setColumnDialog({ existing: column }),
       onDeleteColumn: (column) => {
         if (!currentId || !confirm(`Delete the column “${column.name}” and its values?`)) return;
@@ -274,6 +304,8 @@ export function App() {
         onCreate={createTable}
         onImport={importFile}
         onSettings={() => setSettingsOpen(true)}
+        onSignals={() => setSignalsOpen(true)}
+        signalCount={signalCount}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         {snap ? (
@@ -372,6 +404,22 @@ export function App() {
             setColumnDialog(null);
             await loadSnap(snap.table.id);
             if (runNow) actions.onRun(col.id, "empty");
+          }}
+        />
+      )}
+      {signalsOpen && (
+        <SignalsDialog
+          tableId={currentId}
+          webhook={meta?.signalWebhook ?? null}
+          onClose={() => setSignalsOpen(false)}
+          onLoaded={onSignalsLoaded}
+          onOpen={(s) => {
+            setSignalsOpen(false);
+            if (s.tableId === currentId) setPanel({ rowId: s.rowId, columnId: s.columnId });
+            else {
+              pendingPanel.current = { tableId: s.tableId, rowId: s.rowId, columnId: s.columnId };
+              location.hash = `#/t/${s.tableId}`;
+            }
           }}
         />
       )}

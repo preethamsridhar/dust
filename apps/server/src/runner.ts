@@ -8,6 +8,7 @@ import {
   httpRefs,
   isRunnable,
   mergeRefresh,
+  signalFires,
   runHttpRequest,
   evaluateFormula,
   renderTemplate,
@@ -69,6 +70,8 @@ export interface RunnerOptions {
   /** Rows processed at once per column. */
   concurrency?: number;
   limiter?: Limiter;
+  /** A scheduled re-run produced a change that matched the column's signal rule. */
+  onSignal?: (s: { tableId: string; columnId: string; rowId: string; previous: string; value: string; at: string }) => void;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -350,7 +353,19 @@ export class Runner {
     this.setCell(tableId, rowId, column.id, { ...old, value: old?.value ?? null, status: "running" });
     const updatedAt = new Date().toISOString();
     // A scheduled re-run merges with the value already there (see mergeRefresh).
-    const put = (cell: Cell) => this.setCell(tableId, rowId, column.id, job.refresh ? mergeRefresh(old, cell, updatedAt) : cell);
+    const put = (cell: Cell) => {
+      if (!job.refresh) return this.setCell(tableId, rowId, column.id, cell);
+      const merged = mergeRefresh(old, cell, updatedAt);
+      const rule = "signal" in column.config ? column.config.signal : undefined;
+      const changedNow = merged.meta?.changedAt === updatedAt && merged.value;
+      if (rule && changedNow && signalFires(rule, merged.meta?.previous ?? "", merged.value!)) {
+        merged.meta = { ...merged.meta, signalAt: updatedAt };
+        this.setCell(tableId, rowId, column.id, merged);
+        this.o.onSignal?.({ tableId, columnId: column.id, rowId, previous: merged.meta.previous ?? "", value: merged.value!, at: updatedAt });
+        return;
+      }
+      this.setCell(tableId, rowId, column.id, merged);
+    };
 
     try {
       if (column.config.type === "enrich") {

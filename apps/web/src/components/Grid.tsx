@@ -19,6 +19,7 @@ import {
   Type,
   Wand2,
   Webhook,
+  Bell,
   RefreshCw,
   Zap,
 } from "lucide-react";
@@ -35,6 +36,8 @@ export interface GridActions {
   onSelectCell: (rowId: string, columnId: string) => void;
   onRun: (columnId: string, mode: "empty" | "all" | "errors") => void;
   onStop: (columnId: string) => void;
+  /** Re-run now as a scheduled run would: changes are tracked and signals fire. */
+  onRefreshNow: (columnId: string) => void;
   onEditColumn: (column: Column) => void;
   onDeleteColumn: (column: Column) => void;
   onAddColumn: () => void;
@@ -87,6 +90,7 @@ function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunS
           {runnable && !run?.running && item("Run empty rows", Play, () => actions.onRun(column.id, "empty"))}
           {runnable && !run?.running && item("Retry errors", RotateCw, () => actions.onRun(column.id, "errors"))}
           {runnable && !run?.running && item("Re-run every row", RotateCw, () => actions.onRun(column.id, "all"))}
+          {runnable && !run?.running && item("Refresh now", RefreshCw, () => actions.onRefreshNow(column.id))}
           {runnable && run?.running && item("Stop", Square, () => actions.onStop(column.id))}
           {item("Sort A → Z", ArrowDownAZ, () => actions.onSort(column.id, "asc"))}
           {item("Sort Z → A", ArrowUpZA, () => actions.onSort(column.id, "desc"))}
@@ -313,6 +317,11 @@ export function Grid({
                   <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent">
                     <title>Runs automatically on new and changed rows</title>
                   </Zap>
+                )}
+                {"signal" in c.config && c.config.signal && (
+                  <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600">
+                    <title>{`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}`}</title>
+                  </Bell>
                 )}
                 {refresh[c.id] && (
                   <RefreshCw size={11} aria-label={`re-runs ${refresh[c.id]!.every}`} className="shrink-0 text-sky-600">

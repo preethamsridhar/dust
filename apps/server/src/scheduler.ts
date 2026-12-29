@@ -50,6 +50,23 @@ export class Scheduler {
     this.o.store.setRefreshedAt(columnId, this.now());
   }
 
+  /** Re-runs a column now, like a scheduled run (change tracking, signals), and restarts its clock. */
+  runNow(columnId: string): { queued: number } {
+    const col = this.o.store.getColumn(columnId);
+    if (!col) throw new Error("column not found");
+    if ("refresh" in col.config && col.config.refresh) this.o.store.setRefreshedAt(col.id, this.now());
+    return this.o.runner.run(col.tableId, col.id, { mode: "all", rowIds: this.rowsFor(col), refresh: true });
+  }
+
+  /** Rows a re-run should touch: they have the inputs, and the value wasn't typed in by hand. */
+  private rowsFor(col: Column): string[] {
+    const columns = this.o.store.listColumns(col.tableId);
+    return this.o.store
+      .listRows(col.tableId)
+      .filter((r: Row) => !(r.cells[col.id]?.meta?.provider === "manual" && r.cells[col.id]?.value) && ready(col, columns, r))
+      .map((r) => r.id);
+  }
+
   /** Starts every due column; returns the ids of the columns that started. */
   tick(): string[] {
     const now = this.now();
@@ -63,11 +80,7 @@ export class Scheduler {
       }
       if (!isDue(col.lastAt, every, now)) continue;
       if (this.o.runner.status(col.id).running) continue; // try again next tick
-      const columns = this.o.store.listColumns(col.tableId);
-      const rowIds = this.o.store
-        .listRows(col.tableId)
-        .filter((r: Row) => !(r.cells[col.id]?.meta?.provider === "manual" && r.cells[col.id]?.value) && ready(col, columns, r))
-        .map((r) => r.id);
+      const rowIds = this.rowsFor(col);
       this.o.store.setRefreshedAt(col.id, now);
       try {
         if (this.o.runner.run(col.tableId, col.id, { mode: "all", rowIds, refresh: true }).queued) started.push(col.id);

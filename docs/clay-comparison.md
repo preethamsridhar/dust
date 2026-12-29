@@ -48,7 +48,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Scheduled re-runs (hourly, daily, weekly) mark changed values, and a "changed in the last 7 days" filter finds them. No ready-made signal recipes or alerts yet |
+| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. No social listening or topic intent |
 | **Website de-anonymization** | Which companies visit your site | Enterprise per the table (the Growth plan card also lists it) | ⛔ Needs a tracking script and a data vendor; not planned |
 
 ## Outreach
@@ -73,7 +73,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 Dust already covers Clay's core loop: tables, waterfalls, AI research, HTTP API columns and CSV, without a
 platform fee. The biggest gaps, in the order they unlock the most:
 
-1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Next on top of it: ready-made signal recipes (job change, headcount, funding) and alerts.
+1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Signals with presets, a feed and a webhook are built on top of it.
 2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Still to add: Dropcontact, BuiltWith-style deep tech data, more EU phone coverage.
 3. **CRM push** to HubSpot and Salesforce, and a signed inbound webhook URL per table.
 4. **An MCP server,** so coding agents and Claude can read and fill tables.

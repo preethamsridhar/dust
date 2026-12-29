@@ -269,6 +269,62 @@ test("a column can re-run on a schedule, and says what that costs", async ({ pag
   await expect(page.getByRole("columnheader", { name: /Checked/ }).getByLabel("re-runs weekly")).toHaveCount(0);
 });
 
+test("a signal fires when a re-run finds a change, and shows in the feed", async ({ page }) => {
+  await importCsv(page, "Watchlist", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Deliverable");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  await dialog.getByLabel("Use Findymail").uncheck();
+  await dialog.getByLabel("Re-run on a schedule").selectOption("weekly");
+  await dialog.getByLabel("Signal when").selectOption("changed");
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(page.getByRole("columnheader", { name: /Deliverable/ }).getByLabel("signal")).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText("invalid"); // the baseline
+
+  // The input changes, but the column doesn't auto-run: the old answer stays until the next check.
+  await cell(page, 1, 3).dblclick();
+  await page.getByLabel("Edit Email").fill("ada@acme.example");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 1, 4)).toHaveText("invalid");
+
+  await page.getByRole("button", { name: "Deliverable column menu" }).click();
+  const started = Date.now();
+  await page.getByRole("menuitem", { name: "Refresh now" }).click();
+  await expect(cell(page, 1, 4)).toHaveText("no_mail_server");
+  await expect(page.getByRole("status")).toContainText("Signal: Ada Lovelace · Deliverable: invalid → no_mail_server");
+  expect(Date.now() - started, "refresh -> signal on screen").toBeLessThan(3000);
+  await expect(page.getByLabel("1 signals this week")).toBeVisible();
+  await expect(cell(page, 1, 4).getByLabel("changed recently")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Signals/ }).click();
+  const feed = page.getByRole("list", { name: "Signals" });
+  await expect(feed.getByRole("listitem")).toHaveCount(1);
+  await expect(feed).toContainText("Ada Lovelace");
+  await expect(feed).toContainText("invalid → no_mail_server");
+  await feed.getByRole("button").first().click();
+  await expect(page.getByRole("complementary", { name: "Cell details" })).toContainText("It was “invalid”");
+});
+
+test("ready-made signals fill in the column for you", async ({ page }) => {
+  await importCsv(page, "Presets", CSV);
+  await page.getByRole("button", { name: "Add column" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Signal/ }).click();
+  await expect(dialog.getByRole("list", { name: "Ready-made signals" }).getByRole("listitem")).toHaveCount(6);
+  await expect(dialog.getByRole("button", { name: "Add column" })).toBeDisabled();
+  await dialog.getByRole("listitem").filter({ hasText: "Tech stack change" }).click();
+  await expect(dialog.getByLabel("Column name")).toHaveValue("Tech stack");
+  await expect(dialog.getByLabel("Enrichment", { exact: true })).toHaveValue("tech_stack");
+  await expect(dialog.getByLabel("Re-run on a schedule")).toHaveValue("weekly");
+  await expect(dialog.getByLabel("Signal when")).toHaveValue("changed");
+  await dialog.getByRole("button", { name: /^Signal/ }).click();
+  await dialog.getByRole("listitem").filter({ hasText: "Headcount growth" }).click();
+  await expect(dialog.getByLabel("Signal when")).toHaveValue("increased");
+  await expect(dialog.getByLabel("Minimum change in percent")).toHaveValue("10");
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

@@ -15,6 +15,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Run automatically** option on enrichment and AI columns: new rows are enriched as they arrive (from the grid or
   the API), cells re-run when a column they read changes, and auto-run columns chain into each other. Rows without
   the needed inputs wait; hand-typed values are never overwritten; rows that arrive mid-run are queued.
+- **Signals:** six ready-made signals in *Add column → Signal* (job change, new title or promotion, headcount
+  growth of 10%+, new funding round, tech-stack change, in the news). Any scheduled column can have a rule: the value
+  changes, or a number goes up or down by at least N%. Signals go to a feed (sidebar, with a 7-day count), a live
+  toast, and an optional webhook (Settings or `DUST_SIGNAL_WEBHOOK`; only its host is ever shown again; private
+  addresses and redirects are refused; deliveries are queued one at a time and their outcome recorded).
+- **Refresh now** in the column menu re-runs a column on the spot, the way a scheduled run would.
+- A value appearing where a re-run found nothing before (a first funding round) now counts as a change.
 - **New providers:** Prospeo (work email; mobile from LinkedIn) and Findymail (verified work email; US phone from
   LinkedIn; email verification). Apollo now also enriches companies: size, revenue, founded year, HQ, total and
   latest funding, technologies.

@@ -58,12 +58,33 @@ export class Settings {
         keySource: p.keyEnv ? source(p.id, p.keyEnv) : "free",
       })),
       ai: { keySource: source("anthropic", "ANTHROPIC_API_KEY"), model: this.aiModel() },
+      /** Only the host: webhook URLs (Slack's included) are secrets. */
+      signalWebhook: (() => {
+        const url = this.signalWebhook();
+        try {
+          return url ? new URL(url).host : null;
+        } catch {
+          return null;
+        }
+      })(),
+      signalWebhookSource: this.store.getSetting("signal_webhook") ? "settings" : this.env.DUST_SIGNAL_WEBHOOK ? "env" : null,
       /** Names only, for the HTTP column editor. */
       secrets: this.secretNames(),
     };
   }
 
-  update(patch: { keys?: Record<string, string | null>; aiModel?: string | null }) {
+  /** Where signals are POSTed. Settings page wins over DUST_SIGNAL_WEBHOOK. */
+  signalWebhook(): string | undefined {
+    return this.store.getSetting("signal_webhook") ?? (this.env.DUST_SIGNAL_WEBHOOK || undefined);
+  }
+
+  update(patch: { keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }) {
+    if (patch.signalWebhook !== undefined) {
+      const url = patch.signalWebhook?.trim() || null;
+      if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw new Error("signal webhook must be an http:// or https:// URL");
+      if (url && url.length > 2000) throw new Error("signal webhook URL is too long");
+      this.store.setSetting("signal_webhook", url);
+    }
     const allowed = new Set([...providerList().filter((p) => p.keyEnv).map((p) => p.id), "anthropic"]);
     for (const [id, value] of Object.entries(patch.keys ?? {})) {
       if (!allowed.has(id)) throw new Error(`unknown key: ${id}`);

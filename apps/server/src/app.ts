@@ -87,9 +87,16 @@ export function createApp(d: AppDeps) {
 
   api.get("/settings", (c) => c.json(d.settings.describe()));
   api.put("/settings", async (c) => {
-    const patch = await body<{ keys?: Record<string, string | null>; aiModel?: string | null }>(c);
+    const patch = await body<{ keys?: Record<string, string | null>; aiModel?: string | null; signalWebhook?: string | null }>(c);
     bad(() => d.settings.update(patch));
     return c.json(d.settings.describe());
+  });
+
+  // ------------------------------------------------------------ signals
+
+  api.get("/signals", (c) => {
+    const limit = Number(c.req.query("limit") ?? 100);
+    return c.json(d.store.listSignals({ tableId: c.req.query("tableId") || undefined, limit: Number.isFinite(limit) ? limit : 100 }));
   });
 
   // ------------------------------------------------------------ tables
@@ -337,6 +344,16 @@ export function createApp(d: AppDeps) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new HttpError(msg.includes("already running") ? 409 : msg.includes("not found") ? 404 : 400, msg);
     }
+    return c.json(result, 202);
+  });
+
+  api.post("/tables/:id/columns/:colId/refresh", (c) => {
+    const t = table(c.req.param("id"));
+    const col = d.store.getColumn(c.req.param("colId"));
+    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
+    if (!d.scheduler) throw new HttpError(400, "scheduled re-runs are off on this server");
+    if (d.runner.status(col.id).running) throw new HttpError(409, "this column is already running");
+    const result = bad(() => d.scheduler!.runNow(col.id)) as { queued: number };
     return c.json(result, 202);
   });
 

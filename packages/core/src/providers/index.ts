@@ -4,7 +4,7 @@ import type { Provider } from "./types.ts";
 
 export * from "./types.ts";
 export { emailCandidates, isPublicDomain, parseHomepage } from "./free.ts";
-export { isPrivateIp, readTextLimited } from "./net.ts";
+export { isPrivateIp, isSafeHost, readTextLimited } from "./net.ts";
 export { normalizeUrl } from "./paid.ts";
 export { detectTech } from "./tech.ts";
 

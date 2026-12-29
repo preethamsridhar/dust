@@ -127,6 +127,22 @@ hand are never touched, and a server that was off catches up once when it starts
 </tr>
 </table>
 
+### 🔔 Signals: know when something changes
+
+Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
+change** or **in the news**) and Dust adds a column that re-checks every row on a schedule. When a value changes
+the way the rule says, the signal shows up in the **Signals** feed, as a live toast, and is POSTed to your webhook
+(a Slack incoming webhook works as is). The first run is the baseline, so you're only told about real changes.
+Any enrichment, AI or HTTP column can have a signal rule: *the value changes*, or *the number goes up or down by at
+least N%*. **Refresh now** in a column's menu runs a check on the spot.
+
+<table>
+<tr>
+<td width="50%"><img alt="Add column dialog showing six ready-made signals: job change, new title, headcount growth, new funding round, tech stack change, in the news" src="docs/images/signal-presets.png"></td>
+<td width="50%"><img alt="Signals feed listing two changes found by a re-run, each with the person, the column and the old and new value" src="docs/images/signals-feed.png"></td>
+</tr>
+</table>
+
 ### And also
 
 | | |
@@ -221,6 +237,7 @@ never overwritten.
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `PDL_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
 **Backups:** stop the container, or run `sqlite3 dust.db ".backup copy.db"`, and copy the file.
@@ -298,8 +315,10 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Sort, filter and search
 - [x] Auto-run enrichment on new and changed rows
 - [x] HTTP request column (call any API per row)
-- [x] Scheduled re-runs, with changed values marked (the base for job-change and news signals)
-- [ ] More providers: phone numbers, firmographics, tech stack (Prospeo, Findymail, Dropcontact, ...)
+- [x] Scheduled re-runs, with changed values marked
+- [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
+- [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
+- [ ] More providers: Dropcontact, deeper tech-stack data, EU phone coverage
 - [ ] Push results to a CRM (HubSpot, Salesforce) and a signed inbound webhook per table
 - [ ] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history

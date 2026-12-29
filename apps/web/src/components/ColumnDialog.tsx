@@ -1,5 +1,5 @@
-import { isRunnable, REFRESH_EVERY, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
+import { isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
+import { ArrowDown, ArrowUp, Bell, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";
@@ -92,9 +92,13 @@ export function ColumnDialog({
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
   const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
+  const [signalWhen, setSignalWhen] = useState<string>(cfg && "signal" in cfg && cfg.signal ? cfg.signal.when : "");
+  const [signalPct, setSignalPct] = useState(cfg && "signal" in cfg && cfg.signal?.minChangePct ? String(cfg.signal.minChangePct) : "");
+  /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
+  const [pickSignal, setPickSignal] = useState(false);
   const [http, setHttp] = useState<HttpDraft>(() => {
     if (cfg?.type !== "http") return EMPTY_HTTP;
-    const { type: _t, autoRun: _a, refresh: _r, ...rest } = cfg;
+    const { type: _t, autoRun: _a, refresh: _r, signal: _s, ...rest } = cfg;
     return { ...EMPTY_HTTP, ...rest };
   });
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -136,7 +140,33 @@ export function ColumnDialog({
     return "New column";
   }, [kind, recipe, output, op, http.extract]);
 
-  const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly" } : {};
+  const pct = Number(signalPct);
+  const signal: SignalRule | undefined = refresh && signalWhen
+    ? { when: signalWhen as SignalRule["when"], ...(signalWhen !== "changed" && signalPct.trim() && pct > 0 ? { minChangePct: pct } : {}) }
+    : undefined;
+  const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly", ...(signal ? { signal } : {}) } : {};
+
+  const applyPreset = (p: SignalPreset) => {
+    setPickSignal(false);
+    setName(p.name);
+    setRefresh(p.refresh);
+    setSignalWhen(p.signal.when);
+    setSignalPct(p.signal.minChangePct ? String(p.signal.minChangePct) : "");
+    setRunNow(true); // the first run is the baseline later runs compare against
+    if (p.kind === "enrich") {
+      setKind("enrich");
+      changeRecipe(p.recipe);
+      setOutput(p.output);
+      setProviders(providerRows(p.recipe, p.providers));
+      return;
+    }
+    setKind("ai");
+    setWebSearch(p.webSearch);
+    const nameOf = (id?: string) => others.find((c) => c.id === id)?.name;
+    const company = nameOf(guessColumn("company", others)) ?? nameOf(guessColumn("company_name", others)) ?? nameOf(guessColumn("domain", others)) ?? others[0]?.name ?? "Company";
+    const domain = nameOf(guessColumn("domain", others));
+    setPrompt(p.prompt(company, domain && domain !== company ? domain : undefined));
+  };
   const buildConfig = (): ColumnConfig => {
     switch (kind) {
       case "text":
@@ -204,7 +234,7 @@ export function ColumnDialog({
             </label>
           )}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={saving}>
+          <Button variant="primary" onClick={save} disabled={saving || pickSignal}>
             {existing ? "Save" : "Add column"}
           </Button>
         </>
@@ -213,14 +243,14 @@ export function ColumnDialog({
       <ErrorText>{error}</ErrorText>
 
       {!existing && (
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {KINDS.map(({ kind: k, label, icon: Icon, blurb }) => (
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {[...KINDS, { kind: "signal" as const, label: "Signal", icon: Bell, blurb: "Ready-made: job changes, growth, funding, news." }].map(({ kind: k, label, icon: Icon, blurb }) => (
             <button
               key={k}
-              onClick={() => setKind(k)}
+              onClick={() => (k === "signal" ? setPickSignal(true) : (setPickSignal(false), setKind(k)))}
               className={cx(
                 "rounded-lg border p-2.5 text-left transition-colors",
-                kind === k ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400",
+                (k === "signal" ? pickSignal : !pickSignal && kind === k) ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400",
               )}
             >
               <Icon size={16} className="mb-1 text-accent" />
@@ -231,6 +261,29 @@ export function ColumnDialog({
         </div>
       )}
 
+      {pickSignal ? (
+        <div>
+          <p className="mb-2 text-sm text-stone-600">
+            A signal is a column that re-runs on a schedule and alerts you when its value changes the way you care about. Pick one; you can adjust everything on the next step.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2" role="list" aria-label="Ready-made signals">
+            {SIGNAL_PRESETS.map((p) => {
+              const needsKey = p.kind === "ai" ? !meta.ai.keySource : !p.providers.some((id) => meta.providers.find((x) => x.id === id)?.keySource);
+              return (
+                <button key={p.id} role="listitem" onClick={() => applyPreset(p)} className="rounded-lg border border-stone-200 p-3 text-left hover:border-stone-400">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    {p.label}
+                    {needsKey && <Badge tone="amber">needs a key</Badge>}
+                    {p.kind === "enrich" && p.providers.every((id) => meta.providers.find((x) => x.id === id)?.keySource === "free") && <Badge tone="green">free</Badge>}
+                  </div>
+                  <div className="mt-0.5 text-xs leading-snug text-stone-500">{p.description}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+      <>
       <Field label="Column name">
         <input className={inputClass} value={name} placeholder={suggestedName} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -424,8 +477,39 @@ export function ColumnDialog({
                 </span>
               )}
             </span>
+            {refresh && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-stone-200 pt-2">
+                <Bell size={13} className="text-sky-600" />
+                <span className="font-medium text-stone-800">Signal when</span>
+                <div className="w-52">
+                  <Select
+                    aria-label="Signal when"
+                    value={signalWhen}
+                    onChange={setSignalWhen}
+                    options={[{ value: "", label: "Never (just track changes)" }, ...SIGNAL_WHEN.map((w) => ({ value: w.id, label: w.label }))]}
+                  />
+                </div>
+                {(signalWhen === "increased" || signalWhen === "decreased") && (
+                  <label className="flex items-center gap-1 text-stone-600">
+                    by at least
+                    <input
+                      aria-label="Minimum change in percent"
+                      inputMode="decimal"
+                      className={cx(inputClass, "w-16!")}
+                      value={signalPct}
+                      placeholder="0"
+                      onChange={(e) => setSignalPct(e.target.value)}
+                    />
+                    %
+                  </label>
+                )}
+                {signalWhen && <span className="w-full text-xs text-stone-500">Signals show up under Signals in the sidebar and go to the webhook set in Settings.</span>}
+              </div>
+            )}
           </div>
         </div>
+      )}
+      </>
       )}
     </Dialog>
   );

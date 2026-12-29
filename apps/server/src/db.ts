@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Cell, Column, ColumnConfig, ProviderResult, Row, Table } from "@dust/core";
+import type { Cell, Column, ColumnConfig, ProviderResult, Row, Table, SignalItem } from "@dust/core";
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -41,6 +41,18 @@ CREATE TABLE IF NOT EXISTS column_refresh (
   column_id TEXT PRIMARY KEY REFERENCES columns(id) ON DELETE CASCADE,
   last_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS signals (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  column_id TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+  row_id TEXT NOT NULL REFERENCES rows(id) ON DELETE CASCADE,
+  previous TEXT NOT NULL,
+  value TEXT NOT NULL,
+  at TEXT NOT NULL,
+  delivery TEXT
+);
+CREATE INDEX IF NOT EXISTS signals_by_time ON signals(at DESC);
+CREATE INDEX IF NOT EXISTS signals_by_table ON signals(table_id, at DESC);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -246,6 +258,54 @@ export class Store {
 
   setRefreshedAt(columnId: string, at: number) {
     this.db.prepare("INSERT OR REPLACE INTO column_refresh (column_id, last_at) VALUES (?, ?)").run(columnId, at);
+  }
+
+  // ------------------------------------------------------------ signals
+
+  addSignal(s: { tableId: string; columnId: string; rowId: string; previous: string; value: string; at: string }): string {
+    const id = newId("sig");
+    this.db
+      .prepare("INSERT INTO signals (id, table_id, column_id, row_id, previous, value, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(id, s.tableId, s.columnId, s.rowId, s.previous, s.value, s.at);
+    return id;
+  }
+
+  setSignalDelivery(id: string, delivery: string) {
+    this.db.prepare("UPDATE signals SET delivery = ? WHERE id = ?").run(delivery, id);
+  }
+
+  /** Newest first, with the names the feed shows. */
+  listSignals(opts: { tableId?: string; id?: string; limit?: number } = {}): SignalItem[] {
+    const where = opts.id ? "WHERE s.id = ?" : opts.tableId ? "WHERE s.table_id = ?" : "";
+    const args = opts.id ? [opts.id] : opts.tableId ? [opts.tableId] : [];
+    const rows = this.db
+      .prepare(
+        `SELECT s.*, t.name AS table_name, c.name AS column_name, r.cells AS cells
+         FROM signals s JOIN tables t ON t.id = s.table_id JOIN columns c ON c.id = s.column_id JOIN rows r ON r.id = s.row_id
+         ${where} ORDER BY s.at DESC, s.rowid DESC LIMIT ?`,
+      )
+      .all(...args, Math.min(Math.max(opts.limit ?? 100, 1), 5000)) as {
+      id: string; table_id: string; column_id: string; row_id: string; previous: string; value: string; at: string; delivery: string | null;
+      table_name: string; column_name: string; cells: string;
+    }[];
+    // Labels come from each table's first text columns, read once per table.
+    const textCols = new Map<string, string[]>();
+    const labelCols = (tableId: string) => {
+      let ids = textCols.get(tableId);
+      if (!ids) {
+        ids = this.listColumns(tableId).filter((c) => c.type === "text").slice(0, 2).map((c) => c.id);
+        textCols.set(tableId, ids);
+      }
+      return ids;
+    };
+    return rows.map((r) => {
+      const cells = JSON.parse(r.cells) as Record<string, Cell>;
+      const label = labelCols(r.table_id).map((id) => cells[id]?.value?.trim()).filter(Boolean).join(" ").slice(0, 80);
+      return {
+        id: r.id, tableId: r.table_id, tableName: r.table_name, columnId: r.column_id, columnName: r.column_name, rowId: r.row_id,
+        rowLabel: label || "Untitled row", previous: r.previous, value: r.value, at: r.at, delivery: r.delivery,
+      };
+    });
   }
 
   // ------------------------------------------------------------ cache + settings

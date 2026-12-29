@@ -2,7 +2,7 @@
 // these and the web app renders them, so both import from here.
 
 import type { HttpConfig } from "./httpColumn.ts";
-import type { RefreshEvery } from "./refresh.ts";
+import type { RefreshEvery, SignalRule } from "./refresh.ts";
 
 export type ColumnType = "text" | "formula" | "enrich" | "ai" | "http";
 
@@ -34,6 +34,8 @@ export interface EnrichConfig {
   autoRun?: boolean;
   /** Run again on every filled row on this schedule. */
   refresh?: RefreshEvery;
+  /** Record (and send to the webhook) changes from scheduled re-runs that match this rule. */
+  signal?: SignalRule;
 }
 
 export interface AiConfig {
@@ -46,6 +48,8 @@ export interface AiConfig {
   autoRun?: boolean;
   /** Run again on every filled row on this schedule. */
   refresh?: RefreshEvery;
+  /** Record (and send to the webhook) changes from scheduled re-runs that match this rule. */
+  signal?: SignalRule;
 }
 
 export type ColumnConfig =
@@ -96,6 +100,8 @@ export interface CellMeta {
   /** Scheduled re-runs: when the value was last checked, and why the last check kept the old value. */
   checkedAt?: string;
   refreshError?: string;
+  /** A scheduled re-run's change matched the column's signal rule at this time. */
+  signalAt?: string;
 }
 
 export interface Cell {
@@ -124,8 +130,26 @@ export interface TableSnapshot {
   rows: Row[];
 }
 
+/** A scheduled re-run changed a value and the column's signal rule matched. */
+export interface SignalItem {
+  id: string;
+  tableId: string;
+  tableName: string;
+  columnId: string;
+  columnName: string;
+  rowId: string;
+  /** The row's first text values, e.g. "Ada Lovelace". */
+  rowLabel: string;
+  previous: string;
+  value: string;
+  at: string;
+  /** Webhook outcome: "sent", "failed: <why>", or null when no webhook is set. */
+  delivery: string | null;
+}
+
 /** Server -> browser live updates for one table. */
 export type TableEvent =
+  | { type: "signal"; signal: SignalItem }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
   | { type: "run"; columnId: string; done: number; total: number; running: boolean }
   /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */

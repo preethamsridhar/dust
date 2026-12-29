@@ -10,6 +10,8 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [clear, setClear] = useState<Set<string>>(new Set());
   const [model, setModel] = useState(meta.ai.model);
+  const [webhook, setWebhook] = useState("");
+  const [clearWebhook, setClearWebhook] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -20,7 +22,11 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       const patch: Record<string, string | null> = {};
       for (const [id, v] of Object.entries(keys)) if (v.trim()) patch[id] = v.trim();
       for (const id of clear) patch[id] = null;
-      await api.updateSettings({ keys: patch, aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null });
+      await api.updateSettings({
+        keys: patch,
+        aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null,
+        signalWebhook: webhook.trim() ? webhook.trim() : clearWebhook ? null : undefined,
+      });
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -92,6 +98,33 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       <Field label="Default model" hint="Each AI column can override this.">
         <input className={inputClass} value={model} onChange={(e) => setModel(e.target.value)} />
       </Field>
+      <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
+      <div className="mb-3 rounded-lg border border-stone-200 p-3">
+        <div className="mb-1 flex items-center gap-2">
+          <span className="text-sm font-medium">Signal webhook</span>
+          {clearWebhook || !meta.signalWebhook ? (
+            <Badge>not set</Badge>
+          ) : (
+            <Badge tone="blue">{meta.signalWebhookSource === "env" ? "from server env" : "saved here"}: {meta.signalWebhook}</Badge>
+          )}
+          {meta.signalWebhookSource === "settings" && !clearWebhook && (
+            <button className="ml-auto text-xs text-stone-500 hover:text-red-700" onClick={() => setClearWebhook(true)}>
+              Remove
+            </button>
+          )}
+        </div>
+        <p className="mb-2 text-xs text-stone-500">
+          Every signal is POSTed here as JSON with a <code>text</code> line, so a Slack incoming webhook works as is (Zapier, Make and n8n too). Only the host is shown again.
+          Or set DUST_SIGNAL_WEBHOOK on the server.
+        </p>
+        <input
+          className={inputClass}
+          aria-label="Signal webhook URL"
+          placeholder={meta.signalWebhook ? "Paste a new URL to replace it" : "https://hooks.slack.com/services/…"}
+          value={webhook}
+          onChange={(e) => setWebhook(e.target.value)}
+        />
+      </div>
     </Dialog>
   );
 }

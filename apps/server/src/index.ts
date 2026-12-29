@@ -7,6 +7,7 @@ import { Store } from "./db.ts";
 import { EventBus, Runner } from "./runner.ts";
 import { Scheduler } from "./scheduler.ts";
 import { Settings } from "./settings.ts";
+import { SignalHub } from "./signals.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
@@ -25,7 +26,8 @@ if (reset) console.log(`reset ${reset} row(s) left mid-run by the last shutdown`
 
 const settings = new Settings(store);
 const bus = new EventBus();
-const runner = new Runner({ store, settings, bus, makeResearcher: (key) => new ClaudeResearcher(key) });
+const signals = new SignalHub({ store, bus, settings });
+const runner = new Runner({ store, settings, bus, makeResearcher: (key) => new ClaudeResearcher(key), onSignal: (s) => signals.record(s) });
 const scheduler = new Scheduler({ store, runner });
 scheduler.start();
 const app = createApp({ store, settings, runner, bus, scheduler, token, webDir });
