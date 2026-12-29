@@ -38,7 +38,8 @@ func TestExplainAuthError(t *testing.T) {
 		}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
 		defer srv.Close()
-		r, err := NewClaudeResearcher("", option.WithBaseURL(srv.URL), option.WithMaxRetries(0))
+		// The SDK's default retries stay on: a missing key must not be retried like a network error.
+		r, err := NewClaudeResearcher("", option.WithBaseURL(srv.URL))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,5 +122,33 @@ func TestClaudeResearcher(t *testing.T) {
 	status = 401
 	if _, err := r.Research(context.Background(), ResearchRequest{Prompt: "x", Model: "claude-opus-5-5"}); err == nil || !strings.Contains(err.Error(), "rejected the API key") {
 		t.Fatal(err)
+	}
+}
+
+// An overloaded API (529) is still retried: failing fast is only for errors a retry can't fix.
+func TestClaudeResearcherRetriesOverload(t *testing.T) {
+	var mu sync.Mutex
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		n := hits
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			w.Header().Set("retry-after-ms", "10")
+			w.WriteHeader(529)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+	r := must(NewClaudeResearcher("sk-ant-test", option.WithBaseURL(srv.URL)))
+	start := time.Now()
+	out, err := r.Research(context.Background(), ResearchRequest{Prompt: "hi", Model: "claude-opus-5-5"})
+	testutil.Within(t, "one retry after an overload", time.Since(start), testutil.ColdCall)
+	if err != nil || out.Text != "ok" || hits != 2 {
+		t.Fatal(err, out, hits)
 	}
 }

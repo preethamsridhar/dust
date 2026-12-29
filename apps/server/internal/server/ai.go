@@ -97,7 +97,12 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 	}
 	send := func() (*anthropic.BetaMessage, error) {
 		params.Messages = messages
-		msg, err := r.client.Beta.Messages.New(ctx, params)
+		// First try without the SDK's retries: it reports a missing key from inside its HTTP
+		// stack, so it would back off and retry that (about 1.3 s per cell) like a network error.
+		msg, err := r.client.Beta.Messages.New(ctx, params, option.WithMaxRetries(0))
+		if err != nil && retryable(err) && ctx.Err() == nil {
+			msg, err = r.client.Beta.Messages.New(ctx, params)
+		}
 		return msg, ExplainAuthError(err)
 	}
 	msg, err := send()
@@ -134,4 +139,15 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 		}
 	}
 	return ResearchResult{Text: strings.TrimSpace(text.String()), Sources: sources}, nil
+}
+
+// retryable says whether a failed request is worth the SDK's retries: an overload, a rate limit,
+// a server error or a network failure, but never missing credentials or another 4xx.
+func retryable(err error) bool {
+	var apiErr *anthropic.Error
+	if errors.As(err, &apiErr) {
+		s := apiErr.StatusCode
+		return s == http.StatusRequestTimeout || s == http.StatusConflict || s == http.StatusTooManyRequests || s >= 500
+	}
+	return !credentialsError.MatchString(err.Error())
 }
