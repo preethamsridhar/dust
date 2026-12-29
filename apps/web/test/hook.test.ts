@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fastest } from "../../../packages/core/test/timing.ts";
 import { deliveryLine, hookUrl, secretCurl, signingSnippet } from "../src/lib/hook.ts";
 
 describe("inbound webhook helpers", () => {
@@ -21,13 +22,14 @@ describe("inbound webhook helpers", () => {
     expect(s).toContain('"X-Dust-Signature": `t=${t},v1=${sig}`');
   });
 
-  it("describes each delivery in a few words, quickly", () => {
+  it("describes each delivery in a few words, quickly", async () => {
     const base = { at: "2026-12-29T12:00:00.000Z", added: 0, updated: 0, error: null, deliveryId: null };
     expect(deliveryLine({ ...base, status: 202, added: 3, updated: 1 })).toBe("3 added, 1 updated");
     expect(deliveryLine({ ...base, status: 202 })).toBe("nothing to add");
     expect(deliveryLine({ ...base, status: 401, error: "signature doesn't match" })).toBe("refused: signature doesn't match");
-    const t = performance.now();
-    for (let i = 0; i < 10_000; i++) deliveryLine({ ...base, status: 202, added: i });
-    expect(performance.now() - t).toBeLessThan(20);
+    const { ms } = await fastest(() => {
+      for (let i = 0; i < 10_000; i++) deliveryLine({ ...base, status: 202, added: i });
+    });
+    expect(ms).toBeLessThan(20);
   });
 });

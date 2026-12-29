@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Matching rows on a formula column (webhook or MCP `write_rows`) is refused: its values are computed, so nothing ever
+  matched and every delivery added duplicates.
+- The cell panel names values written by an agent or a webhook in words instead of showing `mcp` or `webhook`.
+
 ### Added
 
 - **MCP server** at `/mcp`: Claude Code, Claude Desktop, Cursor and other MCP clients can list, read and write

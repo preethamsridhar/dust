@@ -3,6 +3,7 @@ import type { Cell, Column } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
 import { useState } from "react";
 import type { Meta } from "../lib/api.ts";
+import { sourceName } from "../lib/source.ts";
 import { Badge, Button } from "./ui.tsx";
 
 const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "red" | "stone" }> = {
@@ -30,7 +31,7 @@ export function CellPanel({
 }) {
   const [copied, setCopied] = useState(false);
   const m = cell?.meta;
-  const name = (id: string) => (id === "claude" ? "Claude" : id === "manual" ? "Typed by hand" : (meta.providers.find((p) => p.id === id)?.name ?? id));
+  const name = (id: string) => sourceName(id, meta.providers);
   const isUrl = cell?.value && /^https?:\/\//.test(cell.value);
 
   return (

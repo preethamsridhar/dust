@@ -343,6 +343,7 @@ export function createMcpServer(d: McpDeps): McpServer {
       annotations: WRITE,
     },
     handle((a: { name: string; columns?: string[] }) => {
+      if (!a.name.trim()) throw new ToolError("name is empty");
       const names = a.columns?.length ? a.columns.map((c) => c.trim()) : ["First name", "Last name", "Company domain"];
       const dup = names.find((n, i) => names.findIndex((m) => norm(m) === norm(n)) !== i);
       if (dup) throw new ToolError(`column "${dup}" is listed twice`);
@@ -368,6 +369,7 @@ export function createMcpServer(d: McpDeps): McpServer {
     handle((a: { table: string; rows: Record<string, string | number | boolean | null>[]; match_on?: string; add_columns: boolean }) => {
       const t = findTable(a.table);
       const match = a.match_on ? findColumn(t, a.match_on) : undefined;
+      if (match?.config.type === "formula") throw new ToolError(`${match.name} is a formula column: its values are computed, so rows can't be matched on it. Match on the column it reads instead`);
       const rows = a.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null ? "" : String(v)])));
       return upsertRows(d, t.id, rows, { matchColumnId: match?.id ?? null, addColumns: a.add_columns, provider: "mcp", reason: "rows written over MCP" });
     }),

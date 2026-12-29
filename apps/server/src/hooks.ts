@@ -205,6 +205,7 @@ export class InboundHooks {
     if (colId === null) return null;
     const col = this.o.store.getColumn(colId);
     if (!col || col.tableId !== tableId) throw new HookError(400, "match column not found in this table");
+    if (col.config.type === "formula") throw new HookError(400, `${col.name} is a formula column: its values are computed, so rows can't be matched on it`);
     return col.id;
   }
 }

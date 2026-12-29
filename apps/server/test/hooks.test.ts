@@ -97,6 +97,19 @@ describe("inbound webhook setup", () => {
     const id = await t.table();
     expect((await t.call("POST", `/api/tables/${id}/hook`, { matchColumnId: "col_nope" })).status).toBe(400);
   });
+
+  it("rejects matching on a formula column, whose values can't be written", async () => {
+    const id = await t.table();
+    const cols = (await t.call<{ columns: Column[] }>("GET", `/api/tables/${id}`)).json.columns;
+    const f = await t.call<Column>("POST", `/api/tables/${id}/columns`, { name: "Lower", config: { type: "formula", op: "lower", source: cols[0]!.id } });
+    const started = performance.now();
+    const res = await t.call<{ error: string }>("POST", `/api/tables/${id}/hook`, { matchColumnId: f.json.id });
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toMatch(/formula/);
+    await t.call("POST", `/api/tables/${id}/hook`, {});
+    expect((await t.call("PATCH", `/api/tables/${id}/hook`, { matchColumnId: f.json.id })).status).toBe(400);
+  });
 });
 
 describe("inbound webhook deliveries", () => {

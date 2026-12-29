@@ -255,6 +255,19 @@ describe("MCP server", () => {
     await t.call(c, "create_table", { name: "leads", columns: ["Name"] });
     expect(await t.fail(c, "read_rows", { table: "LEADS" })).toMatch(/2 tables are called/);
   });
+
+  it("refuses a blank table name and matching on a computed column", async () => {
+    t = setup();
+    const c = await t.connect();
+    expect(await t.fail(c, "create_table", { name: "   " })).toMatch(/name is empty/);
+    expect(t.store.listTables()).toHaveLength(0);
+    await t.call(c, "create_table", { name: "Leads", columns: ["Website"] });
+    await t.call(c, "add_column", { table: "Leads", name: "Domain", type: "formula", formula: { op: "domain", source: "Website" } });
+    await t.call(c, "write_rows", { table: "Leads", rows: [{ Website: "acme.example" }] });
+    // Formula values can't be written, so nothing would ever match: every write would add a duplicate.
+    expect(await t.fail(c, "write_rows", { table: "Leads", match_on: "Domain", rows: [{ Website: "acme.example" }] })).toMatch(/Domain is a formula column/);
+    expect((await t.call(c, "read_rows", { table: "Leads" })).total).toBe(1);
+  });
 });
 
 describe("MCP access", () => {
@@ -284,6 +297,19 @@ describe("MCP access", () => {
     t = setup({ allowedHosts: ["dust.internal.example"] });
     expect((await ping(t.app, { host: "dust.internal.example" })).status).toBe(200);
     expect((await ping(t.app, { host: "other.example" })).status).toBe(403);
+  });
+
+  it("refuses bodies over 4 MB, quickly", async () => {
+    t = setup();
+    const big = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(5 * 1024 * 1024) } });
+    const started = performance.now();
+    const res = await t.app.request("http://localhost/mcp", {
+      method: "POST",
+      headers: { host: "localhost:8787", "content-type": "application/json", accept: "application/json, text/event-stream", "content-length": String(big.length) },
+      body: big,
+    });
+    expect(res.status).toBe(413);
+    expect(performance.now() - started).toBeLessThan(250);
   });
 
   it("can be turned off", async () => {
