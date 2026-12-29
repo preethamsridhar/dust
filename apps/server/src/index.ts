@@ -44,11 +44,14 @@ const crm = new CrmPusher({
   salesforceUrl: process.env.DUST_SALESFORCE_API_URL || undefined,
 });
 const hooks = new InboundHooks({ store, runner, bus });
-const app = createApp({ store, settings, runner, bus, scheduler, crm, hooks, token, webDir });
+const mcp = !/^(0|off|false|no)$/i.test(process.env.DUST_MCP ?? "");
+const allowedHosts = (process.env.DUST_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+const app = createApp({ store, settings, runner, bus, scheduler, crm, hooks, token, webDir, mcp, allowedHosts });
 
 const server = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
   console.log(`dust listening on http://${host === "0.0.0.0" ? "localhost" : host}:${info.port}`);
   console.log(`database: ${dbPath}`);
+  if (mcp) console.log(`MCP server: http://${host === "0.0.0.0" ? "localhost" : host}:${info.port}/mcp${token ? " (needs DUST_TOKEN)" : ""}`);
 });
 
 const shutdown = () => {

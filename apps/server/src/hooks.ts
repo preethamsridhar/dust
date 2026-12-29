@@ -7,15 +7,14 @@
 // with every request, so anyone who sees one request can send more).
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { type Cell, type Column, webhookRows } from "@dust/core";
+import { webhookRows } from "@dust/core";
 import type { Store, TableHook } from "./db.ts";
+import { OpsError, upsertRows } from "./ops.ts";
 import type { EventBus, Runner } from "./runner.ts";
 
 export const HOOK_MAX_BYTES = 1024 * 1024;
 const TOLERANCE_MS = 5 * 60_000;
 const OLD_SECRET_MS = 24 * 3600_000;
-const MAX_NEW_COLUMNS = 50;
-const MAX_ROWS = 50_000;
 
 export class HookError extends Error {
   constructor(
@@ -40,7 +39,6 @@ const equal = (a: string, b: string) => {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
-const norm = (v: string) => v.trim().toLowerCase();
 
 export class InboundHooks {
   private now: () => number;
@@ -183,107 +181,18 @@ export class InboundHooks {
   }
 
   private apply(h: TableHook, rows: Record<string, string>[]): DeliveryResult {
-    const { store, runner, bus } = this.o;
-    const tableId = h.tableId;
-    const columns = store.listColumns(tableId);
-    const byKey = new Map<string, Column>();
-    for (const c of columns) byKey.set(norm(c.name), c);
-    for (const c of columns) byKey.set(c.id, c);
-
-    // Which column each field goes to; new ones are only planned until the delivery is known good.
-    const plan = new Map<string, Column | string | null>();
-    const columnsAdded: string[] = [];
-    const ignored: string[] = [];
-    for (const row of rows) {
-      for (const field of Object.keys(row)) {
-        if (plan.has(field)) continue;
-        const col = byKey.get(field) ?? byKey.get(norm(field));
-        if (col && col.config.type !== "formula") {
-          plan.set(field, col);
-        } else if (col || !h.addColumns || !field.trim()) {
-          // Formula columns are computed; unknown fields with new columns off are left out.
-          plan.set(field, null);
-          ignored.push(field);
-        } else {
-          // "Plan" and "plan" in one delivery share one new column.
-          const name = columnsAdded.find((n) => norm(n) === norm(field)) ?? field.trim();
-          if (!columnsAdded.includes(name)) columnsAdded.push(name);
-          plan.set(field, name);
-        }
-      }
-    }
-    if (columnsAdded.length > MAX_NEW_COLUMNS) {
-      throw new HookError(400, `this delivery would add ${columnsAdded.length} new columns (max ${MAX_NEW_COLUMNS}); turn off "add columns" or send fewer fields`);
-    }
-
-    const match = h.matchColumnId ? columns.find((c) => c.id === h.matchColumnId) : undefined;
-    const existing = new Map<string, string>();
-    if (match) {
-      for (const r of store.listRows(tableId)) {
-        const v = r.cells[match.id]?.value;
-        if (v?.trim() && !existing.has(norm(v))) existing.set(norm(v), r.id);
-      }
-    }
-
-    return store.transaction(() => {
-      const made = new Map<string, Column>();
-      for (const name of columnsAdded) made.set(name, store.addColumn(tableId, name, { type: "text" }));
-      const target = (field: string) => {
-        const p = plan.get(field);
-        return typeof p === "string" ? made.get(p)! : (p ?? undefined);
-      };
-
-      const fresh: Record<string, Cell>[] = [];
-      const pending = new Map<string, Record<string, Cell>>();
-      const updates = new Map<string, Map<string, Cell>>();
-      let updated = 0;
-      for (const row of rows) {
-        const cells: Record<string, Cell> = {};
-        let key: string | undefined;
-        for (const [field, raw] of Object.entries(row)) {
-          const col = target(field);
-          const v = raw.trim();
-          if (!col) continue;
-          if (match && col.id === match.id) key = v ? norm(v) : undefined;
-          if (!v) continue; // never clear with a blank
-          cells[col.id] = col.config.type === "text" ? { value: v, status: "done" } : { value: v, status: "done", meta: { provider: "webhook", updatedAt: new Date(this.now()).toISOString() } };
-        }
-        const rowId = key ? existing.get(key) : undefined;
-        if (rowId) {
-          updated++;
-          const into = updates.get(rowId) ?? new Map<string, Cell>();
-          for (const [colId, cell] of Object.entries(cells)) if (colId !== match!.id) into.set(colId, cell);
-          updates.set(rowId, into);
-        } else if (key && pending.has(key)) {
-          updated++;
-          Object.assign(pending.get(key)!, cells);
-        } else {
-          if (!Object.keys(cells).length) continue;
-          fresh.push(cells);
-          if (key) pending.set(key, cells);
-        }
-      }
-
-      const have = store.listRows(tableId).length;
-      if (have + fresh.length > MAX_ROWS) throw new HookError(400, `the table would pass ${MAX_ROWS.toLocaleString("en")} rows`);
-      for (const [rowId, cells] of updates) for (const [colId, cell] of cells) store.setCell(rowId, colId, cell);
-      const added = store.addRows(tableId, fresh).map((r) => r.id);
-
-      queueMicrotask(() => {
-        if (updates.size) {
-          const ids = [...updates.keys()];
-          const changed = runner.recomputeFormulas(tableId, ids);
-          for (const cells of updates.values()) for (const id of cells.keys()) changed.add(id);
-          runner.autoRun(tableId, ids, changed);
-        }
-        if (added.length) {
-          runner.recomputeFormulas(tableId, added);
-          runner.autoRun(tableId, added);
-        }
-        bus.emit(tableId, { type: "reload", reason: "webhook" });
+    try {
+      const { rowIds: _ids, ...result } = upsertRows(this.o, h.tableId, rows, {
+        matchColumnId: h.matchColumnId,
+        addColumns: h.addColumns,
+        provider: "webhook",
+        reason: "webhook",
       });
-      return { added: added.length, updated, columnsAdded, ignored };
-    });
+      return result;
+    } catch (err) {
+      if (err instanceof OpsError) throw new HookError(400, err.message);
+      throw err;
+    }
   }
 
   private require(tableId: string): TableHook {

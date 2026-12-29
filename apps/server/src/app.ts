@@ -9,6 +9,8 @@ import { streamSSE } from "hono/streaming";
 import { PushRequestError, type CrmPusher, type PushRequest } from "./crm.ts";
 import type { Store } from "./db.ts";
 import { HOOK_MAX_BYTES, HookError, type InboundHooks } from "./hooks.ts";
+import { mcpRoute } from "./mcp.ts";
+import { createColumn, OpsError, setCellValue } from "./ops.ts";
 import type { EventBus, Runner, RunMode } from "./runner.ts";
 import type { Scheduler } from "./scheduler.ts";
 import type { Settings } from "./settings.ts";
@@ -27,6 +29,10 @@ export interface AppDeps {
   hooks?: InboundHooks;
   /** When set, every /api call needs `Authorization: Bearer <token>`. */
   token?: string;
+  /** MCP server at /mcp (default on). */
+  mcp?: boolean;
+  /** Extra host names /mcp answers without a token (besides localhost). */
+  allowedHosts?: string[];
   /** Built web app to serve at /, if present. */
   webDir?: string;
 }
@@ -51,7 +57,7 @@ export function createApp(d: AppDeps) {
   const api = new Hono();
 
   app.onError((err, c) => {
-    if (err instanceof HttpError || err instanceof HookError) return c.json({ error: err.message }, err.status);
+    if (err instanceof HttpError || err instanceof HookError || err instanceof OpsError) return c.json({ error: err.message }, err.status);
     console.error(err);
     return c.json({ error: "internal error" }, 500);
   });
@@ -252,21 +258,9 @@ export function createApp(d: AppDeps) {
 
   api.patch("/tables/:id/rows/:rowId", async (c) => {
     const t = table(c.req.param("id"));
-    const row = d.store.getRow(c.req.param("rowId"));
-    if (!row || row.tableId !== t.id) throw new HttpError(404, "row not found");
     const { columnId, value } = await body<{ columnId?: string; value?: string | null }>(c);
-    const col = columnId ? d.store.getColumn(columnId) : undefined;
-    if (!col || col.tableId !== t.id) throw new HttpError(404, "column not found");
-    if (col.config.type === "formula") throw new HttpError(400, "formula cells are computed");
-    const v = value?.trim() ? value : null;
-    // Hand-editing an enriched cell overrides it; keep a note of where it came from.
-    const cell: Cell = { value: v, status: v ? "done" : col.config.type === "text" ? "empty" : "idle", meta: col.config.type === "text" ? undefined : { provider: "manual", updatedAt: new Date().toISOString() } };
-    d.store.setCell(row.id, col.id, cell);
-    d.bus.emit(t.id, { type: "cell", rowId: row.id, columnId: col.id, cell });
-    const changed = d.runner.recomputeFormulas(t.id, [row.id]);
-    changed.add(col.id);
-    d.runner.autoRun(t.id, [row.id], changed);
-    return c.json(d.store.getRow(row.id));
+    if (typeof value !== "string" && value !== null && value !== undefined) throw new HttpError(400, "value must be text or null");
+    return c.json(setCellValue(d, t.id, c.req.param("rowId"), columnId ?? "", value));
   });
 
   // ------------------------------------------------------------ columns
@@ -274,17 +268,7 @@ export function createApp(d: AppDeps) {
   api.post("/tables/:id/columns", async (c) => {
     const t = table(c.req.param("id"));
     const { name, config } = await body<{ name?: string; config?: unknown }>(c);
-    if (!name?.trim()) throw new HttpError(400, "name is empty");
-    const columns = d.store.listColumns(t.id);
-    if (columns.some((col) => col.name.toLowerCase() === name.trim().toLowerCase())) {
-      throw new HttpError(409, "a column with that name already exists");
-    }
-    const cfg = bad(() => validateColumnConfig(config ?? { type: "text" }, columns)) as ReturnType<typeof validateColumnConfig>;
-    const col = d.store.addColumn(t.id, name.trim(), cfg);
-    if ("refresh" in cfg && cfg.refresh) d.scheduler?.reset(col.id);
-    if (cfg.type === "formula") d.runner.recomputeFormulas(t.id);
-    reload(t.id, "column added");
-    return c.json(col, 201);
+    return c.json(createColumn(d, t.id, name, config), 201);
   });
 
   api.patch("/tables/:id/columns/:colId", async (c) => {
@@ -463,6 +447,9 @@ export function createApp(d: AppDeps) {
   });
 
   app.route("/api", api);
+
+  // MCP for Claude and coding agents: same token as /api (see mcp.ts for the no-token rules).
+  if (d.mcp !== false) app.all("/mcp", mcpRoute(d, { token: d.token, allowedHosts: d.allowedHosts }));
 
   // Outside /api: the hook's own secret is the auth, so senders never hold DUST_TOKEN.
   app.post(

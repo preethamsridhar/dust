@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **MCP server** at `/mcp`: Claude Code, Claude Desktop, Cursor and other MCP clients can list, read and write
+  tables (upsert by a key column), add formula, enrichment, AI and HTTP columns by name, run them and wait for the
+  result. Same token as the API; without one it only answers localhost (`DUST_ALLOWED_HOSTS` adds names).
+  `DUST_MCP=off` turns it off. No delete tools; running a column is flagged as spending credits.
 - **Dark theme:** a Light / Dark / System menu at the top right of the header. System follows the OS live; the pick is
   remembered per browser and applied before the first paint, so a dark page never flashes white.
 - **Collapsible menu:** the left menu shrinks to an icon rail (button next to the logo, or Ctrl+B / Cmd+B) so the

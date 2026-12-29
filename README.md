@@ -278,6 +278,32 @@ If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
 
 <img alt="Inbound webhook dialog: matching rows on Email, a Node signing snippet, and recent deliveries including one refused because the signature didn't match" src="docs/images/inbound-webhook.png" width="560">
 
+### Let Claude and coding agents work in your tables (MCP)
+
+Dust is an MCP server too, at `/mcp` on the same port. Connect Claude Code, Claude Desktop, Cursor or any
+MCP client and ask in plain words: *"add these 40 people to my Leads table, find their work emails, and tell me
+which ones failed"*.
+
+```bash
+claude mcp add --transport http dust http://localhost:8787/mcp
+# with DUST_TOKEN set:
+claude mcp add --transport http dust http://localhost:8787/mcp --header "Authorization: Bearer $DUST_TOKEN"
+```
+
+| Tool | What it does |
+| --- | --- |
+| `list_tables`, `describe_table` | Tables, their columns (what each computes or calls) and how full each column is |
+| `read_rows`, `get_cell` | Rows a page at a time with a simple filter; one cell in full, with its source, confidence and waterfall |
+| `create_table`, `write_rows`, `update_cell` | Make a table, add rows or update them by a key column (blanks never clear a value), fix one cell |
+| `list_enrichments`, `add_column` | What can run and which providers have keys; add a formula, enrichment, AI or HTTP column |
+| `run_column`, `run_status` | Run a column on empty, all or failed cells, wait for it, and report filled / empty / failed |
+
+Tables and columns are named the way you see them, and every change goes through the same code as the app, so
+formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or
+columns, and `run_column` is marked as reaching outside services, so clients ask before spending credits.
+Without `DUST_TOKEN`, `/mcp` only answers requests addressed to localhost (so a web page can't reach it through
+DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a reverse proxy, expose `/mcp` too.
+
 ## Configuration
 
 | Variable | Default | What it does |
@@ -286,6 +312,8 @@ If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
 | `PORT` | `8787` | |
 | `DUST_DB` | `data/dust.db` | SQLite file. |
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
+| `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
+| `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
@@ -378,7 +406,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Push rows to HubSpot as contacts or companies
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts
-- [ ] MCP server, so Claude and coding agents can read and fill tables
+- [x] MCP server, so Claude and coding agents can read and fill tables
 - [ ] AI prompt presets and per-cell run history
 - [ ] Credits spent per column and per run
 

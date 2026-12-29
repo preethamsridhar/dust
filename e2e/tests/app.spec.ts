@@ -535,3 +535,27 @@ test("typing in a dialog keeps its focus while the table updates behind it", asy
   await expect(prompt).toHaveValue("Who is {{First name}}?");
   await expect(dialog.getByLabel("Column name")).toHaveValue("Angle");
 });
+
+test("an agent writes rows over MCP and the open table shows them live", async ({ page, request, baseURL }) => {
+  await importCsv(page, "Agent leads", CSV);
+  const tableId = page.url().split("/t/")[1]!;
+  const mcp = (id: number, method: string, params: unknown) =>
+    request.post(`${baseURL}/mcp`, {
+      headers: { accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      data: { jsonrpc: "2.0", id, method, params },
+    });
+  expect((await mcp(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } })).ok()).toBe(true);
+
+  const started = Date.now();
+  const res = await mcp(2, "tools/call", {
+    name: "write_rows",
+    arguments: { table: tableId, match_on: "Website", rows: [{ Website: "globex.example", Title: "Rear Admiral" }, { "First name": "Margaret", Website: "hamilton.example" }] },
+  });
+  const body = (await res.json()) as { result: { structuredContent: { added: number; updated: number; columnsAdded: string[] } } };
+  expect(body.result.structuredContent).toMatchObject({ added: 1, updated: 1, columnsAdded: ["Title"] });
+  // The open tab updates by itself: new row, new column, updated cell.
+  await expect(page.getByText("4 rows · 5 columns")).toBeVisible();
+  await expect(cell(page, 4, 0)).toHaveText("Margaret");
+  await expect(cell(page, 2, 4)).toHaveText("Rear Admiral");
+  expect(Date.now() - started, "MCP write to visible in the browser").toBeLessThan(1500);
+});

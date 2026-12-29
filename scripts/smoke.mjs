@@ -60,6 +60,21 @@ try {
   const deep = await fetch(`${base}/t/anything`);
   if (!(await deep.text()).includes('<div id="root">')) fail("SPA fallback not served");
 
+  // MCP: the bundled SDK answers a real tool call, within budget.
+  const mcp = (id, method, params) =>
+    fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    });
+  const init = await mcp(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } });
+  if (init.status !== 200) fail(`MCP initialize returned ${init.status}: ${await init.text()}`);
+  const mcpStarted = Date.now();
+  const listed = await mcp(2, "tools/call", { name: "list_tables", arguments: {} });
+  const listedText = await listed.text();
+  if (listed.status !== 200 || !listedText.includes("Smoke")) fail(`MCP list_tables: ${listed.status} ${listedText}`);
+  if (Date.now() - mcpStarted > 500) fail(`MCP list_tables took ${Date.now() - mcpStarted}ms (budget 500ms)`);
+
   const missing = await fetch(`${base}/api/nope`);
   if (missing.status !== 404) fail(`unknown API route returned ${missing.status}`);
 
