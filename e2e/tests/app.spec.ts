@@ -47,7 +47,8 @@ test("import a CSV, derive a column, edit a cell and export the result", async (
   expect(Date.now() - started, "edit -> recomputed formula on screen").toBeLessThan(1500);
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export CSV" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export CSV" }).click();
   const file = await download;
   const text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString("utf8"));
   expect(text.split("\r\n")[0]).toBe("First name,Last name,Website,Email,Domain");
@@ -344,7 +345,8 @@ test("push rows to HubSpot, then push again to update them", async ({ page, requ
   const hubspot = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 1}`;
   await importCsv(page, "Pipeline", "First name,Last name,Email,Title\nAda,Lovelace,ada@acme.example,CTO\nGrace,Hopper,,Admiral\n");
 
-  await page.getByRole("button", { name: "Push to HubSpot" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Push to HubSpot" }).click();
   const dialog = page.getByRole("dialog", { name: "Push to HubSpot" });
   // Columns are matched to HubSpot properties by name.
   await expect(dialog.getByLabel("HubSpot property for Email")).toHaveValue("email");
@@ -366,7 +368,8 @@ test("push rows to HubSpot, then push again to update them", async ({ page, requ
   await expect(cell(page, 1, 4)).toHaveText(contacts["ada@acme.example"]!.id);
 
   // The mapping is remembered; pushing again updates the same contact.
-  await page.getByRole("button", { name: "Push to HubSpot" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Push to HubSpot" }).click();
   await expect(dialog.getByLabel("HubSpot property for Title")).toHaveValue("jobtitle");
   await expect(dialog).toContainText("Last push: 1 created, 1 skipped");
   await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
@@ -375,7 +378,8 @@ test("push rows to HubSpot, then push again to update them", async ({ page, requ
 
 test("an outside tool posts signed rows to the table's webhook and they appear live", async ({ page, request }) => {
   await importCsv(page, "Inbound", "Email,First name\nada@acme.example,Ada\n");
-  await page.getByRole("button", { name: "Webhook" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Inbound webhook" }).click();
   const dialog = page.getByRole("dialog", { name: "Inbound webhook" });
   await dialog.getByRole("button", { name: "Turn on the webhook" }).click();
   const url = (await dialog.getByLabel("Webhook URL").textContent())!;

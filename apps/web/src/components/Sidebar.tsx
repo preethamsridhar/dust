@@ -60,7 +60,7 @@ export function Sidebar({
                 onClick={() => onSelect(t.id)}
                 aria-current={t.id === currentId ? "page" : undefined}
                 className={cx(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]",
                   t.id === currentId ? "bg-white font-medium shadow-sm ring-1 ring-stone-200" : "text-stone-700 hover:bg-stone-200/60",
                 )}
               >
@@ -72,7 +72,7 @@ export function Sidebar({
           ))}
         </ul>
       </div>
-      <button onClick={onSignals} className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
+      <button onClick={onSignals} className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
         <Bell size={15} /> Signals
         {signalCount > 0 && (
           <span aria-label={`${signalCount} signals this week`} className="ml-auto rounded-full bg-sky-600 px-1.5 text-[11px] font-medium tabular-nums text-white">
@@ -80,7 +80,7 @@ export function Sidebar({
           </span>
         )}
       </button>
-      <button onClick={onSettings} className="mx-2 mb-2 flex items-center gap-2 rounded-md px-2 py-2 text-sm text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
+      <button onClick={onSettings} className="mx-2 mb-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-stone-600 hover:bg-stone-200/60 hover:text-stone-900">
         <Settings size={15} /> Settings &amp; API keys
       </button>
     </nav>

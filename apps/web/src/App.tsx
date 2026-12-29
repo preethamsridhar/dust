@@ -12,7 +12,7 @@ import { SignalsDialog } from "./components/SignalsDialog.tsx";
 import { describeChange, recentCount } from "./lib/signals.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
-import { Button, Dialog, ErrorText, Field, inputClass } from "./components/ui.tsx";
+import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, setToken, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
 import { applyEvents } from "./lib/state.ts";
@@ -319,7 +319,7 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         {snap ? (
           <>
-            <header className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-4 py-2.5">
+            <header className="flex items-center gap-2 border-b border-stone-200 bg-white px-4 py-2">
               {editingName ? (
                 <input
                   autoFocus
@@ -333,7 +333,7 @@ export function App() {
                   }}
                 />
               ) : (
-                <h1 className="cursor-text truncate text-base font-semibold" title="Click to rename" onClick={() => setEditingName(true)}>
+                <h1 className="cursor-text truncate text-[15px] font-semibold" title="Click to rename" onClick={() => setEditingName(true)}>
                   {snap.table.name}
                 </h1>
               )}
@@ -341,7 +341,7 @@ export function App() {
                 {snap.rows.length} rows · {snap.columns.length} columns
                 {credits > 0 && ` · ${credits} provider credit${credits === 1 ? "" : "s"} used`}
               </span>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {selected.size > 0 && (
                   <Button variant="danger" size="sm" onClick={deleteSelected}>
                     <Trash2 size={13} /> Delete {selected.size}
@@ -353,15 +353,15 @@ export function App() {
                 <Button size="sm" onClick={() => api.runAll(snap.table.id).then(() => toast("Running every enrichment column, left to right.")).catch(handle)} disabled={anyRunning}>
                   {anyRunning ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run all
                 </Button>
-                <Button size="sm" onClick={() => downloadCsv(snap.table.id, snap.table.name).catch(handle)}>
-                  <Download size={13} /> Export CSV
-                </Button>
-                <Button size="sm" onClick={() => setHookOpen(true)}>
-                  <Webhook size={13} /> Webhook
-                </Button>
-                <Button size="sm" onClick={() => setCrmOpen(true)}>
-                  <Send size={13} /> Push to HubSpot
-                </Button>
+                <MenuButton
+                  label="Send"
+                  icon={Send}
+                  items={[
+                    { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
+                    { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen(true) },
+                    { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
+                  ]}
+                />
                 <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
                   <Trash2 size={13} />
                 </Button>

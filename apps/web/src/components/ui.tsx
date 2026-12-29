@@ -1,5 +1,5 @@
-import { X } from "lucide-react";
-import { cloneElement, isValidElement, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { ChevronDown, X, type LucideIcon } from "lucide-react";
+import { cloneElement, isValidElement, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -19,7 +19,7 @@ export function Button({
       {...props}
       className={cx(
         "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" ? "h-7 px-2 text-xs" : "h-8 px-3 text-sm",
+        size === "sm" ? "h-[26px] px-2 text-xs" : "h-7 px-2.5 text-[13px]",
         variant === "primary" && "bg-stone-900 text-white hover:bg-stone-700",
         variant === "secondary" && "border border-stone-300 bg-white text-stone-800 hover:bg-stone-100",
         variant === "ghost" && "text-stone-600 hover:bg-stone-200/70 hover:text-stone-900",
@@ -89,7 +89,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 }
 
 export const inputClass =
-  "h-8 w-full rounded-md border border-stone-300 bg-white px-2 text-sm placeholder:text-stone-400 focus:border-stone-500 focus:outline-none";
+  "h-7 w-full rounded-md border border-stone-300 bg-white px-2 text-[13px] placeholder:text-stone-400 focus:border-stone-500 focus:outline-none";
 
 export function Select({
   value,
@@ -131,4 +131,45 @@ export function Badge({ tone = "stone", children }: { tone?: "stone" | "green" |
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return children ? <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{children}</p> : null;
+}
+
+/** A small button that opens a list of actions. Closes on a pick, a click outside or Escape. */
+export function MenuButton({ label, icon: Icon, items }: { label: string; icon?: LucideIcon; items: { label: string; icon: LucideIcon; onSelect: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Button size="sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {Icon && <Icon size={13} />} {label} <ChevronDown size={12} className="text-stone-400" />
+      </Button>
+      {open && (
+        <div role="menu" aria-label={label} className="absolute top-8 right-0 z-30 w-52 overflow-hidden rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-stone-100"
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+            >
+              <it.icon size={14} className="text-stone-500" /> {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

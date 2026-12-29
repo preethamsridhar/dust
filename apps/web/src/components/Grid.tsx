@@ -29,7 +29,7 @@ import { changedRecently } from "../lib/view.ts";
 import { cx } from "./ui.tsx";
 
 const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
-const ROW_H = 34;
+const ROW_H = 30;
 
 export interface GridActions {
   onEdit: (rowId: string, columnId: string, value: string | null) => void;
@@ -64,7 +64,7 @@ function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunS
     return (
       <button
         role="menuitem"
-        className={cx("flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-stone-100", danger && "text-red-700")}
+        className={cx("flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-stone-100", danger && "text-red-700")}
         onClick={() => {
           setOpen(false);
           fn();
@@ -150,7 +150,7 @@ const GridCell = memo(function GridCell({ row, column, width, active, editing, o
       aria-selected={active}
       style={{ width, minWidth: width, height: ROW_H }}
       className={cx(
-        "flex items-center border-r border-b border-stone-200 px-2 text-sm",
+        "flex items-center border-r border-b border-stone-200 px-2 text-[13px]",
         cell?.status === "running" && "cell-running",
         active && "outline-2 -outline-offset-2 outline-stone-800",
         column.type === "formula" && "bg-stone-50/60 text-stone-600",
@@ -162,7 +162,7 @@ const GridCell = memo(function GridCell({ row, column, width, active, editing, o
         <input
           autoFocus
           aria-label={`Edit ${column.name}`}
-          className="h-full w-full bg-white text-sm outline-none"
+          className="h-full w-full bg-white text-[13px] outline-none"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => onCommit(draft)}
