@@ -35,6 +35,8 @@ type AppDeps struct {
 	// WebDir is the built web app to serve at /, if present.
 	WebDir string
 	// Extra routes mounted outside /api (CRM, webhooks, MCP), added by the packages that own them.
+	// Hooks takes rows POSTed to each table's webhook URL; nil turns webhooks off.
+	Hooks *InboundHooks
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
 
@@ -770,6 +772,7 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 202, map[string]bool{"started": true})
 	})
 
+	a.hookRoutes(mux, api)
 	if d.Mount != nil {
 		d.Mount(mux, api)
 	}
