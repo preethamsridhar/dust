@@ -1,0 +1,80 @@
+package store
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
+)
+
+func sp(s string) *string { return &s }
+
+func TestStore(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "dust.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	tbl, _ := s.CreateTable("Leads")
+	name, _ := s.AddColumn(tbl.ID, "Name", core.ColumnConfig{Type: "text"})
+	email, _ := s.AddColumn(tbl.ID, "Email", core.ColumnConfig{Type: "text"})
+	cells := make([]map[string]core.Cell, 1000)
+	for i := range cells {
+		cells[i] = map[string]core.Cell{name.ID: {Value: sp("Ada"), Status: "done"}}
+	}
+	start := time.Now()
+	rows, err := s.AddRows(tbl.ID, cells)
+	testutil.Within(t, "insert 1,000 rows", time.Since(start), 500*time.Millisecond)
+	if err != nil || len(rows) != 1000 || rows[999].Position != 999 {
+		t.Fatal(err, len(rows))
+	}
+
+	// One cell is changed in place, leaving the row's other cells alone.
+	if err := s.SetCell(rows[0].ID, email.ID, core.Cell{Value: sp("ada@acme.example"), Status: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetRow(rows[0].ID)
+	if *got.Cells[email.ID].Value != "ada@acme.example" || *got.Cells[name.ID].Value != "Ada" {
+		t.Fatal(got.Cells)
+	}
+
+	start = time.Now()
+	all, _ := s.ListRows(tbl.ID)
+	testutil.Within(t, "read 1,000 rows", time.Since(start), 200*time.Millisecond)
+	if len(all) != 1000 {
+		t.Fatal(len(all))
+	}
+
+	// Deleting a column removes its cells; deleting the table removes everything (foreign keys are on).
+	if err := s.DeleteColumn(tbl.ID, email.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.GetRow(rows[0].ID)
+	if _, ok := got.Cells[email.ID]; ok {
+		t.Fatal("cell kept")
+	}
+	if err := s.DeleteTable(tbl.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Count("SELECT COUNT(*) FROM rows"); n != 0 {
+		t.Fatalf("%d rows left", n)
+	}
+
+	// A nested transaction joins the outer one, and an error rolls both back.
+	_ = s.Tx(func(tx *Store) error {
+		_, _ = tx.CreateTable("kept?")
+		return tx.Tx(func(inner *Store) error { return errTest })
+	})
+	if ts, _ := s.ListTables(); len(ts) != 0 {
+		t.Fatal(ts)
+	}
+}
+
+type testErr struct{}
+
+func (testErr) Error() string { return "rolled back" }
+
+var errTest = testErr{}

@@ -262,7 +262,7 @@ type CellRun struct {
 	Status   string   `json:"status"`
 	Value    *string  `json:"value"`
 	Provider string   `json:"provider,omitempty"`
-	Credits  float64  `json:"credits,omitempty"`
+	Credits  *float64 `json:"credits,omitempty"`
 	Error    string   `json:"error,omitempty"`
 	Ms       *float64 `json:"ms,omitempty"`
 }
