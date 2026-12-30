@@ -87,7 +87,7 @@ export function SheetsExportDialog({
       {info && configured && (
         <>
           <p className="mb-3 text-sm text-stone-600">
-            Share the sheet with <strong className="font-medium break-all text-stone-900">{info.email}</strong> as an editor. Every row goes into the tab, with the column names
+            Share the sheet with <strong className="font-medium break-words text-stone-900">{info.email}</strong> as an editor. Every row goes into the tab, with the column names
             first; the tab is created if it doesn&apos;t exist and replaced if it does. Values stay as text, so nothing turns into a formula.
           </p>
           <Field label="Google Sheet link">

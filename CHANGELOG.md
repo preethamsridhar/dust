@@ -22,6 +22,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A lead score rule's points box took the whole row, squeezing the value box to a sliver and running past the
+  dialog's edge.
+- The Google Sheets export dialog no longer breaks the service account's address in the middle of a word.
 - Export to Google Sheets writes first and only then clears what's left of the tab's old content, so a failed
   write never leaves the tab empty. A cell over Google's 50,000-character limit is reported (row and column)
   before anything is sent.
@@ -60,6 +63,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Recorded demos in the README** of the AI formula helper and Google Sheets import and export: GIFs, and the
+  full Playwright videos in `docs/videos`. `pnpm demo:record` re-records them against the built app and the
+  browser tests' stand-ins for Claude and Google (now able to write domain, full-name and lead-score formulas
+  from a table's real columns), checking every step like a test.
 - **Google Sheets import and export:** import a tab as a table from its link (no setup for sheets shared with
   anyone with the link), and write a table into a tab with a Google service account (Settings or
   `DUST_GOOGLE_SERVICE_ACCOUNT`): the tab is created or replaced, values are written as text, and the sheet and

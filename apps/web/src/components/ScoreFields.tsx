@@ -39,7 +39,7 @@ export function ScoreFields({ columns, value, onChange }: { columns: Column[]; v
             )}
             <input
               aria-label={`Rule ${i + 1} points`}
-              className={cx(inputClass, "w-20 shrink-0 text-right tabular-nums")}
+              className={cx(inputClass, "w-20! shrink-0 text-right tabular-nums")}
               inputMode="decimal"
               value={r.points}
               onChange={(e) => set(i, { points: e.target.value })}

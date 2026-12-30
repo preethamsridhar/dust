@@ -167,6 +167,9 @@ then Dust checks it exactly as it would a formula you wrote (every column it nam
 back to Claude once, with what was wrong) and shows what it gives on your first rows. *Use this formula* fills the
 form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`.
 
+<p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="docs/images/demo-formula-helper.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-formula-helper.webm">Full-quality video</a></sub></p>
+
 ### 📗 Google Sheets in and out
 *Import from Google Sheets* (sidebar) turns a tab into a table: paste the sheet's link, and its first row becomes the
 column names. A sheet shared with *anyone with the link* needs no setup at all. For private sheets and for writing,
@@ -175,6 +178,9 @@ and paste the file in Settings (or set `DUST_GOOGLE_SERVICE_ACCOUNT`). Share the
 address, and *Send → Export to Google Sheets* writes the table into a tab: created if it doesn't exist, replaced if it
 does, values kept as text so nothing turns into a formula. Dust remembers the sheet and tab for the next export.
 API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{id}/sheets/export {url?, tab?}`.
+
+<p align="center"><img alt="A sheet of leads imported from its link, then the scored table exported into a new tab of the sheet, Domain and Score columns included" src="docs/images/demo-google-sheets.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-google-sheets.webm">Full-quality video</a></sub></p>
 
 ### 🔔 Signals: know when something changes
 
@@ -472,6 +478,7 @@ Docker build in CI. Tests never call a paid API. The browser tests also assert t
 pnpm test     # unit tests: core and web (Vitest), server (go test)
 pnpm e2e      # browser tests (after pnpm build)
 pnpm smoke    # boots the built server and checks it end to end
+pnpm demo:record  # re-records the README's demo GIFs and videos (after pnpm build)
 ```
 
 ## Roadmap

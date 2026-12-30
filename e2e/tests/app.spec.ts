@@ -904,6 +904,12 @@ test("a lead score adds up points per rule, explains each cell, and updates when
   await rules.getByLabel("Rule 1 test").selectOption({ label: ">" });
   await rules.getByLabel("Rule 1 value").fill("1000");
   await rules.getByLabel("Rule 1 points").fill("30");
+  // A rule fits the dialog: a readable value box, and points that don't run off its edge.
+  const frame = (await dialog.boundingBox())!;
+  const value = (await rules.getByLabel("Rule 1 value").boundingBox())!;
+  const points = (await rules.getByLabel("Rule 1 points").boundingBox())!;
+  expect(value.width, "the value box").toBeGreaterThan(100);
+  expect(points.x + points.width, "the points box's right edge").toBeLessThanOrEqual(frame.x + frame.width);
   await rules.getByRole("button", { name: "Add a rule" }).click();
   await rules.getByLabel("Rule 2 column").selectOption({ label: "Title" });
   await rules.getByLabel("Rule 2 test").selectOption({ label: "contains" });

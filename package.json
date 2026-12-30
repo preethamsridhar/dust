@@ -17,6 +17,7 @@
     "test:ci": "pnpm --filter @dust/core --filter @dust/server --filter @dust/web test:ci",
     "e2e": "pnpm --filter @dust/e2e test",
     "typecheck": "pnpm -r typecheck",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "demo:record": "pnpm --filter @dust/e2e demo:record"
   }
 }

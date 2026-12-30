@@ -1,11 +1,24 @@
 // A stand-in Google: the OAuth token endpoint, the Sheets API calls Dust makes and the public CSV
 // export, for one spreadsheet, "sheet123", so Google Sheets import and export are tested without a
-// Google account. GET /debug/tab?title=… shows what a tab holds.
+// Google account. GET /debug/tab?title=… shows what a tab holds, and GET /view?tab=… shows it as a
+// page (plainly labelled a stand-in) for recorded demos. A JSON file of {"Tab": [[...rows]]} given as
+// the second argument replaces the default tabs, and FAKE_DELAY_MS slows every answer down.
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-const tabs = new Map<string, string[][]>([
-  ["Leads", [["Name", "Company"], ["Ada Lovelace", "Analytical Engines"], ["Grace Hopper", "Compilers Inc"]]],
-]);
+const seed = process.argv[3] ? (JSON.parse(readFileSync(process.argv[3], "utf8")) as Record<string, string[][]>) : null;
+const tabs = new Map<string, string[][]>(
+  Object.entries(seed ?? { Leads: [["Name", "Company"], ["Ada Lovelace", "Analytical Engines"], ["Grace Hopper", "Compilers Inc"]] }),
+);
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const view = (active: string) => {
+  const rows = tabs.get(active) ?? [];
+  const width = Math.max(1, ...rows.map((r) => r.length));
+  const letters = Array.from({ length: width }, (_, i) => String.fromCharCode(65 + i));
+  const tabsBar = [...tabs.keys()].map((t) => `<a class="tab${t === active ? " on" : ""}" href="/view?tab=${encodeURIComponent(t)}">${esc(t)}</a>`).join("");
+  const body = rows.map((r, i) => `<tr><th>${i + 1}</th>${letters.map((_, j) => `<td${i === 0 ? ' class="h"' : ""}>${esc(r[j] ?? "")}</td>`).join("")}</tr>`).join("");
+  return `<!doctype html><meta charset=utf-8><title>Stand-in spreadsheet</title><style>body{margin:0;font:13px system-ui,sans-serif;color:#1c1917;background:#fafaf9}header{padding:14px 20px;border-bottom:1px solid #e7e5e4;background:#fff;display:flex;gap:12px;align-items:center}header b{font-size:15px}header span{font-size:12px;color:#78716c;background:#f5f5f4;border:1px solid #e7e5e4;border-radius:4px;padding:2px 6px}table{border-collapse:collapse;margin:16px 20px;background:#fff}td,th{border:1px solid #e7e5e4;padding:6px 12px;min-width:110px;text-align:left;white-space:nowrap}th{background:#f5f5f4;color:#78716c;font-weight:500;min-width:30px}td.h{font-weight:600}nav{padding:0 20px;display:flex;gap:4px}.tab{padding:6px 12px;border:1px solid #e7e5e4;border-bottom:0;border-radius:6px 6px 0 0;color:#57534e;text-decoration:none;background:#f5f5f4}.tab.on{background:#fff;color:#1c1917;font-weight:600}</style><header><b>Lead lists</b><span>stand-in spreadsheet for this demo, not Google</span></header><table><tr><th></th>${letters.map((l) => `<th>${l}</th>`).join("")}</tr>${body}</table><nav>${tabsBar}</nav>`;
+};
 const json = (res: import("node:http").ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -20,6 +33,11 @@ createServer(async (req, res) => {
   const body = Buffer.concat(chunks).toString();
   const path = url.pathname;
   if (path === "/health") return res.end("ok");
+  if (path === "/view") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return res.end(view(url.searchParams.get("tab") ?? [...tabs.keys()][0]!));
+  }
+  await new Promise((r) => setTimeout(r, Number(process.env.FAKE_DELAY_MS ?? 0)));
   if (path === "/debug/tab") return json(res, 200, tabs.get(url.searchParams.get("title") ?? "") ?? null);
   if (path === "/token") {
     const form = new URLSearchParams(body);
