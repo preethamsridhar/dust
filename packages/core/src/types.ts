@@ -78,6 +78,11 @@ export interface AiConfig {
   effort?: "low" | "medium" | "high";
   /** false: don't ask the model for the reasoning kept with each cell (it is on by default). */
   reasoning?: false;
+  /**
+   * Remember what each cell found: a re-run is shown the last answer and reports what changed (an
+   * account agent), and "NO CHANGE" keeps the cell as it is.
+   */
+  memory?: boolean;
   /** Run by itself on new rows, and again when a column the prompt reads changes. */
   autoRun?: boolean;
   /** Run again on every filled row on this schedule. */

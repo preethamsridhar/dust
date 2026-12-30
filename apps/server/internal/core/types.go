@@ -59,6 +59,9 @@ type ColumnConfig struct {
 	Effort    string
 	// NoReasoning stops asking the model for the reasoning kept with each cell (JSON "reasoning": false).
 	NoReasoning bool
+	// Memory shows a re-run what the cell found last time, so it reports what changed (an account
+	// agent); "NO CHANGE" keeps the cell as it is.
+	Memory bool
 
 	// http
 	Method  string
@@ -100,6 +103,7 @@ type rawConfig struct {
 	Model         string            `json:"model,omitempty"`
 	Effort        string            `json:"effort,omitempty"`
 	Reasoning     *bool             `json:"reasoning,omitempty"`
+	Memory        bool              `json:"memory,omitempty"`
 	Method        string            `json:"method,omitempty"`
 	URL           *string           `json:"url,omitempty"`
 	Headers       []HTTPHeader      `json:"headers,omitempty"`
@@ -167,12 +171,13 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			Model     string        `json:"model,omitempty"`
 			Effort    string        `json:"effort,omitempty"`
 			Reasoning *bool         `json:"reasoning,omitempty"`
+			Memory    bool          `json:"memory,omitempty"`
 			AutoRun   bool          `json:"autoRun,omitempty"`
 			Refresh   string        `json:"refresh,omitempty"`
 			Signal    *SignalRule   `json:"signal,omitempty"`
 			Budget    *float64      `json:"budget,omitempty"`
 			When      *RunCondition `json:"when,omitempty"`
-		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.Memory, c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	case "http":
 		headers := c.Headers
 		if headers == nil {
@@ -225,8 +230,8 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source), ScoreRules: r.Rules,
 		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
-		NoReasoning: r.Reasoning != nil && !*r.Reasoning,
-		Method:      r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
+		NoReasoning: r.Reasoning != nil && !*r.Reasoning, Memory: r.Memory,
+		Method: r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
 		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget, When: r.When,
 		LookupTable: r.Table, LookupKey: r.Key, LookupMatch: r.Match, LookupReturn: r.Return,
 	}

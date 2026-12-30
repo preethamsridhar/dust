@@ -280,7 +280,8 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			"preset": {"type": "string", "description": "A preset id from list_enrichments' ai_presets; used when there's no prompt"},
 			"web_search": {"type": "boolean", "description": "Default: true, or the preset's choice"},
 			"model": {"type": "string"},
-			"effort": {"type": "string", "enum": ["low", "medium", "high"]}}},
+			"effort": {"type": "string", "enum": ["low", "medium", "high"]},
+			"memory": {"type": "boolean", "description": "Remember what each cell found: re-runs are shown the last answer and report what changed, and NO CHANGE keeps the cell (an account agent; give it a schedule)"}}},
 		"http": {"type": "object", "required": ["url"], "properties": {
 			"url": {"type": "string"},
 			"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "description": "Default: GET"},
@@ -541,6 +542,9 @@ func (m *mcpTools) describeColumn(col *core.Column, columns []core.Column, rows 
 		out["prompt"], out["web_search"] = cfg.Prompt, cfg.WebSearch
 		set("model", cfg.Model)
 		set("effort", cfg.Effort)
+		if cfg.Memory {
+			out["memory"] = true
+		}
 	case "http":
 		out["method"], out["url"] = cfg.Method, cfg.URL
 		set("extract", cfg.Extract)
@@ -1131,6 +1135,9 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 			webSearch = w
 		}
 		config = extra(map[string]any{"type": "ai", "prompt": prompt, "webSearch": webSearch})
+		if m, _ := ai["memory"].(bool); m {
+			config["memory"] = true
+		}
 		if ai.has("model") {
 			config["model"] = ai.str("model")
 		}

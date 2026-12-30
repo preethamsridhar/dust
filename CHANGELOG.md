@@ -106,6 +106,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **AI columns that remember** (the first part of account agents): *Remember what it found* shows a re-run the
+  cell's last answer and when it was found, and asks what changed. An answer of NO CHANGE keeps the cell, its sources
+  and its history as they are, so scheduled re-runs of an account list only change what really changed. Also over
+  the API (`"memory": true`) and MCP (`add_column` with `ai.memory`).
 - **Export to Snowflake**: *Send → Export to Snowflake* (or `dust export-snowflake <table> [--to schema.table]`)
   mirrors a table into Snowflake through its SQL API, signed in with key-pair authentication (no driver, no password
   stored). Settings takes the connection (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH`) and a private key, and

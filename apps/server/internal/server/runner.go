@@ -1056,15 +1056,37 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 		if model == "" {
 			model = r.o.Settings.AIModel()
 		}
+		prompt := core.RenderTemplate(cfg.Prompt, values)
+		// An agent column remembers: a cell it filled before is researched again from what it found.
+		remembered := cfg.Memory && old != nil && old.Str() != ""
+		if remembered {
+			at := ""
+			if old.Meta != nil {
+				at = first(old.Meta.CheckedAt, old.Meta.UpdatedAt)
+			}
+			prompt = core.MemoryPrompt(prompt, old.Str(), at)
+		}
 		callStart := time.Now()
 		var out ResearchResult
 		err := r.limiter(ctx, "ai", func() error {
 			var err error
-			out, err = researcher.Research(ctx, ResearchRequest{Prompt: core.RenderTemplate(cfg.Prompt, values), WebSearch: cfg.WebSearch, Model: model, Effort: cfg.Effort, Reasoning: !cfg.NoReasoning})
+			out, err = researcher.Research(ctx, ResearchRequest{Prompt: prompt, WebSearch: cfg.WebSearch, Model: model, Effort: cfg.Effort, Reasoning: !cfg.NoReasoning})
 			return err
 		})
 		if err != nil {
 			fail(err)
+			return
+		}
+		if remembered && core.IsNoChange(out.Text) {
+			// Nothing new: the cell keeps its answer and sources, checked now.
+			m := core.CellMeta{}
+			if old.Meta != nil {
+				m = *old.Meta
+			}
+			m.CheckedAt, m.RefreshError = updatedAt, ""
+			m.Reasoning = out.Reasoning
+			m.Attempts = []core.Attempt{{Provider: "claude", Outcome: "hit", Ms: msSince(callStart)}}
+			put(core.Cell{Status: "done", Value: old.Value, Meta: &m})
 			return
 		}
 		miss := out.Text == "" || notFound.MatchString(out.Text)

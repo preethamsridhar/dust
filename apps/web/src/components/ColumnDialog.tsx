@@ -1,5 +1,5 @@
 import { AI_PRESETS, buildSignal, championChoice, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
-import { ArrowDown, ArrowUp, Bell, Bookmark, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
+import { ArrowDown, ArrowUp, Bell, Bookmark, Calculator, Globe, History, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";
 import { SavedColumnFields } from "./SavedColumnFields.tsx";
@@ -106,6 +106,7 @@ export function ColumnDialog({
   const [effort, setEffort] = useState(cfg?.type === "ai" ? (cfg.effort ?? "") : "");
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
   const [reasoning, setReasoning] = useState(cfg?.type === "ai" ? cfg.reasoning !== false : true);
+  const [memory, setMemory] = useState(cfg?.type === "ai" ? Boolean(cfg.memory) : false);
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
   const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
   const [signalWhen, setSignalWhen] = useState<string>(cfg && "signal" in cfg && cfg.signal ? cfg.signal.when : "");
@@ -269,6 +270,7 @@ export function ColumnDialog({
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
           ...(reasoning ? {} : { reasoning: false as const }),
+          ...(memory ? { memory: true } : {}),
         };
       case "http":
         return { type: "http", ...http, autoRun, ...schedule, ...keep };
@@ -564,6 +566,16 @@ export function ColumnDialog({
           <label className="mb-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={reasoning} onChange={(e) => setReasoning(e.target.checked)} />
             <Lightbulb size={14} className="text-stone-500" /> Keep the model's reasoning with each cell
+          </label>
+          <label className="mb-3 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={memory} onChange={(e) => setMemory(e.target.checked)} />
+            <History size={14} className="mt-0.5 shrink-0 text-stone-500" />
+            <span>
+              Remember what it found
+              <span className="block text-xs text-stone-500">
+                Re-runs see the last answer and report what changed, or keep the cell when nothing did: an account agent, with a schedule below.
+              </span>
+            </span>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Effort" hint="Lower is faster and cheaper per row.">
