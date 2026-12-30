@@ -16,7 +16,7 @@ const SIGNATURES: Signature[] = [
   { name: "Segment", html: /cdn\.segment\.com|segment\.io\/analytics/i },
   { name: "Mixpanel", html: /cdn\.mxpnl\.com|cdn4\.mxpnl\.com/i },
   { name: "Amplitude", html: /cdn\.amplitude\.com|amplitude\.com\/libs/i },
-  { name: "PostHog", html: /[a-z.]*posthog\.com\/static\/array\.js|posthog\.init\(/i },
+  { name: "PostHog", html: /posthog\.com\/static\/array\.js|posthog\.init\(/i },
   { name: "Heap", html: /cdn\.heapanalytics\.com|heap\.load\(/i },
   { name: "Hotjar", html: /static\.hotjar\.com/i },
   { name: "FullStory", html: /fullstory\.com\/s\/fs\.js|edge\.fullstory\.com/i },
@@ -64,11 +64,17 @@ const SIGNATURES: Signature[] = [
   { name: "Fastly", header: ["x-served-by", /cache-/i] },
 ];
 
+// The page is lowercased once and matched case-sensitively: V8 scans a lowercase literal far faster
+// than a case-insensitive pattern, and every pattern here is plain text, classes and escapes of
+// lowercase letters, so lowercasing its source keeps its meaning.
+const LOWER = new Map(SIGNATURES.filter((s) => s.html).map((s) => [s, new RegExp(s.html!.source.toLowerCase())]));
+
 /** Technology names found on a page, sorted alphabetically. */
 export function detectTech(html: string, headers: Headers): string[] {
   const found = new Set<string>();
+  const page = html.toLowerCase();
   for (const s of SIGNATURES) {
-    if (s.html?.test(html)) found.add(s.name);
+    if (s.html && LOWER.get(s)!.test(page)) found.add(s.name);
     if (s.header) {
       const v = headers.get(s.header[0]);
       if (v && s.header[1].test(v)) found.add(s.name);
