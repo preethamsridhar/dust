@@ -1,4 +1,4 @@
-import { isRunnable, type Column, type TableCredits, type TableEvent } from "@dust/core";
+import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
 import { Coins, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
@@ -25,9 +25,10 @@ import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./comp
 import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
 import { applyEvents } from "./lib/state.ts";
-import { applyView, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "./lib/view.ts";
+import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
+import { SavedViews } from "./components/SavedViews.tsx";
 
-const tableFromHash = () => location.hash.match(/^#\/t\/([\w-]+)/)?.[1] ?? null;
+const tableFromHash = () => parseHash(location.hash).tableId;
 
 interface Toast {
   id: number;
@@ -93,6 +94,9 @@ export function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [editingName, setEditingName] = useState(false);
   const [view, setViewState] = useState<View>(() => (currentId ? loadView(currentId) : EMPTY_VIEW));
+  // The saved view the address names (#/t/<table>/v/<view>), and the one last applied from it.
+  const [savedViewId, setSavedViewId] = useState<string | null>(() => parseHash(location.hash).viewId);
+  const appliedView = useRef<string | null>(null);
   // Typing in search stays responsive on big tables: the grid catches up a frame later.
   const deferredView = useDeferredValue(view);
   const setView = useCallback(
@@ -136,7 +140,11 @@ export function App() {
   }, [snap]);
 
   useEffect(() => {
-    const onHash = () => setCurrentId(tableFromHash());
+    const onHash = () => {
+      const h = parseHash(location.hash);
+      setCurrentId(h.tableId);
+      setSavedViewId(h.viewId);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -236,6 +244,36 @@ export function App() {
 
   const viewRows = useMemo(() => (snap ? applyView(snap.rows, snap.columns, deferredView) : []), [snap, deferredView]);
   const filtered = isFiltered(deferredView);
+  const shownColumns = useMemo(() => (snap ? visibleColumns(snap.columns, deferredView) : []), [snap, deferredView]);
+  const activeSaved = (savedViewId && snap?.views?.find((v) => v.id === savedViewId)) || null;
+
+  /** Puts a saved view (or none) in the address, without adding a history entry. */
+  const openSaved = useCallback((tableId: string, viewId: string | null) => {
+    history.replaceState(null, "", viewId ? `#/t/${tableId}/v/${viewId}` : `#/t/${tableId}`);
+    appliedView.current = viewId ? `${tableId}:${viewId}` : null;
+    setSavedViewId(viewId);
+  }, []);
+  const applySaved = useCallback(
+    (v: SavedView) => {
+      setView(normalizeView(v.view));
+      openSaved(v.tableId, v.id);
+    },
+    [setView, openSaved],
+  );
+
+  // A link to a saved view: apply it once the table (and its views) has loaded.
+  useEffect(() => {
+    if (!snap || !savedViewId || snap.table.id !== currentId) return;
+    const key = `${snap.table.id}:${savedViewId}`;
+    if (appliedView.current === key) return;
+    const saved = snap.views?.find((v) => v.id === savedViewId);
+    if (saved) {
+      applySaved(saved);
+    } else {
+      openSaved(snap.table.id, null);
+      toast("That saved view no longer exists: showing the whole table.", "error");
+    }
+  }, [snap, savedViewId, currentId, applySaved, openSaved, toast]);
   const anyRunning = snap ? Object.values(snap.runs).some((r) => r.running) : false;
 
   const actions: GridActions = useMemo(
@@ -267,6 +305,7 @@ export function App() {
           .catch(handle);
       },
       onEditColumn: (column) => setColumnDialog({ existing: column }),
+      onHideColumn: (column) => setView({ ...view, hidden: [...view.hidden.filter((h) => h !== column.id), column.id] }),
       onBudget: (column) => setBudgetFor(column),
       onPromptHistory: (column) => setPromptFor(column),
       onDeleteColumn: (column) => {
@@ -441,13 +480,54 @@ export function App() {
                 <ThemeMenu pref={themePref} theme={theme} onChange={changeTheme} />
               </div>
             </header>
-            {snap.columns.length > 0 && <ViewBar view={view} onChange={setView} columns={snap.columns} shown={viewRows.length} total={snap.rows.length} />}
+            {snap.columns.length > 0 && (
+              <ViewBar
+                view={view}
+                onChange={setView}
+                columns={snap.columns}
+                shown={viewRows.length}
+                total={snap.rows.length}
+                views={
+                  <SavedViews
+                    views={snap.views ?? []}
+                    activeId={activeSaved?.id ?? null}
+                    modified={Boolean(activeSaved) && !sameView(view, normalizeView(activeSaved!.view))}
+                    columns={snap.columns}
+                    onApply={applySaved}
+                    onSaveNew={async (name) => {
+                      const saved = await api.createView(snap.table.id, name, view);
+                      await loadSnap(snap.table.id);
+                      openSaved(snap.table.id, saved.id);
+                      toast(`View saved: ${name}. Copy its link from the Views menu to share it.`);
+                    }}
+                    onUpdate={async () => {
+                      await api.updateView(snap.table.id, activeSaved!.id, { view });
+                      await loadSnap(snap.table.id);
+                      toast(`${activeSaved!.name} updated.`);
+                    }}
+                    onDelete={async () => {
+                      await api.deleteView(snap.table.id, activeSaved!.id);
+                      openSaved(snap.table.id, null);
+                      await loadSnap(snap.table.id);
+                      toast(`${activeSaved!.name} deleted.`);
+                    }}
+                    onCopyLink={() => {
+                      const link = viewLink(location.href, snap.table.id, activeSaved!.id);
+                      void navigator.clipboard?.writeText(link).then(
+                        () => toast(`Link to ${activeSaved!.name} copied.`),
+                        () => toast(link),
+                      );
+                    }}
+                  />
+                }
+              />
+            )}
             <div className="flex min-h-0 flex-1">
               {snap.columns.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
               ) : (
                 <Grid
-                  columns={snap.columns}
+                  columns={shownColumns}
                   rows={viewRows}
                   runs={snap.runs}
                   spent={tableCredits?.columns}

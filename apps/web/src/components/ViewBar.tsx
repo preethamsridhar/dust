@@ -1,6 +1,6 @@
 import type { Column } from "@dust/core";
-import { ArrowDownAZ, ArrowUpZA, Filter as FilterIcon, Plus, Search, X } from "./icons.tsx";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDownAZ, ArrowUpZA, EyeOff, Filter as FilterIcon, Plus, Search, X } from "./icons.tsx";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EMPTY_VIEW, FILTER_OPS, type Filter, type FilterOp, type View } from "../lib/view.ts";
 import { Button, cx, inputClass } from "./ui.tsx";
 
@@ -13,12 +13,15 @@ export function ViewBar({
   columns,
   shown,
   total,
+  views,
 }: {
   view: View;
   onChange: (v: View) => void;
   columns: Column[];
   shown: number;
   total: number;
+  /** The saved views menu, shown first. */
+  views?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -41,10 +44,12 @@ export function ViewBar({
     if (first) onChange({ ...view, filters: [...view.filters, { columnId: first.id, op: "contains", value: "" }] });
   };
   const sortColumn = view.sort && columns.find((c) => c.id === view.sort!.columnId);
-  const dirty = view.search !== "" || view.filters.length > 0 || view.sort !== null;
+  const hiddenCount = view.hidden.filter((id) => columns.some((c) => c.id === id)).length;
+  const dirty = view.search !== "" || view.filters.length > 0 || view.sort !== null || hiddenCount > 0;
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-4 py-1.5">
+      {views}
       <label className="relative">
         <Search size={13} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-stone-400" />
         <input
@@ -131,6 +136,16 @@ export function ViewBar({
           Sorted by {sortColumn.name}
           <button aria-label="Clear sort" className="rounded p-0.5 text-stone-500 hover:bg-amber-100 hover:text-stone-900" onClick={() => onChange({ ...view, sort: null })}>
             <X size={12} />
+          </button>
+        </span>
+      )}
+
+      {hiddenCount > 0 && (
+        <span className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-stone-50 pr-1 pl-2 text-xs text-stone-700">
+          <EyeOff size={13} />
+          {hiddenCount} hidden column{hiddenCount === 1 ? "" : "s"}
+          <button aria-label="Show all columns" className="rounded px-1 py-0.5 text-stone-500 hover:bg-stone-200 hover:text-stone-900" onClick={() => onChange({ ...view, hidden: [] })}>
+            Show all
           </button>
         </span>
       )}

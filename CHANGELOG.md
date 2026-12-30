@@ -25,6 +25,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Saved views:** hide columns from their menu, then save the search, filters, sort and hidden columns as a named
+  view from the **Views** menu. Views are kept with the table, so everyone using this Dust sees them; each has a
+  link (`#/t/<table>/v/<view>`) that opens the table with it applied. A changed view shows "(edited)" until you save
+  the changes into it. API: `GET/POST /api/tables/{id}/views`, `PATCH/DELETE /api/tables/{id}/views/{viewId}`; the
+  table snapshot carries its views, and open tabs pick up changes live. 50 views a table at most.
 - **AI reasoning and prompt versions:** an AI cell keeps the model's reasoning (its summarized thinking), shown in
   the cell panel; a column can turn it off ("Keep the model's reasoning", `reasoning: false`). Every change to an AI
   column's prompt, model, effort or web search is saved as a version: **Prompt history** in the column menu lists them

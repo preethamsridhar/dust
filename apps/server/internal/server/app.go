@@ -355,7 +355,11 @@ func NewApp(d AppDeps) http.Handler {
 		if a.Scheduler != nil {
 			refresh = a.Scheduler.Info(t.ID)
 		}
-		return WriteJSON(w, 200, map[string]any{"table": t, "columns": columns, "rows": rows, "runs": runs, "refresh": refresh})
+		views, err := a.Store.ListViews(t.ID)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 200, map[string]any{"table": t, "columns": columns, "rows": rows, "runs": runs, "refresh": refresh, "views": views})
 	})
 
 	// Provider credits the table's columns have spent: totals per column and provider, and the
@@ -694,6 +698,12 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		return WriteJSON(w, 200, updated)
 	})
+
+	// Saved views: named search, filter, sort and hidden-column sets, shared by link.
+	api("GET /tables/{id}/views", a.listViews)
+	api("POST /tables/{id}/views", a.createView)
+	api("PATCH /tables/{id}/views/{viewId}", a.updateView)
+	api("DELETE /tables/{id}/views/{viewId}", a.deleteView)
 
 	// An AI column's prompt versions, newest first, with how many cells each one filled.
 	api("GET /tables/{id}/columns/{colId}/prompts", a.promptVersions)

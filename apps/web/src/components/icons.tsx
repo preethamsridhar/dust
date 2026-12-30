@@ -24,6 +24,8 @@ import {
   FlashIcon,
   Globe02Icon,
   BulbIcon,
+  ViewIcon,
+  ViewOffIcon,
   HistoryIcon,
   Key01Icon,
   LinkSquare02Icon,
@@ -95,6 +97,8 @@ export const CircleCheck = make(CheckmarkCircle02Icon, "CircleCheck");
 export const CircleSlash = make(UnavailableIcon, "CircleSlash");
 export const Coins = make(Coins01Icon, "Coins");
 export const Copy = make(Copy01Icon, "Copy");
+export const Eye = make(ViewIcon, "Eye");
+export const EyeOff = make(ViewOffIcon, "EyeOff");
 export const Download = make(Download04Icon, "Download");
 export const ExternalLink = make(LinkSquare02Icon, "ExternalLink");
 export const FileUp = make(FileImportIcon, "FileUp");

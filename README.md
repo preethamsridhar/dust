@@ -196,6 +196,7 @@ leads are left alone, because Salesforce won't update them.
 | 🪄 **Auto-run** | Columns can enrich new rows by themselves, and re-run when their inputs change. Blank rows wait until they have what the column needs. |
 | 🔁 **Resilient runs** | Rate limits and server errors are retried with backoff (honouring `Retry-After`). Per-provider concurrency limits. Stop a run at any time. |
 | 🛡️ **Safe by default** | Listens on localhost only. Optional access token. The website reader refuses private networks and cloud-metadata addresses on every redirect. |
+| 👁️ **Saved views** | Save a search, filters, sort and hidden columns under a name; the whole team sees it in the **Views** menu, and its link opens the table that way. |
 | 🌙 **Light or dark** | Light, Dark or System from the header; the left menu folds into an icon rail (Ctrl+B) when you want the width. |
 | 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up by copying one file. |
 
@@ -439,7 +440,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Import contacts and companies from HubSpot and Salesforce
 - [x] A command-line tool: import, run and export tables from scripts and cron
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
-- [ ] Saved views: named filter, sort and hidden-column sets, shareable by link
+- [x] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [ ] Export a table to Postgres
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.

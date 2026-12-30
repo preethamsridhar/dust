@@ -263,3 +263,14 @@ export interface PromptVersions {
   current: number;
   versions: PromptVersion[];
 }
+
+/** A saved view: a named search, filter, sort and hidden-column set, kept with the table and opened by link. */
+export interface SavedView {
+  id: string;
+  tableId: string;
+  name: string;
+  /** { search, filters, sort, hidden }, as the web app keeps a view. */
+  view: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}

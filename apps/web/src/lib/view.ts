@@ -5,6 +5,8 @@ export interface View {
   search: string;
   filters: Filter[];
   sort: { columnId: string; dir: "asc" | "desc" } | null;
+  /** Columns not shown (by id); the data is untouched. */
+  hidden: string[];
 }
 
 export type FilterOp =
@@ -25,7 +27,7 @@ export interface Filter {
   value: string;
 }
 
-export const EMPTY_VIEW: View = { search: "", filters: [], sort: null };
+export const EMPTY_VIEW: View = { search: "", filters: [], sort: null, hidden: [] };
 
 export const FILTER_OPS: { op: FilterOp; label: string; needsValue: boolean }[] = [
   { op: "contains", label: "contains", needsValue: true },
@@ -149,12 +151,7 @@ export function loadView(tableId: string, storage: Storage = localStorage): View
   try {
     const raw = storage.getItem(key(tableId));
     if (!raw) return EMPTY_VIEW;
-    const v = JSON.parse(raw) as Partial<View>;
-    return {
-      search: typeof v.search === "string" ? v.search : "",
-      filters: Array.isArray(v.filters) ? v.filters.filter((f) => f && typeof f.columnId === "string" && typeof f.op === "string") : [],
-      sort: v.sort && typeof v.sort.columnId === "string" && (v.sort.dir === "asc" || v.sort.dir === "desc") ? v.sort : null,
-    };
+    return normalizeView(JSON.parse(raw));
   } catch {
     return EMPTY_VIEW;
   }
@@ -162,9 +159,64 @@ export function loadView(tableId: string, storage: Storage = localStorage): View
 
 export function saveView(tableId: string, view: View, storage: Storage = localStorage): void {
   try {
-    if (!view.search && !view.filters.length && !view.sort) storage.removeItem(key(tableId));
+    if (sameView(view, EMPTY_VIEW)) storage.removeItem(key(tableId));
     else storage.setItem(key(tableId), JSON.stringify(view));
   } catch {
     // Storage full or disabled: the view just won't persist.
   }
+}
+
+/** A view from storage, a saved view or a link, with every part present and junk dropped. */
+export function normalizeView(raw: unknown): View {
+  const v = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<keyof View, unknown>>;
+  const sort = v.sort as View["sort"] | undefined;
+  return {
+    search: typeof v.search === "string" ? v.search : "",
+    filters: Array.isArray(v.filters)
+      ? (v.filters as Filter[]).filter((f) => f && typeof f.columnId === "string" && typeof f.op === "string").map((f) => ({ ...f, value: typeof f.value === "string" ? f.value : "" }))
+      : [],
+    sort: sort && typeof sort.columnId === "string" && (sort.dir === "asc" || sort.dir === "desc") ? { columnId: sort.columnId, dir: sort.dir } : null,
+    hidden: Array.isArray(v.hidden) ? (v.hidden as unknown[]).filter((h): h is string => typeof h === "string") : [],
+  };
+}
+
+/** The same rows, order and columns: hidden columns in any order count as the same. */
+export function sameView(a: View, b: View): boolean {
+  if (a.search !== b.search || a.filters.length !== b.filters.length || a.hidden.length !== b.hidden.length) return false;
+  if ((a.sort?.columnId ?? "") !== (b.sort?.columnId ?? "") || (a.sort?.dir ?? "") !== (b.sort?.dir ?? "")) return false;
+  if (a.filters.some((f, i) => f.columnId !== b.filters[i]!.columnId || f.op !== b.filters[i]!.op || f.value !== b.filters[i]!.value)) return false;
+  const hidden = new Set(a.hidden);
+  return b.hidden.every((h) => hidden.has(h));
+}
+
+/** The columns a view shows. Hiding every column would leave nothing to look at, so then all show. */
+export function visibleColumns(columns: Column[], view: View): Column[] {
+  if (!view.hidden.length) return columns;
+  const hidden = new Set(view.hidden);
+  const shown = columns.filter((c) => !hidden.has(c.id));
+  return shown.length === 0 || shown.length === columns.length ? columns : shown;
+}
+
+/** The table and saved view an address points at: #/t/<table> or #/t/<table>/v/<view>. */
+export function parseHash(hash: string): { tableId: string | null; viewId: string | null } {
+  const m = hash.match(/^#\/t\/([\w-]+)(?:\/v\/([\w-]+))?/);
+  return { tableId: m?.[1] ?? null, viewId: m?.[2] ?? null };
+}
+
+/** The link that opens a table with a saved view. */
+export function viewLink(base: string, tableId: string, viewId: string): string {
+  return `${base.replace(/#.*$/, "").replace(/\/?$/, "/")}#/t/${tableId}/v/${viewId}`;
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** A view in a few words, for menus and tooltips. */
+export function viewSummary(view: View, columns: Column[]): string {
+  const parts: string[] = [];
+  if (view.search.trim()) parts.push(`search "${view.search.trim()}"`);
+  if (view.filters.length) parts.push(plural(view.filters.length, "filter"));
+  const sortColumn = view.sort && columns.find((c) => c.id === view.sort!.columnId);
+  if (sortColumn) parts.push(`sorted by ${sortColumn.name}, ${view.sort!.dir === "asc" ? "A → Z" : "Z → A"}`);
+  if (view.hidden.length) parts.push(plural(view.hidden.length, "hidden column"));
+  return parts.length ? parts.join(" · ") : "all rows and columns";
 }

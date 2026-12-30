@@ -167,6 +167,15 @@ CREATE TABLE IF NOT EXISTS prompt_versions (
   created_at TEXT NOT NULL,
   PRIMARY KEY (column_id, version)
 );
+CREATE TABLE IF NOT EXISTS views (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  config TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS views_by_table ON views(table_id);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

@@ -1,5 +1,5 @@
 import type { HookDeliveryInfo } from "./hook.ts";
-import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, Row, Table, TableCredits, SignalItem } from "@dust/core";
+import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
 
@@ -89,6 +89,8 @@ export interface Snapshot {
   runs: Record<string, RunStatus>;
   /** Scheduled re-runs per column: when it last ran and runs next. */
   refresh?: Record<string, RefreshInfo>;
+  /** Saved views, oldest first. */
+  views?: SavedView[];
 }
 
 export interface RefreshInfo {
@@ -144,6 +146,9 @@ export const api = {
   updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),
+  updateView: (id: string, viewId: string, patch: { name?: string; view?: unknown }) => request<SavedView>("PATCH", `/tables/${id}/views/${viewId}`, patch),
+  deleteView: (id: string, viewId: string) => request<void>("DELETE", `/tables/${id}/views/${viewId}`),
   promptVersions: (id: string, colId: string) => request<PromptVersions>("GET", `/tables/${id}/columns/${colId}/prompts`),
   restorePrompt: (id: string, colId: string, version: number) =>
     request<Column>("POST", `/tables/${id}/columns/${colId}/prompts/${version}/restore`),

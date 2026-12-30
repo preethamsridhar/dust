@@ -718,3 +718,55 @@ test("an AI cell shows the model's reasoning, and a column's earlier prompt can 
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
   }
 });
+
+test("a saved view keeps filters, sort and hidden columns, and its link opens it for someone else", async ({ page, browser }) => {
+  await importCsv(page, "Shared views", CSV);
+  await page.getByRole("button", { name: "Website column menu" }).click();
+  await page.getByRole("menuitem", { name: "Hide column" }).click();
+  await expect(page.getByRole("columnheader", { name: /Website/ })).toHaveCount(0);
+  await expect(page.getByText("1 hidden column")).toBeVisible();
+  await page.getByRole("button", { name: /^Filter/ }).click();
+  await page.getByLabel("Filter 1 column").selectOption({ label: "Last name" });
+  await page.getByLabel("Filter 1 condition").selectOption("not_empty");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Showing 2 of 3 rows")).toBeVisible();
+
+  await page.getByRole("button", { name: "Views", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save as a new view…" }).click();
+  await page.getByLabel("View name").fill("Has a last name");
+  const saving = Date.now();
+  await page.getByLabel("View name").press("Enter");
+  await expect(page.getByText("View saved: Has a last name.")).toBeVisible();
+  expect(Date.now() - saving, "save view -> confirmed").toBeLessThan(1500);
+  await expect(page).toHaveURL(/#\/t\/tbl_\w+\/v\/view_\w+$/);
+  const link = page.url();
+
+  // Someone else opens the link in a fresh browser: same rows, same hidden column.
+  const other = await browser.newContext();
+  const theirs = await other.newPage();
+  const opening = Date.now();
+  await theirs.goto(link);
+  await expect(theirs.getByText("Showing 2 of 3 rows")).toBeVisible();
+  expect(Date.now() - opening, "view link -> rows on screen").toBeLessThan(3000);
+  await expect(theirs.getByRole("columnheader", { name: /Website/ })).toHaveCount(0);
+  await expect(theirs.getByRole("button", { name: /Has a last name/ })).toBeVisible();
+
+  // A change marks the view edited until it is saved into it.
+  await page.getByLabel("Search rows").fill("globex");
+  await expect(page.getByRole("button", { name: /Has a last name \(edited\)/ })).toBeVisible();
+  await page.getByRole("button", { name: /Has a last name/ }).click();
+  await page.getByRole("menuitem", { name: "Save changes to Has a last name" }).click();
+  await expect(page.getByText("Has a last name updated.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /\(edited\)/ })).toHaveCount(0);
+  // The other browser picks the change up live.
+  await theirs.getByRole("button", { name: /Has a last name/ }).click();
+  await expect(theirs.getByRole("menu", { name: "Saved views" })).toContainText('search "globex"');
+  await other.close();
+
+  await page.getByRole("button", { name: /Has a last name/ }).click();
+  await page.getByRole("menuitem", { name: "Delete Has a last name" }).click();
+  await expect(page.getByText("Has a last name deleted.")).toBeVisible();
+  await expect(page).toHaveURL(/#\/t\/tbl_\w+$/);
+  await page.goto(link);
+  await expect(page.getByText("That saved view no longer exists")).toBeVisible();
+});

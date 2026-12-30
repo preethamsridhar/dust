@@ -7,6 +7,7 @@ import {
   Calculator,
   ChevronDown,
   Coins,
+  EyeOff,
   History,
   CircleAlert,
   Clock,
@@ -42,6 +43,7 @@ export interface GridActions {
   /** Re-run now as a scheduled run would: changes are tracked and signals fire. */
   onRefreshNow: (columnId: string) => void;
   onEditColumn: (column: Column) => void;
+  onHideColumn: (column: Column) => void;
   onBudget: (column: Column) => void;
   onPromptHistory: (column: Column) => void;
   onDeleteColumn: (column: Column) => void;
@@ -102,6 +104,7 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
           {sort?.columnId === column.id && item("Clear sort", RotateCw, () => actions.onSort(column.id, null))}
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
+          {item("Hide column", EyeOff, () => actions.onHideColumn(column))}
           {runnable && item("Credit budget…", Coins, () => actions.onBudget(column))}
           {column.type === "ai" && item("Prompt history…", History, () => actions.onPromptHistory(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}

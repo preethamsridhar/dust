@@ -1,6 +1,6 @@
 import type { Cell, Column, Row } from "@dust/core";
 import { describe, expect, it } from "vitest";
-import { applyView, changedRecently, EMPTY_VIEW, isFiltered, loadView, saveView, type View } from "../src/lib/view.ts";
+import { applyView, changedRecently, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, viewSummary, visibleColumns, type View } from "../src/lib/view.ts";
 
 const col = (id: string, name: string, type: Column["type"] = "text"): Column =>
   ({ id, tableId: "t", name, position: 0, type, config: { type } }) as unknown as Column;
@@ -130,5 +130,58 @@ describe("saved views", () => {
     expect(loadView("t3", storage)).toEqual(EMPTY_VIEW);
     saveView("t1", EMPTY_VIEW, storage);
     expect(store.has("dust.view.t1")).toBe(false);
+  });
+});
+
+describe("hidden columns and shared views", () => {
+  it("hides columns, and keeps hidden ones that no longer exist from hiding anything", () => {
+    expect(visibleColumns(columns, view({ hidden: ["size", "gone"] })).map((c) => c.id)).toEqual(["name", "email"]);
+    expect(visibleColumns(columns, EMPTY_VIEW)).toBe(columns);
+    // Hiding every column would leave nothing to look at: show them all.
+    expect(visibleColumns(columns, view({ hidden: ["name", "size", "email"] }))).toBe(columns);
+  });
+
+  it("round-trips hidden columns through storage, and a view with only hidden columns is kept", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    saveView("t1", view({ hidden: ["size"] }), storage);
+    expect(loadView("t1", storage)).toEqual(view({ hidden: ["size"] }));
+    store.set("dust.view.t2", JSON.stringify({ search: "x", hidden: "nope" }));
+    expect(loadView("t2", storage)).toEqual(view({ search: "x" }));
+  });
+
+  it("fills in what a stored or shared view leaves out, and tells equal views apart from changed ones", () => {
+    expect(normalizeView({ search: "x" })).toEqual(view({ search: "x" }));
+    expect(normalizeView(null)).toEqual(EMPTY_VIEW);
+    const a = view({ filters: [{ columnId: "name", op: "contains", value: "s" }], hidden: ["size", "email"] });
+    expect(sameView(a, { ...a, hidden: ["email", "size"] })).toBe(true);
+    expect(sameView(a, { ...a, search: "y" })).toBe(false);
+    expect(sameView(a, { ...a, sort: { columnId: "name", dir: "asc" } })).toBe(false);
+    expect(sameView(EMPTY_VIEW, normalizeView({}))).toBe(true);
+  });
+
+  it("reads a table and a view from the address, and builds the link", () => {
+    expect(parseHash("#/t/tbl_1")).toEqual({ tableId: "tbl_1", viewId: null });
+    expect(parseHash("#/t/tbl_1/v/view_9")).toEqual({ tableId: "tbl_1", viewId: "view_9" });
+    expect(parseHash("")).toEqual({ tableId: null, viewId: null });
+    expect(viewLink("https://dust.example:8787/", "tbl_1", "view_9")).toBe("https://dust.example:8787/#/t/tbl_1/v/view_9");
+  });
+
+  it("sums a view up in a few words", () => {
+    expect(viewSummary(EMPTY_VIEW, columns)).toBe("all rows and columns");
+    expect(viewSummary(view({ search: "acme", filters: [{ columnId: "name", op: "contains", value: "s" }], sort: { columnId: "size", dir: "desc" }, hidden: ["email"] }), columns)).toBe(
+      'search "acme" · 1 filter · sorted by Employees, Z → A · 1 hidden column',
+    );
+    expect(viewSummary(view({ filters: [{ columnId: "name", op: "is_empty", value: "" }, { columnId: "size", op: "is_empty", value: "" }], hidden: ["email", "size"] }), columns)).toBe("2 filters · 2 hidden columns");
+  });
+
+  it("compares and sums up 1,000 views in a few milliseconds", async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => view({ search: `s${i}`, filters: [{ columnId: "name", op: "contains", value: String(i) }], hidden: ["size"] }));
+    const started = performance.now();
+    for (const v of many) {
+      sameView(v, many[0]!);
+      viewSummary(v, columns);
+    }
+    expect(performance.now() - started, "1,000 comparisons and summaries").toBeLessThan(20);
   });
 });
