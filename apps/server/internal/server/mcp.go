@@ -725,6 +725,9 @@ func (m *mcpTools) runStatus(a args, _ *core.JNode) (any, error) {
 	for i := range cols {
 		s := m.ops.Runner.Status(cols[i].ID)
 		item := map[string]any{"column": cols[i].Name, "type": columnKind(&cols[i]), "running": s.Running, "done": s.Done, "total": s.Total, "credits_spent": totals[cols[i].ID].Credits}
+		if b := cols[i].Config.Budget; b != nil {
+			item["credit_budget"] = *b
+		}
 		for k, v := range cellCounts(&cols[i], rows) {
 			item[k] = v
 		}

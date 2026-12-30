@@ -23,6 +23,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A credit budget per column:** set one from the column menu ("Credit budget…") and a run stops once the column
+  has spent it, across all its runs, scheduled re-runs and auto-runs included. Rows it didn't reach stay as they
+  were, the run is listed as "stopped at the budget", and a toast says so. A column already at its budget won't start
+  (the API answers 409) until the budget is raised. The menu shows "12 of 50 credits spent". Set it over the API as
+  `config.budget`; MCP `run_status` reports `credit_budget`. Rows already in flight can take it slightly over.
 - **Credits per column and per run:** each run of a column is recorded with the provider credits it spent, by
   provider. A running column shows its spend next to its progress, a toast says what the run used when it ends
   ("Work email: this run used 14 credits (Hunter 12, Apollo 2)"), each column's menu shows its total, and the

@@ -411,7 +411,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] MCP server, so Claude and coding agents can read and fill tables
 - [x] AI prompt presets and per-cell run history
 - [x] Credits spent per column and per run
-- [ ] A credit budget per column that stops a run when it is reached
+- [x] A credit budget per column that stops a run when it is reached
 - [ ] Import contacts and companies from HubSpot and Salesforce
 - [ ] A command-line tool: import, run and export tables from scripts and cron
 - [ ] AI columns show their reasoning, and keep earlier versions of their prompt

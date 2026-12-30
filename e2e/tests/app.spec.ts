@@ -101,6 +101,39 @@ test("each run is listed with the provider credits it spent, and a free source c
   await expect(page.getByRole("menu")).toContainText("0 credits spent so far");
 });
 
+test("a column's credit budget is set and removed from its menu", async ({ page }) => {
+  await importCsv(page, "Budget", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Email check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(cell(page, 1, 4)).not.toHaveText(/queued|working|^$/);
+
+  const menu = page.getByRole("button", { name: "Email check column menu" });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Credit budget" }).click();
+  const budget = page.getByRole("dialog", { name: "Credit budget for Email check" });
+  await budget.getByLabel("Most credits this column may spend").fill("0");
+  await budget.getByRole("button", { name: "Save" }).click();
+  await expect(budget).toContainText("Enter a number of credits above 0");
+
+  await budget.getByLabel("Most credits this column may spend").fill("25");
+  const started = Date.now();
+  await budget.getByRole("button", { name: "Save" }).click();
+  await expect(budget).toBeHidden();
+  await menu.click();
+  await expect(page.getByRole("menu")).toContainText("0 of 25 credits spent");
+  expect(Date.now() - started, "budget saved and shown in the menu").toBeLessThan(1000);
+
+  await page.getByRole("menuitem", { name: "Credit budget" }).click();
+  await expect(budget.getByLabel("Most credits this column may spend")).toHaveValue("25");
+  await budget.getByRole("button", { name: "Remove budget" }).click();
+  await expect(budget).toBeHidden();
+  await menu.click();
+  await expect(page.getByRole("menu")).toContainText("0 credits spent so far");
+});
+
 test("an AI column without an API key fails clearly instead of hanging", async ({ page }) => {
   await importCsv(page, "AI", CSV);
   const dialog = await addColumn(page, "AI research", "Summary");

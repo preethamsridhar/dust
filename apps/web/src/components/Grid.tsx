@@ -6,6 +6,7 @@ import {
   ArrowUpZA,
   Calculator,
   ChevronDown,
+  Coins,
   CircleAlert,
   Clock,
   Loader2,
@@ -27,7 +28,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RefreshInfo, RunStatus } from "../lib/api.ts";
 import { changedRecently } from "../lib/view.ts";
 import { cx } from "./ui.tsx";
-import { formatCredits } from "../lib/credits.ts";
+import { budgetLine, formatCredits } from "../lib/credits.ts";
 
 const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
 const ROW_H = 30;
@@ -40,6 +41,7 @@ export interface GridActions {
   /** Re-run now as a scheduled run would: changes are tracked and signals fire. */
   onRefreshNow: (columnId: string) => void;
   onEditColumn: (column: Column) => void;
+  onBudget: (column: Column) => void;
   onDeleteColumn: (column: Column) => void;
   onAddColumn: () => void;
   onAddRow: () => void;
@@ -98,10 +100,11 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
           {sort?.columnId === column.id && item("Clear sort", RotateCw, () => actions.onSort(column.id, null))}
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
+          {runnable && item("Credit budget…", Coins, () => actions.onBudget(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
           {runnable && (
             <p className="mt-1 border-t border-stone-100 px-3 pt-1.5 pb-0.5 text-[11px] text-stone-500 tabular-nums" title="Provider credits this column has spent, over all its runs">
-              {formatCredits(spent)} spent so far
+              {budgetLine(spent, "budget" in column.config ? column.config.budget : undefined)}
             </p>
           )}
         </div>

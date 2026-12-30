@@ -60,6 +60,8 @@ type ColumnConfig struct {
 	AutoRun bool
 	Refresh string
 	Signal  *SignalRule
+	// Budget caps the credits the column may spend across all its runs (nil: no cap).
+	Budget *float64
 }
 
 type rawConfig struct {
@@ -84,6 +86,7 @@ type rawConfig struct {
 	AutoRun       bool              `json:"autoRun,omitempty"`
 	Refresh       string            `json:"refresh,omitempty"`
 	Signal        *SignalRule       `json:"signal,omitempty"`
+	Budget        *float64          `json:"budget,omitempty"`
 }
 
 func strp(s string) *string { return &s }
@@ -125,7 +128,8 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			AutoRun       bool              `json:"autoRun,omitempty"`
 			Refresh       string            `json:"refresh,omitempty"`
 			Signal        *SignalRule       `json:"signal,omitempty"`
-		}{"enrich", c.Recipe, c.Output, inputs, providers, c.MinConfidence, c.AutoRun, c.Refresh, c.Signal})
+			Budget        *float64          `json:"budget,omitempty"`
+		}{"enrich", c.Recipe, c.Output, inputs, providers, c.MinConfidence, c.AutoRun, c.Refresh, c.Signal, c.Budget})
 	case "ai":
 		return json.Marshal(struct {
 			Type      string      `json:"type"`
@@ -136,7 +140,8 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			AutoRun   bool        `json:"autoRun,omitempty"`
 			Refresh   string      `json:"refresh,omitempty"`
 			Signal    *SignalRule `json:"signal,omitempty"`
-		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.AutoRun, c.Refresh, c.Signal})
+			Budget    *float64    `json:"budget,omitempty"`
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.AutoRun, c.Refresh, c.Signal, c.Budget})
 	case "http":
 		headers := c.Headers
 		if headers == nil {
@@ -152,7 +157,8 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			AutoRun bool         `json:"autoRun,omitempty"`
 			Refresh string       `json:"refresh,omitempty"`
 			Signal  *SignalRule  `json:"signal,omitempty"`
-		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal})
+			Budget  *float64     `json:"budget,omitempty"`
+		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal, c.Budget})
 	}
 	return nil, fmt.Errorf("unknown column type %q", c.Type)
 }
@@ -174,7 +180,7 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
 		Method: r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
-		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal,
+		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget,
 	}
 	return nil
 }

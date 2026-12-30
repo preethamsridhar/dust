@@ -373,6 +373,17 @@ func NewApp(d AppDeps) http.Handler {
 		if err != nil {
 			return err
 		}
+		all, _ := a.Store.ListColumns(t.ID)
+		for _, c := range all {
+			if c.Config.Budget != nil {
+				ct, ok := columns[c.ID]
+				if !ok {
+					ct.ByProvider = map[string]float64{}
+				}
+				ct.Budget = c.Config.Budget
+				columns[c.ID] = ct
+			}
+		}
 		runs, err := a.Store.ListColumnRuns(t.ID, limit)
 		if err != nil {
 			return err
@@ -758,7 +769,7 @@ func NewApp(d AppDeps) http.Handler {
 		n, err := a.Runner.Run(t.ID, r.PathValue("colId"), RunOptions{Mode: mode, RowIDs: rowIDs})
 		if err != nil {
 			status := 400
-			if errors.Is(err, ErrColumnBusy) {
+			if errors.Is(err, ErrColumnBusy) || errors.As(err, new(*BudgetError)) {
 				status = 409
 			} else if strings.Contains(err.Error(), "not found") {
 				status = 404
@@ -785,6 +796,9 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		n, err := a.Scheduler.RunNow(col.ID)
 		if err != nil {
+			if errors.As(err, new(*BudgetError)) {
+				return httpErr(409, "%s", err.Error())
+			}
 			return httpErr(400, "%s", err.Error())
 		}
 		return WriteJSON(w, 202, map[string]int{"queued": n})

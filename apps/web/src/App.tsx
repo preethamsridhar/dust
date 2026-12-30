@@ -5,6 +5,7 @@ import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
+import { BudgetDialog } from "./components/BudgetDialog.tsx";
 import { CreditsDialog } from "./components/CreditsDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
 import { pushProgress } from "./lib/crm.ts";
@@ -47,6 +48,7 @@ export function App() {
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [budgetFor, setBudgetFor] = useState<Column | null>(null);
   /** What this table's columns have spent; refetched when a run ends. */
   const [tableCredits, setTableCredits] = useState<TableCredits | null>(null);
   const [signalCount, setSignalCount] = useState(0);
@@ -180,7 +182,7 @@ export function App() {
       for (const e of batch) {
         if (e.type === "run" && !e.running && e.runId) {
           runEnded = true;
-          const text = runToast(columnNameRef.current(e.columnId), e.credits, e.byProvider, providersRef.current);
+          const text = runToast(columnNameRef.current(e.columnId), e.credits, e.byProvider, providersRef.current, { budget: e.budget, stopped: e.stopped });
           if (text) toastRef.current(text);
           continue;
         }
@@ -260,6 +262,7 @@ export function App() {
           .catch(handle);
       },
       onEditColumn: (column) => setColumnDialog({ existing: column }),
+      onBudget: (column) => setBudgetFor(column),
       onDeleteColumn: (column) => {
         if (!currentId || !confirm(`Delete the column “${column.name}” and its values?`)) return;
         api
@@ -517,6 +520,20 @@ export function App() {
         />
       )}
       {hookOpen && snap && <HookDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setHookOpen(false)} />}
+      {budgetFor && currentId && (
+        <BudgetDialog
+          column={budgetFor}
+          spent={tableCredits?.columns[budgetFor.id]?.credits ?? 0}
+          onClose={() => setBudgetFor(null)}
+          onSave={async (budget) => {
+            const { budget: _old, ...rest } = budgetFor.config as typeof budgetFor.config & { budget?: number };
+            await api.updateColumn(currentId, budgetFor.id, { config: (budget === undefined ? rest : { ...rest, budget }) as typeof budgetFor.config });
+            await loadSnap(currentId);
+            setTableCredits(await api.credits(currentId));
+            toast(budget === undefined ? `${budgetFor.name}: budget removed.` : `${budgetFor.name}: runs stop at ${formatCredits(budget)}.`);
+          }}
+        />
+      )}
       {creditsOpen && snap && <CreditsDialog credits={tableCredits} columns={snap.columns} providers={meta?.providers ?? []} onClose={() => setCreditsOpen(false)} />}
       {crmOpen && snap && (
         <CrmDialog

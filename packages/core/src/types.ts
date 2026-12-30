@@ -36,6 +36,8 @@ export interface EnrichConfig {
   refresh?: RefreshEvery;
   /** Record (and send to the webhook) changes from scheduled re-runs that match this rule. */
   signal?: SignalRule;
+  /** Most provider credits the column may spend across all its runs; a run stops when it is reached. */
+  budget?: number;
 }
 
 export interface AiConfig {
@@ -50,6 +52,8 @@ export interface AiConfig {
   refresh?: RefreshEvery;
   /** Record (and send to the webhook) changes from scheduled re-runs that match this rule. */
   signal?: SignalRule;
+  /** Most provider credits the column may spend across all its runs; a run stops when it is reached. */
+  budget?: number;
 }
 
 export type ColumnConfig =
@@ -191,7 +195,8 @@ export interface ColumnRunCredits {
   columnName?: string;
   /** "refresh" is a scheduled re-run. */
   kind: "run" | "refresh";
-  status: "running" | "done" | "stopped";
+  /** "budget": it stopped when the column reached its credit budget. */
+  status: "running" | "done" | "stopped" | "budget";
   rows: number;
   done: number;
   credits: number;
@@ -205,7 +210,7 @@ export interface TableCredits {
   total: number;
   byProvider: Record<string, number>;
   /** By column id; columns that never spent a credit are left out. */
-  columns: Record<string, { credits: number; byProvider: Record<string, number> }>;
+  columns: Record<string, { credits: number; byProvider: Record<string, number>; budget?: number }>;
   /** The last runs, newest first. */
   runs: ColumnRunCredits[];
 }
@@ -216,6 +221,19 @@ export type TableEvent =
   | { type: "push"; push: CrmPushSummary }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
   /** A column run's progress, with the provider credits it has spent so far. */
-  | { type: "run"; columnId: string; done: number; total: number; running: boolean; runId?: string; credits?: number; byProvider?: Record<string, number> }
+  | {
+      type: "run";
+      columnId: string;
+      done: number;
+      total: number;
+      running: boolean;
+      runId?: string;
+      credits?: number;
+      byProvider?: Record<string, number>;
+      /** The column's credit budget, when it has one. */
+      budget?: number;
+      /** "budget" when the run ended because the column reached its budget. */
+      stopped?: "budget";
+    }
   /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */
   | { type: "reload"; reason: string };

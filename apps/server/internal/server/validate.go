@@ -44,6 +44,20 @@ func signalOf(v any) (*core.SignalRule, error) {
 	return rule, nil
 }
 
+// MaxBudget is the largest credit budget a column takes.
+const MaxBudget = 1_000_000
+
+func budgetOf(v any) (*float64, error) {
+	if v == nil {
+		return nil, nil
+	}
+	n, ok := v.(float64)
+	if !ok || n <= 0 || n > MaxBudget {
+		return nil, errors.New("budget must be a number of credits above 0, up to 1,000,000")
+	}
+	return &n, nil
+}
+
 func refreshOf(v any) (string, error) {
 	if v == nil || v == "" || v == "never" {
 		return "", nil
@@ -108,6 +122,9 @@ func ValidateColumnConfig(raw any, columns []core.Column) (core.ColumnConfig, er
 			return core.ColumnConfig{}, err
 		}
 		if cfg.Signal, err = signalOf(c["signal"]); err != nil {
+			return core.ColumnConfig{}, err
+		}
+		if cfg.Budget, err = budgetOf(c["budget"]); err != nil {
 			return core.ColumnConfig{}, err
 		}
 		return cfg, nil

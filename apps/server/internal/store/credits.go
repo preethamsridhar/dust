@@ -31,6 +31,8 @@ type ColumnRun struct {
 type CreditTotal struct {
 	Credits    float64            `json:"credits"`
 	ByProvider map[string]float64 `json:"byProvider"`
+	// Budget is the column's credit cap, filled in by the API (nil: none).
+	Budget *float64 `json:"budget,omitempty"`
 }
 
 // StartColumnRun records a run as it starts.
@@ -162,6 +164,13 @@ func (s *Store) CreditTotals(tableID string) (map[string]CreditTotal, error) {
 		out[col] = t
 	}
 	return out, rows.Err()
+}
+
+// ColumnSpent is what a column has spent across all its runs.
+func (s *Store) ColumnSpent(columnID string) (float64, error) {
+	var total float64
+	err := s.q.QueryRowContext(bg, "SELECT COALESCE(SUM(credits), 0) FROM column_credits WHERE column_id = ?", columnID).Scan(&total)
+	return total, err
 }
 
 // Providers lists a spend's providers, biggest first (ties by name), for messages.

@@ -25,6 +25,8 @@ export interface HttpConfig {
   refresh?: RefreshEvery;
   /** Record changes from scheduled re-runs that match this rule. */
   signal?: SignalRule;
+  /** Most provider credits the column may spend across all its runs. */
+  budget?: number;
 }
 
 export interface HttpRunContext extends Pick<ProviderContext, "resolveHost"> {

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"math"
@@ -69,6 +70,10 @@ type job struct {
 	end     chan struct{}
 	// run is this run's record: what it has spent so far, per provider.
 	run store.ColumnRun
+	// budget is the column's credit cap (0: none), and base what it had spent before this run.
+	budget, base float64
+	// overBudget is set once the column reached its budget; the rows left go back untouched.
+	overBudget bool
 }
 
 func (j *job) progress() int {
@@ -87,7 +92,37 @@ func (j *job) spent() (float64, map[string]float64) {
 // event is a progress event of this run.
 func (j *job) event(columnID string, running bool) Event {
 	credits, by := j.spent()
-	return Event{Type: "run", ColumnID: columnID, Done: j.progress(), Total: j.total, Running: running, RunID: j.run.ID, Credits: credits, ByProvider: by}
+	e := Event{Type: "run", ColumnID: columnID, Done: j.progress(), Total: j.total, Running: running, RunID: j.run.ID, Credits: credits, ByProvider: by, Budget: j.budget}
+	if !running && j.reachedBudget() {
+		e.Stopped = "budget"
+	}
+	return e
+}
+
+// exhausted is true once the column has spent its budget; it marks the run as stopped by it.
+func (j *job) exhausted() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.budget > 0 && j.base+j.run.Credits >= j.budget {
+		j.overBudget = true
+	}
+	return j.overBudget
+}
+
+func (j *job) reachedBudget() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.overBudget
+}
+
+// BudgetError is returned when a column has already spent its credit budget.
+type BudgetError struct {
+	Column string
+	Budget float64
+}
+
+func (e *BudgetError) Error() string {
+	return fmt.Sprintf("%s has used its %s-credit budget. Raise the budget to run it again.", e.Column, strconv.FormatFloat(e.Budget, 'f', -1, 64))
 }
 
 // spend records one cell's spend: in memory for live progress, and in the database at once, so a
@@ -383,7 +418,7 @@ func (r *Runner) schedule(tableID, columnID string, rowIDs []string, depth int) 
 		r.mu.Unlock()
 		_, err := r.Run(tableID, columnID, RunOptions{Mode: "all", RowIDs: rowIDs, Depth: depth})
 		if !errors.Is(err, ErrColumnBusy) {
-			if err != nil {
+			if err != nil && !errors.As(err, new(*BudgetError)) {
 				log.Printf("auto-run of column %s: %v", columnID, err)
 			}
 			return
@@ -451,6 +486,14 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 		r.RecomputeFormulas(tableID, o.RowIDs)
 		return 0, nil
 	}
+	var budget, base float64
+	if b := column.Config.Budget; b != nil {
+		budget = *b
+		base, _ = r.o.Store.ColumnSpent(columnID)
+		if base >= budget {
+			return 0, &BudgetError{Column: column.Name, Budget: budget}
+		}
+	}
 	r.mu.Lock()
 	if r.jobs[columnID] != nil {
 		r.mu.Unlock()
@@ -458,7 +501,7 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 	}
 	// Hold the slot while choosing rows, so two callers can't both start this column.
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{})}
+	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{}), budget: budget, base: base}
 	r.jobs[columnID] = j
 	r.mu.Unlock()
 
@@ -547,6 +590,8 @@ func (r *Runner) finish(tableID string, column core.Column, j *job, before map[s
 	status := "done"
 	if j.ctx.Err() != nil {
 		status = "stopped"
+	} else if j.reachedBudget() {
+		status = "budget"
 	}
 	finished := store.NowISO()
 	if err := r.o.Store.FinishColumnRun(j.run.ID, status, j.progress(), finished); err != nil {
@@ -677,7 +722,7 @@ func (r *Runner) process(tableID string, column core.Column, j *job) {
 				}
 			}()
 			for id := range queue {
-				if j.ctx.Err() != nil {
+				if j.ctx.Err() != nil || j.exhausted() {
 					row, _ := r.o.Store.GetRow(id)
 					var old *core.Cell
 					if row != nil {
