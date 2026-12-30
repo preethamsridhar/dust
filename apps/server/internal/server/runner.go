@@ -74,6 +74,8 @@ type job struct {
 	budget, base float64
 	// overBudget is set once the column reached its budget; the rows left go back untouched.
 	overBudget bool
+	// promptVersion is the AI column's prompt version this run fills cells with.
+	promptVersion int
 }
 
 func (j *job) progress() int {
@@ -486,6 +488,10 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 		r.RecomputeFormulas(tableID, o.RowIDs)
 		return 0, nil
 	}
+	promptVersion, err := r.o.Store.RecordPrompt(column.ID, column.Config, 0)
+	if err != nil {
+		return 0, err
+	}
 	var budget, base float64
 	if b := column.Config.Budget; b != nil {
 		budget = *b
@@ -501,7 +507,7 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 	}
 	// Hold the slot while choosing rows, so two callers can't both start this column.
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{}), budget: budget, base: base}
+	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{}), budget: budget, base: base, promptVersion: promptVersion}
 	r.jobs[columnID] = j
 	r.mu.Unlock()
 
@@ -928,7 +934,7 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 		var out ResearchResult
 		err := r.limiter(ctx, "ai", func() error {
 			var err error
-			out, err = researcher.Research(ctx, ResearchRequest{Prompt: core.RenderTemplate(cfg.Prompt, values), WebSearch: cfg.WebSearch, Model: model, Effort: cfg.Effort})
+			out, err = researcher.Research(ctx, ResearchRequest{Prompt: core.RenderTemplate(cfg.Prompt, values), WebSearch: cfg.WebSearch, Model: model, Effort: cfg.Effort, Reasoning: !cfg.NoReasoning})
 			return err
 		})
 		if err != nil {
@@ -946,7 +952,7 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 		if sources == nil {
 			sources = []string{}
 		}
-		cell.Meta = &core.CellMeta{Provider: "claude", Sources: sources, UpdatedAt: updatedAt,
+		cell.Meta = &core.CellMeta{Provider: "claude", Sources: sources, UpdatedAt: updatedAt, Reasoning: out.Reasoning, PromptVersion: j.promptVersion,
 			Attempts: []core.Attempt{{Provider: "claude", Outcome: outcome, Ms: msSince(callStart), Credits: 0}}}
 		put(cell)
 

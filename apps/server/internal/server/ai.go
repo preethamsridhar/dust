@@ -19,13 +19,19 @@ type ResearchRequest struct {
 	WebSearch bool
 	Model     string
 	Effort    string // low, medium, high or ""
+	// Reasoning asks for the model's summarized thinking, kept with the cell.
+	Reasoning bool
 }
 
-// ResearchResult is the model's answer and the pages it cited.
+// ResearchResult is the model's answer, the pages it cited and, when asked for, how it got there.
 type ResearchResult struct {
-	Text    string
-	Sources []string
+	Text      string
+	Sources   []string
+	Reasoning string
 }
+
+// MaxReasoning is how many characters of reasoning a cell keeps; longer reasoning ends in "…".
+const MaxReasoning = 4000
 
 // Researcher fills an AI cell. The ctx ends when the run is stopped.
 type Researcher interface {
@@ -92,6 +98,9 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 	if req.WebSearch {
 		params.Tools = []anthropic.BetaToolUnionParam{{OfWebSearchTool20260318: &anthropic.BetaWebSearchTool20260318Param{MaxUses: param.NewOpt[int64](5)}}}
 	}
+	if req.Reasoning {
+		params.Thinking = anthropic.BetaThinkingConfigParamUnion{OfAdaptive: &anthropic.BetaThinkingConfigAdaptiveParam{Display: anthropic.BetaThinkingConfigAdaptiveDisplaySummarized}}
+	}
 	if req.Effort != "" {
 		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffort(req.Effort)}
 	}
@@ -123,10 +132,16 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 	case anthropic.BetaStopReasonPauseTurn:
 		return ResearchResult{}, errors.New("research did not finish")
 	}
-	var text strings.Builder
+	var text, thinking strings.Builder
 	sources := []string{}
 	seen := map[string]bool{}
 	for _, b := range msg.Content {
+		if b.Type == "thinking" && req.Reasoning && strings.TrimSpace(b.Thinking) != "" {
+			if thinking.Len() > 0 {
+				thinking.WriteString("\n\n")
+			}
+			thinking.WriteString(strings.TrimSpace(b.Thinking))
+		}
 		if b.Type != "text" {
 			continue
 		}
@@ -138,7 +153,7 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 			}
 		}
 	}
-	return ResearchResult{Text: strings.TrimSpace(text.String()), Sources: sources}, nil
+	return ResearchResult{Text: strings.TrimSpace(text.String()), Sources: sources, Reasoning: ellipsize(thinking.String(), MaxReasoning)}, nil
 }
 
 // retryable says whether a failed request is worth the SDK's retries: an overload, a rate limit,
@@ -150,4 +165,13 @@ func retryable(err error) bool {
 		return s == http.StatusRequestTimeout || s == http.StatusConflict || s == http.StatusTooManyRequests || s >= 500
 	}
 	return !credentialsError.MatchString(err.Error())
+}
+
+// ellipsize cuts s to at most n characters, ending a cut one with "…".
+func ellipsize(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimRight(string(r[:n]), " \n") + "…"
 }

@@ -152,3 +152,59 @@ func TestClaudeResearcherRetriesOverload(t *testing.T) {
 		t.Fatal(err, out, hits)
 	}
 }
+
+// The model's summarized thinking comes back as the cell's reasoning, capped, and a column can
+// turn it off: then no thinking setting is sent at all.
+func TestClaudeResearcherReasoning(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []map[string]any
+	long := strings.Repeat("checked the press page. ", 400)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		n := len(bodies)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		thinking := "The careers page lists 40 roles; the About page says 2019.\n\nSo the founding year is 2019."
+		if n == 3 {
+			thinking = long
+		}
+		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[`+
+			`{"type":"thinking","thinking":`+string(must(json.Marshal(thinking)))+`,"signature":"sig"},`+
+			`{"type":"text","text":"2019"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+	r := must(NewClaudeResearcher("sk-ant-test", option.WithBaseURL(srv.URL), option.WithMaxRetries(0)))
+
+	start := time.Now()
+	out, err := r.Research(context.Background(), ResearchRequest{Prompt: "Founding year of Acme", Model: "claude-opus-5-5", Reasoning: true})
+	testutil.Within(t, "research with reasoning against a local fake", time.Since(start), testutil.ColdCall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Text != "2019" || out.Reasoning != "The careers page lists 40 roles; the About page says 2019.\n\nSo the founding year is 2019." {
+		t.Fatalf("%q / %q", out.Text, out.Reasoning)
+	}
+	if path(bodies[0], "thinking", "type") != "adaptive" || path(bodies[0], "thinking", "display") != "summarized" {
+		t.Fatal(bodies[0]["thinking"])
+	}
+
+	out, err = r.Research(context.Background(), ResearchRequest{Prompt: "Founding year of Acme", Model: "claude-opus-5-5"})
+	if err != nil || out.Text != "2019" {
+		t.Fatal(out, err)
+	}
+	if _, sent := bodies[1]["thinking"]; sent {
+		t.Fatal("thinking sent with reasoning off:", bodies[1]["thinking"])
+	}
+	if out.Reasoning != "" {
+		t.Fatal("reasoning kept with reasoning off:", out.Reasoning)
+	}
+
+	out, _ = r.Research(context.Background(), ResearchRequest{Prompt: "x", Model: "claude-opus-5-5", Reasoning: true})
+	if n := len([]rune(out.Reasoning)); n > MaxReasoning+1 || !strings.HasSuffix(out.Reasoning, "…") {
+		t.Fatalf("%d runes, ends %q", n, out.Reasoning[len(out.Reasoning)-10:])
+	}
+}

@@ -48,6 +48,8 @@ type ColumnConfig struct {
 	WebSearch bool
 	Model     string
 	Effort    string
+	// NoReasoning stops asking the model for the reasoning kept with each cell (JSON "reasoning": false).
+	NoReasoning bool
 
 	// http
 	Method  string
@@ -78,6 +80,7 @@ type rawConfig struct {
 	WebSearch     *bool             `json:"webSearch,omitempty"`
 	Model         string            `json:"model,omitempty"`
 	Effort        string            `json:"effort,omitempty"`
+	Reasoning     *bool             `json:"reasoning,omitempty"`
 	Method        string            `json:"method,omitempty"`
 	URL           *string           `json:"url,omitempty"`
 	Headers       []HTTPHeader      `json:"headers,omitempty"`
@@ -137,11 +140,12 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			WebSearch bool        `json:"webSearch"`
 			Model     string      `json:"model,omitempty"`
 			Effort    string      `json:"effort,omitempty"`
+			Reasoning *bool       `json:"reasoning,omitempty"`
 			AutoRun   bool        `json:"autoRun,omitempty"`
 			Refresh   string      `json:"refresh,omitempty"`
 			Signal    *SignalRule `json:"signal,omitempty"`
 			Budget    *float64    `json:"budget,omitempty"`
-		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.AutoRun, c.Refresh, c.Signal, c.Budget})
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.AutoRun, c.Refresh, c.Signal, c.Budget})
 	case "http":
 		headers := c.Headers
 		if headers == nil {
@@ -179,7 +183,8 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source),
 		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
-		Method: r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
+		NoReasoning: r.Reasoning != nil && !*r.Reasoning,
+		Method:      r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
 		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget,
 	}
 	return nil
@@ -225,6 +230,10 @@ type CellMeta struct {
 	CheckedAt     string    `json:"checkedAt,omitempty"`
 	RefreshError  string    `json:"refreshError,omitempty"`
 	SignalAt      string    `json:"signalAt,omitempty"`
+	// Reasoning is how an AI cell's model got to its answer, and PromptVersion the column's prompt
+	// version that filled it.
+	Reasoning     string `json:"reasoning,omitempty"`
+	PromptVersion int    `json:"promptVersion,omitempty"`
 }
 
 // Cell is one value in a row. Value is nil when empty.
@@ -271,4 +280,18 @@ type CellRun struct {
 	Credits  *float64 `json:"credits,omitempty"`
 	Error    string   `json:"error,omitempty"`
 	Ms       *float64 `json:"ms,omitempty"`
+}
+
+// reasoningJSON is the AI config's "reasoning": false when it is off, and nothing when on.
+func (c ColumnConfig) reasoningJSON() *bool {
+	if c.NoReasoning {
+		f := false
+		return &f
+	}
+	return nil
+}
+
+// SamePrompt says whether two AI configs ask the same thing: prompt, model, effort and web search.
+func SamePrompt(a, b ColumnConfig) bool {
+	return a.Prompt == b.Prompt && a.Model == b.Model && a.Effort == b.Effort && a.WebSearch == b.WebSearch
 }

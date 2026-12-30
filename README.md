@@ -83,7 +83,8 @@ you can see what it said before. Re-run a single cell in one click.
 ### ✨ AI research columns
 Write a prompt with `{{Column}}` references, or start from a preset (summarise, categorise, personalised opener,
 fit score, seniority, extract from text) filled in with your own columns. Each row gets its own answer from Claude,
-with optional web search, adjustable effort, and source links kept with the cell.
+with optional web search, adjustable effort, and source links kept with the cell. Each cell keeps the model's
+reasoning, and every prompt change is a version you can restore, so you can see which prompt filled which cell.
 
 </td>
 <td width="50%" valign="top">
@@ -437,7 +438,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] A credit budget per column that stops a run when it is reached
 - [x] Import contacts and companies from HubSpot and Salesforce
 - [x] A command-line tool: import, run and export tables from scripts and cron
-- [ ] AI columns show their reasoning, and keep earlier versions of their prompt
+- [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [ ] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [ ] Export a table to Postgres
 

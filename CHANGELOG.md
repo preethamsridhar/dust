@@ -25,6 +25,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **AI reasoning and prompt versions:** an AI cell keeps the model's reasoning (its summarized thinking), shown in
+  the cell panel; a column can turn it off ("Keep the model's reasoning", `reasoning: false`). Every change to an AI
+  column's prompt, model, effort or web search is saved as a version: **Prompt history** in the column menu lists them
+  with how many cells each filled, and restores any of them as the newest version. The cell panel says which version
+  filled a cell and flags cells from an older prompt. API: `GET /api/tables/{id}/columns/{colId}/prompts` and
+  `POST …/prompts/{version}/restore`.
 - **A command line:** the `dust` binary also runs commands against a running server: `dust import` (a CSV
   file or standard input), `dust import-crm`, `dust run` (runs a column and waits, then reports filled, empty, failed
   and credits), `dust export` and `dust tables`, with tables and columns named by id or name. A new

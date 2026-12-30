@@ -23,6 +23,7 @@ import {
   FilterHorizontalIcon,
   FlashIcon,
   Globe02Icon,
+  BulbIcon,
   HistoryIcon,
   Key01Icon,
   LinkSquare02Icon,
@@ -99,6 +100,7 @@ export const ExternalLink = make(LinkSquare02Icon, "ExternalLink");
 export const FileUp = make(FileImportIcon, "FileUp");
 export const Filter = make(FilterHorizontalIcon, "Filter");
 export const Globe = make(Globe02Icon, "Globe");
+export const Lightbulb = make(BulbIcon, "Lightbulb");
 export const History = make(HistoryIcon, "History");
 export const KeyRound = make(Key01Icon, "KeyRound");
 export const Loader2 = make(Loading03Icon, "Loader2");

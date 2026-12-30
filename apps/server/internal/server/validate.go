@@ -226,6 +226,13 @@ func ValidateColumnConfig(raw any, columns []core.Column) (core.ColumnConfig, er
 		if m, _ := str("model"); strings.TrimSpace(m) != "" {
 			cfg.Model = strings.TrimSpace(m)
 		}
+		if v, set := c["reasoning"]; set && v != nil {
+			b, ok := v.(bool)
+			if !ok {
+				return core.ColumnConfig{}, errors.New("reasoning must be true or false")
+			}
+			cfg.NoReasoning = !b
+		}
 		return schedule(cfg)
 
 	case "http":

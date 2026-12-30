@@ -6,6 +6,8 @@ import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
 import { BudgetDialog } from "./components/BudgetDialog.tsx";
+import { PromptHistoryDialog } from "./components/PromptHistoryDialog.tsx";
+import { restoreToast } from "./lib/prompts.ts";
 import { CreditsDialog } from "./components/CreditsDialog.tsx";
 import { ImportCrmDialog } from "./components/ImportCrmDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
@@ -51,6 +53,7 @@ export function App() {
   const [hookOpen, setHookOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
+  const [promptFor, setPromptFor] = useState<Column | null>(null);
   /** What this table's columns have spent; refetched when a run ends. */
   const [tableCredits, setTableCredits] = useState<TableCredits | null>(null);
   const [signalCount, setSignalCount] = useState(0);
@@ -265,6 +268,7 @@ export function App() {
       },
       onEditColumn: (column) => setColumnDialog({ existing: column }),
       onBudget: (column) => setBudgetFor(column),
+      onPromptHistory: (column) => setPromptFor(column),
       onDeleteColumn: (column) => {
         if (!currentId || !confirm(`Delete the column “${column.name}” and its values?`)) return;
         api
@@ -463,6 +467,15 @@ export function App() {
                   rowLabel={`Row ${panelRowIndex + 1}`}
                   meta={meta}
                   onClose={() => setPanel(null)}
+                  prompts={
+                    panelColumn.type === "ai"
+                      ? {
+                          key: `${panelColumn.id}:${JSON.stringify(panelColumn.config)}`,
+                          load: () => api.promptVersions(snap.table.id, panelColumn.id),
+                          open: () => setPromptFor(panelColumn),
+                        }
+                      : undefined
+                  }
                   history={
                     isRunnable(panelColumn.type)
                       ? {
@@ -534,6 +547,19 @@ export function App() {
             await loadSnap(currentId);
             setTableCredits(await api.credits(currentId));
             toast(budget === undefined ? `${budgetFor.name}: budget removed.` : `${budgetFor.name}: runs stop at ${formatCredits(budget)}.`);
+          }}
+        />
+      )}
+      {promptFor && currentId && (
+        <PromptHistoryDialog
+          column={promptFor}
+          load={() => api.promptVersions(currentId, promptFor.id)}
+          onClose={() => setPromptFor(null)}
+          onRestore={async (version) => {
+            await api.restorePrompt(currentId, promptFor.id, version);
+            const after = await api.promptVersions(currentId, promptFor.id);
+            await loadSnap(currentId);
+            toast(restoreToast(promptFor.name, version, after.current));
           }}
         />
       )}

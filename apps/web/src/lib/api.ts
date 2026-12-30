@@ -1,5 +1,5 @@
 import type { HookDeliveryInfo } from "./hook.ts";
-import type { CellRun, Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, TableCredits, SignalItem } from "@dust/core";
+import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, Row, Table, TableCredits, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
 
@@ -144,6 +144,9 @@ export const api = {
   updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  promptVersions: (id: string, colId: string) => request<PromptVersions>("GET", `/tables/${id}/columns/${colId}/prompts`),
+  restorePrompt: (id: string, colId: string, version: number) =>
+    request<Column>("POST", `/tables/${id}/columns/${colId}/prompts/${version}/restore`),
   httpPreview: (id: string, config: unknown) => request<HttpPreview>("POST", `/tables/${id}/http-preview`, { config }),
   runColumn: (id: string, colId: string, opts: { mode?: "empty" | "all" | "errors"; rowIds?: string[] } = {}) =>
     request<{ queued: number }>("POST", `/tables/${id}/columns/${colId}/run`, opts),

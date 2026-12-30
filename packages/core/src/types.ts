@@ -46,6 +46,8 @@ export interface AiConfig {
   webSearch: boolean;
   model?: string;
   effort?: "low" | "medium" | "high";
+  /** false: don't ask the model for the reasoning kept with each cell (it is on by default). */
+  reasoning?: false;
   /** Run by itself on new rows, and again when a column the prompt reads changes. */
   autoRun?: boolean;
   /** Run again on every filled row on this schedule. */
@@ -106,6 +108,10 @@ export interface CellMeta {
   refreshError?: string;
   /** A scheduled re-run's change matched the column's signal rule at this time. */
   signalAt?: string;
+  /** AI cells: how the model got to its answer (its summarized thinking). */
+  reasoning?: string;
+  /** AI cells: the column's prompt version that filled the cell. */
+  promptVersion?: number;
 }
 
 export interface Cell {
@@ -237,3 +243,23 @@ export type TableEvent =
     }
   /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */
   | { type: "reload"; reason: string };
+
+/** One saved version of an AI column's prompt, model, effort and web search. */
+export interface PromptVersion {
+  version: number;
+  prompt: string;
+  model?: string;
+  effort?: "low" | "medium" | "high";
+  webSearch: boolean;
+  /** A restore: the version it brought back. */
+  restoredFrom?: number;
+  createdAt: string;
+  /** How many of the column's cells this version filled. */
+  cells?: number;
+}
+
+/** GET /api/tables/:id/columns/:colId/prompts: newest first. */
+export interface PromptVersions {
+  current: number;
+  versions: PromptVersion[];
+}

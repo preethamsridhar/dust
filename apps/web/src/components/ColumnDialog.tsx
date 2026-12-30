@@ -1,5 +1,5 @@
 import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Bell, Calculator, Globe, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
+import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { guessColumn } from "../lib/state.ts";
@@ -90,6 +90,7 @@ export function ColumnDialog({
   const [webSearch, setWebSearch] = useState(cfg?.type === "ai" ? cfg.webSearch : true);
   const [effort, setEffort] = useState(cfg?.type === "ai" ? (cfg.effort ?? "") : "");
   const [model, setModel] = useState(cfg?.type === "ai" ? (cfg.model ?? "") : "");
+  const [reasoning, setReasoning] = useState(cfg?.type === "ai" ? cfg.reasoning !== false : true);
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
   const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
   const [signalWhen, setSignalWhen] = useState<string>(cfg && "signal" in cfg && cfg.signal ? cfg.signal.when : "");
@@ -205,6 +206,7 @@ export function ColumnDialog({
           ...schedule,
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
+          ...(reasoning ? {} : { reasoning: false as const }),
         };
       case "http":
         return { type: "http", ...http, autoRun, ...schedule };
@@ -436,6 +438,10 @@ export function ColumnDialog({
           <label className="mb-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={webSearch} onChange={(e) => setWebSearch(e.target.checked)} />
             <Globe size={14} className="text-stone-500" /> Search the web (needed for anything recent)
+          </label>
+          <label className="mb-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={reasoning} onChange={(e) => setReasoning(e.target.checked)} />
+            <Lightbulb size={14} className="text-stone-500" /> Keep the model's reasoning with each cell
           </label>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Effort" hint="Lower is faster and cheaper per row.">

@@ -7,6 +7,7 @@ import {
   Calculator,
   ChevronDown,
   Coins,
+  History,
   CircleAlert,
   Clock,
   Loader2,
@@ -42,6 +43,7 @@ export interface GridActions {
   onRefreshNow: (columnId: string) => void;
   onEditColumn: (column: Column) => void;
   onBudget: (column: Column) => void;
+  onPromptHistory: (column: Column) => void;
   onDeleteColumn: (column: Column) => void;
   onAddColumn: () => void;
   onAddRow: () => void;
@@ -101,6 +103,7 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
           {runnable && item("Credit budget…", Coins, () => actions.onBudget(column))}
+          {column.type === "ai" && item("Prompt history…", History, () => actions.onPromptHistory(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
           {runnable && (
             <p className="mt-1 border-t border-stone-100 px-3 pt-1.5 pb-0.5 text-[11px] text-stone-500 tabular-nums" title="Provider credits this column has spent, over all its runs">

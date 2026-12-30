@@ -159,6 +159,14 @@ CREATE TABLE IF NOT EXISTS column_credits (
   PRIMARY KEY (column_id, provider)
 );
 CREATE INDEX IF NOT EXISTS column_credits_by_table ON column_credits(table_id);
+CREATE TABLE IF NOT EXISTS prompt_versions (
+  column_id TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  config TEXT NOT NULL,
+  restored_from INTEGER,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (column_id, version)
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -382,6 +390,10 @@ func (s *Store) AddColumn(tableID, name string, config core.ColumnConfig) (core.
 	c := core.Column{ID: NewID("col"), TableID: tableID, Name: name, Type: config.Type, Config: config, Position: max + 1}
 	_, err = s.exec("INSERT INTO columns (id, table_id, name, type, config, position) VALUES (?, ?, ?, ?, ?, ?)",
 		c.ID, tableID, name, c.Type, string(cfg), c.Position)
+	if err != nil {
+		return c, err
+	}
+	_, err = s.RecordPrompt(c.ID, config, 0)
 	return c, err
 }
 
@@ -398,6 +410,9 @@ func (s *Store) UpdateColumn(id string, name *string, config *core.ColumnConfig)
 			return err
 		}
 		if _, err := s.exec("UPDATE columns SET config = ?, type = ? WHERE id = ?", string(cfg), config.Type, id); err != nil {
+			return err
+		}
+		if _, err := s.RecordPrompt(id, *config, 0); err != nil {
 			return err
 		}
 	}

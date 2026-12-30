@@ -1,9 +1,10 @@
 import { prettyJson } from "./HttpFields.tsx";
-import type { Cell, CellRun, Column } from "@dust/core";
+import type { Cell, CellRun, Column, PromptVersions } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
 import { useEffect, useState } from "react";
 import type { Meta } from "../lib/api.ts";
 import { describeRun } from "../lib/history.ts";
+import { cellPromptNote } from "../lib/prompts.ts";
 import { timeAgo } from "../lib/signals.ts";
 import { sourceName } from "../lib/source.ts";
 import { Badge, Button } from "./ui.tsx";
@@ -24,6 +25,7 @@ export function CellPanel({
   onClose,
   onRerun,
   history,
+  prompts,
 }: {
   column: Column;
   cell: Cell | undefined;
@@ -33,7 +35,24 @@ export function CellPanel({
   onRerun?: () => void;
   /** Loads the cell's run history; `key` changes when the cell does, so it reloads after a run. */
   history?: { key: string; load: () => Promise<CellRun[]> };
+  /** AI columns: loads the prompt versions (to tell an outdated cell), and opens the prompt history. */
+  prompts?: { key: string; load: () => Promise<PromptVersions>; open: () => void };
 }) {
+  const [currentPrompt, setCurrentPrompt] = useState<number | undefined>(undefined);
+  const promptsKey = prompts?.key;
+  useEffect(() => {
+    setCurrentPrompt(undefined);
+    if (!prompts) return;
+    let live = true;
+    prompts.load().then(
+      (p) => live && setCurrentPrompt(p.current),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+    // Reload when the column's config changes (its key), not on every render.
+  }, [promptsKey]);
   const [copied, setCopied] = useState(false);
   const [runs, setRuns] = useState<CellRun[] | null>(null);
   const historyKey = history?.key;
@@ -51,6 +70,7 @@ export function CellPanel({
   }, [historyKey]);
   const m = cell?.meta;
   const name = (id: string) => sourceName(id, meta.providers);
+  const promptNote = cellPromptNote(m?.promptVersion, currentPrompt);
   const isUrl = cell?.value && /^https?:\/\//.test(cell.value);
 
   return (
@@ -166,6 +186,26 @@ export function CellPanel({
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {m?.reasoning && (
+          <details open>
+            <summary className="cursor-pointer text-xs font-medium text-stone-500">Reasoning</summary>
+            <p className="mt-1 max-h-72 overflow-auto rounded bg-stone-50 p-2 text-xs leading-relaxed whitespace-pre-wrap text-stone-700" aria-label="Reasoning">
+              {m.reasoning}
+            </p>
+          </details>
+        )}
+
+        {promptNote && (
+          <section className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${promptNote.stale ? "text-amber-700" : "text-stone-500"}`}>
+            <span>{promptNote.text}</span>
+            {prompts && (
+              <button type="button" className="text-sky-700 hover:underline" onClick={prompts.open}>
+                Prompt history
+              </button>
+            )}
           </section>
         )}
 

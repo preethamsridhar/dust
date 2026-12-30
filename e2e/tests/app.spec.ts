@@ -674,3 +674,47 @@ test("an AI preset fills the prompt from the table's columns, and the cell panel
   await expect(history.getByRole("listitem")).toHaveCount(2);
   expect(Date.now() - rerun, "re-run shows up in the history").toBeLessThan(1500);
 });
+
+test("an AI cell shows the model's reasoning, and a column's earlier prompt can be restored", async ({ page }) => {
+  // A key for the stand-in Claude (ANTHROPIC_BASE_URL); removed again so other tests see none.
+  expect((await page.request.put("/api/settings", { data: { keys: { anthropic: "sk-ant-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Reasoning", CSV);
+    const dialog = await addColumn(page, "AI research", "Founded");
+    await dialog.getByLabel("Prompt").fill("Founding year of {{Website}}");
+    await expect(dialog.getByLabel("Keep the model's reasoning with each cell")).toBeChecked();
+    const added = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 4)).toHaveText("Answer: Founding year of https://www.acme.example/about", { timeout: 5000 });
+    expect(Date.now() - added, "AI column added -> first answer on screen").toBeLessThan(2000);
+
+    await cell(page, 1, 4).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByLabel("Reasoning")).toContainText("The company's About page gives the year it was founded.");
+    await expect(panel.getByText("Filled with the current prompt (v1)")).toBeVisible();
+
+    // A new prompt: the cell now says it came from an older one.
+    await page.getByRole("button", { name: "Founded column menu" }).click();
+    await page.getByRole("menuitem", { name: "Edit column" }).click();
+    const edit = page.getByRole("dialog");
+    await edit.getByLabel("Prompt").fill("Year {{Website}} was started");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(panel.getByText("Filled with prompt v1; the column is on v2 now.")).toBeVisible();
+
+    await panel.getByRole("button", { name: "Prompt history" }).click();
+    const history = page.getByRole("dialog", { name: "Prompt history for Founded" });
+    const versions = history.getByRole("list", { name: "Prompt versions" }).getByRole("listitem");
+    await expect(versions).toHaveCount(2);
+    await expect(versions.first()).toContainText("Year {{Website}} was started");
+    await expect(versions.first()).toContainText("prompt changed");
+    await expect(versions.nth(1)).toContainText("3 cells filled with it");
+    const restoring = Date.now();
+    await versions.nth(1).getByRole("button", { name: "Restore v1" }).click();
+    await expect(page.getByText("Founded: prompt v1 restored as v3.")).toBeVisible();
+    expect(Date.now() - restoring, "restore -> confirmed on screen").toBeLessThan(1500);
+    await expect(history).toBeHidden();
+    await expect(panel.getByText("Filled with prompt v1; the column is on v3 now.")).toBeVisible();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});

@@ -695,6 +695,11 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, updated)
 	})
 
+	// An AI column's prompt versions, newest first, with how many cells each one filled.
+	api("GET /tables/{id}/columns/{colId}/prompts", a.promptVersions)
+	// Bring a prompt version back: it becomes the newest version; the column's other settings stay.
+	api("POST /tables/{id}/columns/{colId}/prompts/{version}/restore", a.restorePrompt)
+
 	api("DELETE /tables/{id}/columns/{colId}", func(w http.ResponseWriter, r *http.Request) error {
 		t, err := a.table(r.PathValue("id"))
 		if err != nil {

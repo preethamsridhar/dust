@@ -9,6 +9,7 @@ import { dustBin } from "../scripts/dust-bin.mjs";
 const port = Number(process.env.E2E_PORT ?? 8799);
 const hubspotPort = port - 1;
 const salesforcePort = port - 3;
+const anthropicPort = port - 5;
 const db = join(mkdtempSync(join(tmpdir(), "dust-e2e-")), "e2e.db");
 
 export default defineConfig({
@@ -39,6 +40,13 @@ export default defineConfig({
       timeout: 20_000,
     },
     {
+      // A stand-in Claude. The server has no Anthropic key, so AI columns fail unless a test saves one.
+      command: `node fakes/fakeAnthropic.ts ${anthropicPort}`,
+      url: `http://127.0.0.1:${anthropicPort}/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    },
+    {
       command: JSON.stringify(dustBin),
       url: `http://127.0.0.1:${port}/api/health`,
       reuseExistingServer: false,
@@ -54,6 +62,7 @@ export default defineConfig({
         SALESFORCE_CLIENT_ID: "3MVG9test",
         SALESFORCE_CLIENT_SECRET: "test-secret",
         DUST_SALESFORCE_API_URL: `http://127.0.0.1:${salesforcePort}`,
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicPort}`,
       },
     },
   ],
