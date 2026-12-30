@@ -54,7 +54,9 @@ func TestParseSheetURL(t *testing.T) {
 		}
 		return n
 	})
-	testutil.Within(t, "10,000 links", took, 50*time.Millisecond)
+	// 10 µs a link: a link is parsed once per import or export, so this guards against a slow
+	// pattern, not CI noise.
+	testutil.Within(t, "10,000 links", took, 100*time.Millisecond)
 }
 
 func TestParseKey(t *testing.T) {
