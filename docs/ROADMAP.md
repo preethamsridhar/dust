@@ -1,4 +1,28 @@
-# Dust: 10-day plan
+# Dust roadmap
+
+## Next, after v0.1
+
+The same items as the README roadmap, in the order they are being built. Each is ticked when it is on `main`
+with its tests passing (every test asserts a latency budget) and CI green.
+
+| #  | Item                                                                                         | Status |
+| -- | -------------------------------------------------------------------------------------------- | ------ |
+| N1 | A credit budget per column that stops a run when it is reached                               | ✅     |
+| N2 | Import contacts and companies from HubSpot and Salesforce                                    | 🟡     |
+| N3 | A command-line tool: import, run and export tables from scripts and cron                     | ⬜     |
+| N4 | AI columns show their reasoning, and keep earlier versions of their prompt                   | ⬜     |
+| N5 | Saved views: named filter, sort and hidden-column sets, shareable by link                    | ⬜     |
+| N6 | Export a table to Postgres                                                                   | ⬜     |
+
+Already shipped since v0.1.0: the Go server (all 276 ported TypeScript tests pass in Go), credits spent per
+column and per run, and the rest of the README roadmap. See the [changelog](../CHANGELOG.md).
+
+---
+
+# The 10-day plan (v0.1, kept as a record)
+
+This was the plan to v0.1.0, released on 29 Dec 2026. The statuses below are as they were left during
+those days; the [changelog](../CHANGELOG.md) has what actually shipped.
 
 Open-source, self-hosted alternative to Clay: a spreadsheet where each column enriches your rows, using
 your own data-provider keys, with a waterfall that tries free and cheap sources before paid ones.
