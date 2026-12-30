@@ -75,8 +75,17 @@ type Google struct {
 	BQDenied   bool
 	// BQRateLimited answers as BigQuery does when a table is updated too often.
 	BQRateLimited bool
-	bqJobs        map[string]*bqJob
-	bqUploads     map[string][]byte
+	// BQResults are what a query returns, by its text (without a trailing ;); BQPageSize caps a page
+	// of results (0: no cap); BQSlow makes a query still running at first, as a long one is.
+	BQResults  map[string]*BQResult
+	BQPageSize int
+	BQSlow     bool
+	// BQDryRuns and BQRan are the queries checked with a dry run, and those run.
+	BQDryRuns   []string
+	BQRan       []string
+	bqQueryJobs map[string]*bqQueryJob
+	bqJobs      map[string]*bqJob
+	bqUploads   map[string][]byte
 }
 
 // Revoke makes every access token given so far invalid, as when Google revokes them early.

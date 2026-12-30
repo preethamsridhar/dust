@@ -99,6 +99,10 @@ func (f *Google) bigquery(w http.ResponseWriter, r *http.Request) {
 		f.bqLoad(w, r, strings.TrimPrefix(rest, "/sessions/"))
 	case rest == "/jobs" && r.Method == "POST":
 		f.bqQuery(w, r)
+	case rest == "/queries" && r.Method == "POST":
+		f.bqRunQuery(w, r)
+	case len(parts) == 2 && parts[0] == "queries" && r.Method == "GET":
+		f.bqQueryResults(w, r, parts[1])
 	case len(parts) == 2 && parts[0] == "jobs" && r.Method == "GET":
 		j, ok := f.bqJobs[parts[1]]
 		if !ok {
@@ -278,7 +282,8 @@ func (f *Google) bqLoad(w http.ResponseWriter, r *http.Request, session string) 
 func (f *Google) bqQuery(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Configuration struct {
-			Query struct {
+			DryRun bool `json:"dryRun"`
+			Query  struct {
 				Query  string `json:"query"`
 				Legacy bool   `json:"useLegacySql"`
 			} `json:"query"`
@@ -286,6 +291,10 @@ func (f *Google) bqQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	q := body.Configuration.Query.Query
+	if body.Configuration.DryRun {
+		f.bqDryRun(w, q)
+		return
+	}
 	f.BQQueries = append(f.BQQueries, q)
 	m := bqMerge.FindStringSubmatch(q)
 	j := &bqJob{}
@@ -327,4 +336,141 @@ func (f *Google) bqQuery(w http.ResponseWriter, r *http.Request) {
 		j.dml = map[string]string{"insertedRowCount": strconv.Itoa(ins), "updatedRowCount": strconv.Itoa(upd), "deletedRowCount": strconv.Itoa(del)}
 	}
 	f.writeJob(w, f.newJob(j), j)
+}
+
+// BQResult is a query's answer: its columns and rows (a value is a string, nil, or for a
+// REPEATED column a list of {"v": ...}).
+type BQResult struct {
+	Fields []BQField
+	Rows   [][]any
+}
+
+type bqQueryJob struct {
+	res  *BQResult
+	gets int
+}
+
+// bqText is a query as BigQuery sees one statement: without a trailing ;.
+func bqText(q string) string {
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(q), ";"))
+}
+
+// bqStatementType is what a dry run says a query is.
+func bqStatementType(q string) string {
+	q = bqText(q)
+	if strings.Contains(q, ";") {
+		return "SCRIPT"
+	}
+	word := strings.ToUpper(strings.Fields(q + " x")[0])
+	if word == "CREATE" && strings.Contains(strings.ToUpper(q), " AS SELECT") {
+		return "CREATE_TABLE_AS_SELECT"
+	}
+	return word
+}
+
+func (f *Google) bqUnrecognized(w http.ResponseWriter, q string) {
+	w.WriteHeader(400)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 400, "message": "Unrecognized name: " + q,
+		"errors": []any{map[string]any{"reason": "invalidQuery"}}}})
+}
+
+// bqDryRun checks a query without running it, as a dry-run job does.
+func (f *Google) bqDryRun(w http.ResponseWriter, q string) {
+	q = bqText(q)
+	f.BQDryRuns = append(f.BQDryRuns, q)
+	kind := bqStatementType(q)
+	if kind == "SELECT" && f.BQResults[q] == nil {
+		f.bqUnrecognized(w, q)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"configuration": map[string]any{"dryRun": true},
+		"status":        map[string]any{"state": "DONE"},
+		"statistics":    map[string]any{"totalBytesProcessed": "1024", "query": map[string]any{"statementType": kind, "totalBytesProcessed": "1024"}},
+	})
+}
+
+// bqRunQuery is jobs.query: the first page of results, or a job still running when BQSlow.
+func (f *Google) bqRunQuery(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Query         string `json:"query"`
+		Legacy        *bool  `json:"useLegacySql"`
+		MaxResults    int    `json:"maxResults"`
+		FormatOptions struct {
+			Int64Timestamp bool `json:"useInt64Timestamp"`
+		} `json:"formatOptions"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	q := bqText(body.Query)
+	if body.Legacy == nil || *body.Legacy {
+		bqError(w, 400, "legacy SQL")
+		return
+	}
+	res := f.BQResults[q]
+	if res == nil {
+		f.bqUnrecognized(w, q)
+		return
+	}
+	f.BQRan = append(f.BQRan, q)
+	if f.bqQueryJobs == nil {
+		f.bqQueryJobs = map[string]*bqQueryJob{}
+	}
+	id := "query_" + strconv.Itoa(len(f.bqQueryJobs)+1)
+	f.bqQueryJobs[id] = &bqQueryJob{res: res}
+	if f.BQSlow {
+		_ = json.NewEncoder(w).Encode(map[string]any{"jobReference": map[string]any{"projectId": Project, "jobId": id, "location": "US"}, "jobComplete": false})
+		return
+	}
+	f.bqPage(w, id, res, 0, body.MaxResults, body.FormatOptions.Int64Timestamp)
+}
+
+// bqQueryResults is jobs.getQueryResults: the page after pageToken.
+func (f *Google) bqQueryResults(w http.ResponseWriter, r *http.Request, id string) {
+	j := f.bqQueryJobs[id]
+	if j == nil {
+		bqError(w, 404, "Not found: Job "+id)
+		return
+	}
+	j.gets++
+	if f.BQSlow && j.gets < 2 {
+		_ = json.NewEncoder(w).Encode(map[string]any{"jobReference": map[string]any{"projectId": Project, "jobId": id, "location": "US"}, "jobComplete": false})
+		return
+	}
+	start, _ := strconv.Atoi(r.URL.Query().Get("pageToken"))
+	max, _ := strconv.Atoi(r.URL.Query().Get("maxResults"))
+	f.bqPage(w, id, j.res, start, max, r.URL.Query().Get("formatOptions.useInt64Timestamp") == "true")
+}
+
+func (f *Google) bqPage(w http.ResponseWriter, id string, res *BQResult, start, max int, int64Timestamps bool) {
+	size := len(res.Rows)
+	if max > 0 {
+		size = max
+	}
+	if f.BQPageSize > 0 && f.BQPageSize < size {
+		size = f.BQPageSize
+	}
+	end := min(start+size, len(res.Rows))
+	rows := []any{}
+	for _, row := range res.Rows[start:end] {
+		cells := make([]any, len(row))
+		for i, v := range row {
+			if s, ok := v.(string); ok && res.Fields[i].Type == "TIMESTAMP" && !int64Timestamps {
+				micros, _ := strconv.ParseFloat(s, 64)
+				v = strconv.FormatFloat(micros/1e6, 'E', -1, 64)
+			}
+			cells[i] = map[string]any{"v": v}
+		}
+		rows = append(rows, map[string]any{"f": cells})
+	}
+	out := map[string]any{
+		"jobReference": map[string]any{"projectId": Project, "jobId": id, "location": "US"},
+		"jobComplete":  true,
+		"schema":       map[string]any{"fields": res.Fields},
+		"totalRows":    strconv.Itoa(len(res.Rows)),
+		"rows":         rows,
+	}
+	if end < len(res.Rows) {
+		out["pageToken"] = strconv.Itoa(end)
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
