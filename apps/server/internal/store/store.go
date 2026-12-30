@@ -131,6 +131,34 @@ CREATE TABLE IF NOT EXISTS cell_runs (
 );
 CREATE INDEX IF NOT EXISTS cell_runs_by_cell ON cell_runs(row_id, column_id, id DESC);
 CREATE INDEX IF NOT EXISTS cell_runs_by_column ON cell_runs(column_id);
+CREATE TABLE IF NOT EXISTS column_runs (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  column_id TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  rows INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  credits REAL NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS column_runs_by_table ON column_runs(table_id);
+CREATE INDEX IF NOT EXISTS column_runs_by_column ON column_runs(column_id);
+CREATE TABLE IF NOT EXISTS run_credits (
+  run_id TEXT NOT NULL REFERENCES column_runs(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  credits REAL NOT NULL,
+  PRIMARY KEY (run_id, provider)
+);
+CREATE TABLE IF NOT EXISTS column_credits (
+  column_id TEXT NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  credits REAL NOT NULL,
+  PRIMARY KEY (column_id, provider)
+);
+CREATE INDEX IF NOT EXISTS column_credits_by_table ON column_credits(table_id);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

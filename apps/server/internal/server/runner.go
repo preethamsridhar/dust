@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -66,12 +67,62 @@ type job struct {
 	mu      sync.Mutex
 	done    int
 	end     chan struct{}
+	// run is this run's record: what it has spent so far, per provider.
+	run store.ColumnRun
 }
 
 func (j *job) progress() int {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.done
+}
+
+// spent is what the run has spent so far.
+func (j *job) spent() (float64, map[string]float64) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.run.Credits, maps.Clone(j.run.ByProvider)
+}
+
+// event is a progress event of this run.
+func (j *job) event(columnID string, running bool) Event {
+	credits, by := j.spent()
+	return Event{Type: "run", ColumnID: columnID, Done: j.progress(), Total: j.total, Running: running, RunID: j.run.ID, Credits: credits, ByProvider: by}
+}
+
+// spend records one cell's spend: in memory for live progress, and in the database at once, so a
+// crash or a stop never loses credits already spent.
+func (r *Runner) spend(j *job, attempts []core.Attempt) {
+	by := map[string]float64{}
+	for _, a := range attempts {
+		if a.Credits != 0 {
+			by[a.Provider] += a.Credits
+		}
+	}
+	if len(by) == 0 {
+		return
+	}
+	j.mu.Lock()
+	for p, c := range by {
+		j.run.ByProvider[p] += c
+		j.run.Credits += c
+	}
+	j.mu.Unlock()
+	if err := r.o.Store.AddRunCredits(j.run.ID, j.run.TableID, j.run.ColumnID, by); err != nil {
+		log.Printf("recording credits of run %s: %v", j.run.ID, err)
+	}
+}
+
+// LastRun is the column's last finished run since the server started, or nil.
+func (r *Runner) LastRun(columnID string) *store.ColumnRun {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if run, ok := r.last[columnID]; ok {
+		c := run
+		c.ByProvider = maps.Clone(run.ByProvider)
+		return &c
+	}
+	return nil
 }
 
 type pendingRun struct {
@@ -90,6 +141,8 @@ type Runner struct {
 	jobs    map[string]*job
 	// pending are rows waiting for a column that was busy when they asked to run.
 	pending map[string]*pendingRun
+	// last is each column's last finished run.
+	last map[string]store.ColumnRun
 }
 
 // NewRunner makes a runner.
@@ -106,7 +159,7 @@ func NewRunner(o RunnerOptions) *Runner {
 	if o.ResolveMx == nil {
 		o.ResolveMx = core.DNSResolveMx
 	}
-	return &Runner{o: o, limiter: l, jobs: map[string]*job{}, pending: map[string]*pendingRun{}}
+	return &Runner{o: o, limiter: l, jobs: map[string]*job{}, pending: map[string]*pendingRun{}, last: map[string]store.ColumnRun{}}
 }
 
 // RunStatus is a column's run progress.
@@ -114,6 +167,9 @@ type RunStatus struct {
 	Running bool `json:"running"`
 	Done    int  `json:"done"`
 	Total   int  `json:"total"`
+	// Credits is what the current run has spent so far.
+	Credits    float64            `json:"credits,omitempty"`
+	ByProvider map[string]float64 `json:"byProvider,omitempty"`
 }
 
 // Status is a column's run progress.
@@ -124,7 +180,8 @@ func (r *Runner) Status(columnID string) RunStatus {
 	if j == nil {
 		return RunStatus{}
 	}
-	return RunStatus{Running: true, Done: j.progress(), Total: j.total}
+	credits, by := j.spent()
+	return RunStatus{Running: true, Done: j.progress(), Total: j.total, Credits: credits, ByProvider: by}
 }
 
 // Wait waits for a column's current run, and the follow-up run of rows queued meanwhile.
@@ -454,7 +511,15 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 		j.rowIDs = append(j.rowIDs, row.ID)
 	}
 	j.total = len(rows)
-	r.emit(tableID, Event{Type: "run", ColumnID: columnID, Total: j.total, Running: true})
+	kind := "run"
+	if o.Refresh {
+		kind = "refresh"
+	}
+	j.run = store.ColumnRun{ID: store.NewID("run"), TableID: tableID, ColumnID: columnID, Kind: kind, Status: "running", Rows: j.total, ByProvider: map[string]float64{}, StartedAt: store.NowISO()}
+	if err := r.o.Store.StartColumnRun(j.run); err != nil {
+		log.Printf("recording run of column %s: %v", columnID, err)
+	}
+	r.emit(tableID, j.event(columnID, true))
 
 	go r.finish(tableID, *column, j, before)
 	return len(rows), nil
@@ -479,14 +544,29 @@ func (r *Runner) finish(tableID string, column core.Column, j *job, before map[s
 		r.process(tableID, column, j)
 	}()
 
+	status := "done"
+	if j.ctx.Err() != nil {
+		status = "stopped"
+	}
+	finished := store.NowISO()
+	if err := r.o.Store.FinishColumnRun(j.run.ID, status, j.progress(), finished); err != nil {
+		log.Printf("recording the end of run %s: %v", j.run.ID, err)
+	}
+	j.mu.Lock()
+	j.run.Status, j.run.Done, j.run.FinishedAt = status, j.done, finished
+	last := j.run
+	last.ByProvider = maps.Clone(j.run.ByProvider)
+	j.mu.Unlock()
+
 	r.mu.Lock()
 	delete(r.jobs, columnID)
 	aborted := j.ctx.Err() != nil
 	waiting := r.pending[columnID]
 	delete(r.pending, columnID) // a stop cancels what was waiting too
+	r.last[columnID] = last
 	r.mu.Unlock()
 	j.cancel()
-	r.emit(tableID, Event{Type: "run", ColumnID: columnID, Done: j.progress(), Total: j.total})
+	r.emit(tableID, j.event(columnID, false))
 	defer close(j.end)
 	if aborted {
 		return
@@ -611,9 +691,8 @@ func (r *Runner) process(tableID string, column core.Column, j *job) {
 				r.processRow(tableID, column, id, j, researcher)
 				j.mu.Lock()
 				j.done++
-				done := j.done
 				j.mu.Unlock()
-				r.emit(tableID, Event{Type: "run", ColumnID: column.ID, Done: done, Total: j.total, Running: true})
+				r.emit(tableID, j.event(column.ID, true))
 			}
 		}()
 	}
@@ -757,6 +836,8 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 			Recipe: cfg.Recipe, Output: cfg.Output, Input: input, Providers: cfg.Providers, MinConfidence: cfg.MinConfidence,
 			PC: &pc, Cache: cacheAdapter{r, j.refresh}, Limiter: r.limiter,
 		})
+		// Credits are spent once a provider answered, even when the run was stopped meanwhile.
+		r.spend(j, res.Attempts)
 		if ctx.Err() != nil {
 			r.restore(tableID, rowID, column.ID, old)
 			return

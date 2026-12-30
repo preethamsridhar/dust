@@ -100,6 +100,9 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		return fmt.Errorf("opening %s: %w", dbPath, err)
 	}
 	defer st.Close()
+	if _, err := st.StopUnfinishedRuns(); err != nil {
+		return err
+	}
 	if n, err := st.ResetStuckCells(); err != nil {
 		return err
 	} else if n > 0 {

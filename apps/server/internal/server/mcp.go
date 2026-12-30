@@ -273,7 +273,7 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"auto_run": {"type": "boolean"},
 		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]}`, m.addColumn)
 	add("run_column", "Run a column",
-		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
+		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		tableProp+`, "column": {"type": "string"},
 		"mode": {"type": "string", "enum": ["empty", "all", "errors"], "default": "empty"},
@@ -717,10 +717,14 @@ func (m *mcpTools) runStatus(a args, _ *core.JNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	totals, err := m.ops.Store.CreditTotals(t.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := []map[string]any{}
 	for i := range cols {
 		s := m.ops.Runner.Status(cols[i].ID)
-		item := map[string]any{"column": cols[i].Name, "type": columnKind(&cols[i]), "running": s.Running, "done": s.Done, "total": s.Total}
+		item := map[string]any{"column": cols[i].Name, "type": columnKind(&cols[i]), "running": s.Running, "done": s.Done, "total": s.Total, "credits_spent": totals[cols[i].ID].Credits}
 		for k, v := range cellCounts(&cols[i], rows) {
 			item[k] = v
 		}
@@ -1048,6 +1052,15 @@ func (m *mcpTools) runColumn(a args, _ *core.JNode) (any, error) {
 	out := map[string]any{"column": col.Name, "queued": queued, "finished": !status.Running}
 	if status.Running {
 		out["done"], out["total"], out["hint"] = status.Done, status.Total, "still running: call run_status to follow it"
+		out["credits"] = status.Credits
+		if len(status.ByProvider) > 0 {
+			out["credits_by_provider"] = status.ByProvider
+		}
+	} else if last := m.ops.Runner.LastRun(col.ID); last != nil && queued > 0 {
+		out["credits"] = last.Credits
+		if len(last.ByProvider) > 0 {
+			out["credits_by_provider"] = last.ByProvider
+		}
 	}
 	for k, v := range cellCounts(col, rows) {
 		out[k] = v

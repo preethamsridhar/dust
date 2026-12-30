@@ -23,7 +23,11 @@ type Event struct {
 	ColumnID string
 	// run
 	Done, Total int
-	Running     bool
+	// Credits and ByProvider are what this run has spent so far; RunID names it.
+	Credits    float64
+	ByProvider map[string]float64
+	RunID      string
+	Running    bool
 	// reload: columns, rows or the table itself changed shape; fetch a fresh snapshot.
 	Reason string
 }
@@ -50,12 +54,15 @@ func (e Event) MarshalJSON() ([]byte, error) {
 		}{e.Type, e.RowID, e.ColumnID, e.Cell})
 	case "run":
 		return json.Marshal(struct {
-			Type     string `json:"type"`
-			ColumnID string `json:"columnId"`
-			Done     int    `json:"done"`
-			Total    int    `json:"total"`
-			Running  bool   `json:"running"`
-		}{e.Type, e.ColumnID, e.Done, e.Total, e.Running})
+			Type       string             `json:"type"`
+			ColumnID   string             `json:"columnId"`
+			Done       int                `json:"done"`
+			Total      int                `json:"total"`
+			Running    bool               `json:"running"`
+			RunID      string             `json:"runId,omitempty"`
+			Credits    float64            `json:"credits"`
+			ByProvider map[string]float64 `json:"byProvider,omitempty"`
+		}{e.Type, e.ColumnID, e.Done, e.Total, e.Running, e.RunID, e.Credits, e.ByProvider})
 	default:
 		return json.Marshal(struct {
 			Type   string `json:"type"`

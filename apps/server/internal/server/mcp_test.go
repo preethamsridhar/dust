@@ -367,7 +367,8 @@ func TestMCP(t *testing.T) {
 		start := time.Now()
 		run := e.call(c, "run_column", map[string]any{"table": "Accounts", "column": "Summary", "wait_seconds": 10})
 		testutil.Within(t, "run 2 rows with a stub model and report", time.Since(start), time.Second)
-		expectMatch(t, "run", run, map[string]any{"finished": true, "filled": 2, "errors": 0})
+		// A run says what it spent; an AI column spends no provider credits.
+		expectMatch(t, "run", run, map[string]any{"finished": true, "filled": 2, "errors": 0, "credits": 0})
 		e.mu.Lock()
 		prompts := slices.Sorted(slices.Values(e.prompts))
 		e.mu.Unlock()
@@ -380,7 +381,7 @@ func TestMCP(t *testing.T) {
 		expectMatch(t, "cell", cell, map[string]any{"value": "About Acme", "status": "done", "sources": []string{"https://news.example/a"}})
 
 		status := e.call(c, "run_status", map[string]any{"table": "Accounts"})
-		expectMatch(t, "status", status["columns"], []any{map[string]any{"column": "Summary", "running": false, "filled": 2, "empty": 0, "errors": 0}})
+		expectMatch(t, "status", status["columns"], []any{map[string]any{"column": "Summary", "running": false, "filled": 2, "empty": 0, "errors": 0, "credits_spent": 0}})
 	})
 
 	t.Run("MCP server > adds an AI column from a preset and shows a cell's run history", func(t *testing.T) {

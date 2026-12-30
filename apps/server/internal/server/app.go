@@ -358,6 +358,35 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, map[string]any{"table": t, "columns": columns, "rows": rows, "runs": runs, "refresh": refresh})
 	})
 
+	// Provider credits the table's columns have spent: totals per column and provider, and the
+	// last runs (?limit=, default 50, at most store.ColumnRunsKept).
+	api("GET /tables/{id}/credits", func(w http.ResponseWriter, r *http.Request) error {
+		t, err := a.table(r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		limit := 50
+		if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+			limit = min(n, store.ColumnRunsKept)
+		}
+		columns, err := a.Store.CreditTotals(t.ID)
+		if err != nil {
+			return err
+		}
+		runs, err := a.Store.ListColumnRuns(t.ID, limit)
+		if err != nil {
+			return err
+		}
+		total, by := 0.0, map[string]float64{}
+		for _, c := range columns {
+			total += c.Credits
+			for p, n := range c.ByProvider {
+				by[p] += n
+			}
+		}
+		return WriteJSON(w, 200, map[string]any{"total": total, "byProvider": by, "columns": columns, "runs": runs})
+	})
+
 	api("PATCH /tables/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		t, err := a.table(r.PathValue("id"))
 		if err != nil {
