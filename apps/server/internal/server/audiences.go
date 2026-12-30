@@ -312,6 +312,8 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 	byKey := map[string]*merged{}
 	var order []*merged
 	var notes []string
+	// broken: a source couldn't be read, so a row missing from the merge may only be missing from it.
+	broken := false
 	now := a.Ops.now()
 	for _, s := range au.Sources {
 		t, err := st.GetTable(s.TableID)
@@ -320,6 +322,7 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 		}
 		if t == nil {
 			notes = append(notes, "a source table was deleted")
+			broken = true
 			continue
 		}
 		columns, err := st.ListColumns(s.TableID)
@@ -328,7 +331,8 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 		}
 		keyCol := audienceColumn(columns, au.Key)
 		if keyCol == nil {
-			notes = append(notes, fmt.Sprintf("%s no longer has a %s column", t.Name, au.Key))
+			notes = append(notes, fmt.Sprintf("%s has no %s column any more", t.Name, au.Key))
+			broken = true
 			continue
 		}
 		var view ViewConfig
@@ -338,7 +342,8 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 				return *au, err
 			}
 			if v == nil {
-				notes = append(notes, fmt.Sprintf("a saved view of %s was deleted, so none of its rows are in", t.Name))
+				notes = append(notes, fmt.Sprintf("a saved view of %s was deleted", t.Name))
+				broken = true
 				continue
 			}
 			_ = json.Unmarshal(v.View, &view)
@@ -416,11 +421,15 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 	var remove []string
 	for _, r := range existing {
 		k := norm(cellText(r.Cells[keyCol.ID]))
-		if _, dup := have[k]; k == "" || dup || byKey[k] == nil {
+		if _, dup := have[k]; k == "" || dup || (byKey[k] == nil && !broken) {
 			remove = append(remove, r.ID)
 			continue
 		}
 		have[k] = r
+	}
+	if broken {
+		// Nor are values cleared: the source that can't be read may hold them.
+		notes = append(notes, "no rows are removed until it's fixed")
 	}
 
 	// What changed: new rows, changed values, and values cleared in every source.
@@ -453,7 +462,9 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 				f.Set(n, v)
 				changed = true
 			case v == "" && old != "" && c != nil:
-				clears = append(clears, clear{r.ID, c.ID})
+				if !broken {
+					clears = append(clears, clear{r.ID, c.ID})
+				}
 				changed = true
 			}
 		}
@@ -487,7 +498,7 @@ func (a *Audiences) Refresh(tableID string) (Audience, error) {
 		}
 	}
 
-	au.Rows, au.Added, au.Updated, au.Removed = len(order), added, updated, len(remove)
+	au.Rows, au.Added, au.Updated, au.Removed = len(existing)-len(remove)+added, added, updated, len(remove)
 	au.RefreshedAt = isoAt(now)
 	au.Note = strings.Join(notes, "; ")
 	if a.Get(tableID) == nil { // turned back into a plain table meanwhile
