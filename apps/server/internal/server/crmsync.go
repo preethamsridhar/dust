@@ -6,9 +6,11 @@ package server
 // sends the table to the CRM with the mapping saved by the last push, like Push does by hand.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"slices"
@@ -201,11 +203,15 @@ func (s *CrmSyncer) Tick() []string {
 }
 
 // RunNow runs a table's sync and waits for it (a push it starts carries on in the background).
-func (s *CrmSyncer) RunNow(tableID string) (*CrmSync, error) {
+func (s *CrmSyncer) RunNow(tableID string) (*CrmSync, error) { return s.RunFrom(tableID, "now") }
+
+// RunFrom runs a table's sync now, recording what started it ("dialog" for the web app's dialog,
+// which shows the result itself; "now" for anything else).
+func (s *CrmSyncer) RunFrom(tableID, trigger string) (*CrmSync, error) {
 	if s.Get(tableID) == nil {
 		return nil, httpErr(404, "This table has no CRM sync.")
 	}
-	if !s.start(tableID, true, "now") {
+	if !s.start(tableID, true, trigger) {
 		return nil, httpErr(409, "A sync is already running for this table.")
 	}
 	return s.Get(tableID), nil
@@ -352,10 +358,20 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 			byRemote[id] = r
 		}
 	}
+	// Records made before the table was imported, that it doesn't have, were left out of the import
+	// (it reads 1,000 by default): they aren't new, and adding them would start paid enrichment on
+	// the whole CRM. A record whose creation time the CRM doesn't give counts as new.
+	var since time.Time
+	if t, err := s.Store.GetTable(tableID); err == nil {
+		since, _ = time.Parse(time.RFC3339, t.CreatedAt)
+	}
 	var changes []core.Fields
 	adding := 0
 	for _, rec := range pulled {
 		row, known := byRemote[rec.ID]
+		if !known && olderThan(rec.CreatedAt, since) {
+			continue
+		}
 		f := core.Fields{Keys: []string{idCol.ID}, Values: map[string]string{idCol.ID: rec.ID}}
 		changed := false
 		for _, p := range pairs {
@@ -391,21 +407,29 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 	return res.Added, res.Updated, capped, nil
 }
 
-// syncPairs maps the CRM fields a pull fills to their text columns, by the column's name (an
-// import names columns after field labels). A label two fields share is left out: the import
-// numbered its columns, and which is which can't be told from the name.
-func syncPairs(props []crm.Property, cols []core.Column, idColID string) map[string]string {
-	labels := map[string]int{}
-	for _, p := range props {
-		labels[strings.ToLower(strings.TrimSpace(p.Label))]++
+// olderThan says whether a CRM creation time is before t; "" or unreadable is not.
+func olderThan(createdAt string, t time.Time) bool {
+	at, err := time.Parse(time.RFC3339, createdAt)
+	if err != nil || t.IsZero() {
+		return false
 	}
+	return at.Before(t)
+}
+
+// syncPairs maps the CRM fields a pull fills to their text columns, by the column's name (an
+// import names columns after field labels). When fields share a label and the import took more
+// than one of them, it numbered the columns ("Company (2)") and which is which can't be told from
+// the name: those are left out. Otherwise the first field with the label keeps the column.
+func syncPairs(props []crm.Property, cols []core.Column, idColID string) map[string]string {
 	out := map[string]string{}
+	taken := map[string]bool{}
 	for _, p := range props {
-		if labels[strings.ToLower(strings.TrimSpace(p.Label))] > 1 {
+		if columnNamed(cols, []string{p.Label + " (2)"}) != nil {
 			continue
 		}
-		if col := columnNamed(cols, []string{p.Label}); col != nil && col.ID != idColID && col.Config.Type == "text" {
+		if col := columnNamed(cols, []string{p.Label}); col != nil && !taken[col.ID] && col.ID != idColID && col.Config.Type == "text" {
 			out[p.Name] = col.ID
+			taken[col.ID] = true
 		}
 	}
 	return out
@@ -549,7 +573,20 @@ func (a *app) crmSyncRoutes(api func(string, Handler)) {
 		return noContent(w)
 	})
 	api("POST /tables/{id}/crm-sync/run", func(w http.ResponseWriter, r *http.Request) error {
-		c, err := a.ops.CrmSync.RunNow(r.PathValue("id"))
+		// An optional {"from": "dialog"}; no body (or null) is a run from anywhere else.
+		var body struct {
+			From string `json:"from"`
+		}
+		if raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<10)); len(bytes.TrimSpace(raw)) > 0 {
+			if err := json.Unmarshal(raw, &body); err != nil {
+				return httpErr(400, "body must be JSON")
+			}
+		}
+		trigger := "now"
+		if body.From == "dialog" {
+			trigger = "dialog"
+		}
+		c, err := a.ops.CrmSync.RunFrom(r.PathValue("id"), trigger)
 		if err != nil {
 			return err
 		}

@@ -14,7 +14,7 @@ import (
 func (f *fakeHubspot) addContact(email, first, title string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.contacts[email] = &hsRecord{ID: "9" + first, Properties: map[string]string{"email": email, "firstname": first, "lastname": "Example", "jobtitle": title, "company": "Acme"}}
+	f.contacts[email] = &hsRecord{ID: "9" + first, Properties: map[string]string{"email": email, "firstname": first, "lastname": "Example", "jobtitle": title, "company": "Acme"}, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	f.keys = append(f.keys, email)
 }
 
@@ -195,6 +195,8 @@ func TestCrmSyncReviewed(t *testing.T) {
 		e, id := setup(t, 1)
 		run := e.call("POST", "/tables/"+id+"/crm-sync/run", nil)
 		expectMatch(t, "now", path(run.json, "last"), map[string]any{"trigger": "now"})
+		run = e.call("POST", "/tables/"+id+"/crm-sync/run", map[string]any{"from": "dialog"})
+		expectMatch(t, "dialog", path(run.json, "last"), map[string]any{"trigger": "dialog"})
 		e.advance(25 * time.Hour)
 		e.sync.Tick()
 		e.sync.Wait()
@@ -214,12 +216,34 @@ func TestCrmSyncReviewed(t *testing.T) {
 
 func TestSyncPairsSkipAmbiguousLabels(t *testing.T) {
 	props := []crm.Property{{Name: "company", Label: "Company Name"}, {Name: "custom_co", Label: "Company Name"}, {Name: "email", Label: "Email"}}
-	cols := []core.Column{{ID: "c1", Name: "Company Name", Config: core.ColumnConfig{Type: "text"}}, {ID: "c2", Name: "Email", Config: core.ColumnConfig{Type: "text"}}, {ID: "id", Name: "HubSpot contact ID", Config: core.ColumnConfig{Type: "text"}}}
+	text := core.ColumnConfig{Type: "text"}
+	cols := []core.Column{{ID: "c1", Name: "Company Name", Config: text}, {ID: "c2", Name: "Email", Config: text}, {ID: "id", Name: "HubSpot contact ID", Config: text}}
 	got, took := testutil.Fastest(3, func() map[string]string { return syncPairs(props, cols, "id") })
 	testutil.Within(t, "pairing fields with columns", took, time.Millisecond)
-	// Two fields share the label: neither is guessed at.
-	expectMatch(t, "pairs", got, map[string]any{"email": "c2"})
-	if len(got) != 1 {
-		t.Fatal(got)
+	// Only one of the two was imported (no numbered column): the first field with the label keeps it.
+	sameJSON(t, "one imported", got, map[string]string{"company": "c1", "email": "c2"})
+	// Both were imported, as "Company Name" and "Company Name (2)": which is which can't be told.
+	cols = append(cols, core.Column{ID: "c3", Name: "Company Name (2)", Config: text})
+	sameJSON(t, "both imported", syncPairs(props, cols, "id"), map[string]string{"email": "c2"})
+}
+
+func TestCrmSyncPullsOnlyNewRecords(t *testing.T) {
+	// The import read 2 of the CRM's 3 contacts; a third is added after it.
+	e := newCrmEnv(t, hubspotEnv())
+	e.hubspot.seedContacts(3)
+	res := e.importCRM("hubspot/contacts", map[string]any{"limit": 2})
+	if res.status != 201 {
+		t.Fatal(res.status, res.text)
 	}
+	id := path(res.json, "table", "id").(string)
+	if set := e.call("PUT", "/tables/"+id+"/crm-sync", map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "pull": true}); set.status != 200 {
+		t.Fatal(set.status, set.text)
+	}
+	e.hubspot.addContact("new@acme.example", "Newbie", "VP Sales")
+	start := time.Now()
+	run := e.call("POST", "/tables/"+id+"/crm-sync/run", nil)
+	testutil.Within(t, "a pull of 4 HubSpot contacts", time.Since(start), 2*testutil.ColdCall)
+	// The contact the import left out is older than the table: not new, so not added (nor enriched).
+	expectMatch(t, "last", path(run.json, "last"), map[string]any{"status": "done", "added": 1, "summary": "Pulled 1 new HubSpot contact."})
+	expectMatch(t, "emails", e.columnValues(id, "Email"), []any{"person0@acme.example", "person1@acme.example", "new@acme.example"})
 }

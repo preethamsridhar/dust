@@ -42,6 +42,8 @@ func writeFake(w http.ResponseWriter, status int, body any) {
 type hsRecord struct {
 	ID         string
 	Properties map[string]string
+	// CreatedAt is when the record was made, as HubSpot lists it ("" leaves it out).
+	CreatedAt string
 }
 
 type hsPropDef struct {

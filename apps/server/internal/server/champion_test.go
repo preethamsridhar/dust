@@ -253,3 +253,22 @@ func TestChampionTrackingReviewed(t *testing.T) {
 		sameJSON(t, "keeps", got, []bool{true, false, false})
 	})
 }
+
+func TestChampionTrackingJobColumnIsTheCompany(t *testing.T) {
+	// No other company column: the job-change column ("Company name") is the row's company.
+	e := newChampionEnv(t, map[string]any{})
+	for id, name := range map[string]string{e.cols["Company"]: "Employer when added", e.jobCol: "Company name"} {
+		if res := e.call("PATCH", "/tables/"+e.table+"/columns/"+id, map[string]any{"name": name}); res.status != 200 {
+			t.Fatal(res.status, res.text)
+		}
+	}
+	start := time.Now()
+	added, err := e.tracker.Track(e.move(0, "Initech", nil))
+	testutil.Within(t, "tracking a move", time.Since(start), testutil.ColdCall)
+	if err != nil || !added {
+		t.Fatal("her own row, which now shows Initech, counted as already there", added, err)
+	}
+	if n := len(e.rowsOf(e.table)); n != 3 {
+		t.Fatal(n)
+	}
+}

@@ -53,10 +53,12 @@ describe("syncToast", () => {
       syncToast(run({ pushing: 3 })),
       syncToast(run({ status: "failed" })),
       syncToast(run({})),
+      syncToast(run({ trigger: "dialog", added: 2 })),
       syncToast(run({ trigger: "now", added: 2 })),
       syncToast({}),
     ]);
     expect(ms).toBeLessThan(2);
-    expect(value).toEqual([{ text: "S" }, { text: "S" }, { text: "S", error: true }, null, null, null]);
+    // A run from the dialog shows there; one from the CLI or an agent is news to the open tabs.
+    expect(value).toEqual([{ text: "S" }, { text: "S" }, { text: "S", error: true }, null, null, { text: "S" }, null]);
   });
 });

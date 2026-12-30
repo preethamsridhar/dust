@@ -147,7 +147,13 @@ func (c *ChampionTracker) Track(in SignalInput) (bool, error) {
 		}
 		return ""
 	}
+	// When the row's company is the job-change column itself, the person's own row already shows the
+	// new company: it says nothing about them being there before.
+	companyCol := columnNamed(targetCols, leadFieldNames["company"])
 	for _, r := range rows {
+		if r.ID == in.RowID && companyCol != nil && companyCol.ID == in.ColumnID {
+			continue
+		}
 		if !sameText(value(r, "company"), company) {
 			continue
 		}

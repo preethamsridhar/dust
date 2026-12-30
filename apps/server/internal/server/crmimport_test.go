@@ -23,7 +23,7 @@ func (f *fakeHubspot) seedContacts(n int) {
 		email := fmt.Sprintf("person%d@acme.example", i)
 		f.contacts[email] = &hsRecord{ID: fmt.Sprint(f.next), Properties: map[string]string{
 			"email": email, "firstname": fmt.Sprintf("Person%d", i), "lastname": "Example", "jobtitle": "Engineer", "company": "Acme",
-		}}
+		}, CreatedAt: "2026-01-01T00:00:00Z"}
 		f.next++
 		f.keys = append(f.keys, email)
 	}
@@ -77,7 +77,11 @@ func (f *fakeHubspot) serveList(w http.ResponseWriter, r *http.Request) bool {
 				props[p] = nil
 			}
 		}
-		results = append(results, map[string]any{"id": rec.ID, "properties": props, "archived": false})
+		item := map[string]any{"id": rec.ID, "properties": props, "archived": false}
+		if rec.CreatedAt != "" {
+			item["createdAt"] = rec.CreatedAt
+		}
+		results = append(results, item)
 	}
 	out := map[string]any{"results": results}
 	if end < len(all) {
@@ -116,7 +120,8 @@ func (f *fakeSalesforce) serveSelect(w http.ResponseWriter, r *http.Request, p s
 			writeFake(w, 400, []any{map[string]string{"errorCode": "INVALID_TYPE", "message": "sObject type '" + m[2] + "' is not supported."}})
 			return true
 		}
-		known := map[string]bool{}
+		// Every object has CreatedDate (a system field, so not one an import offers).
+		known := map[string]bool{"CreatedDate": true}
 		for _, d := range fakeSalesforceFields[m[2]] {
 			known[d.name] = true
 		}

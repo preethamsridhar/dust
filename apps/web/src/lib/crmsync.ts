@@ -24,15 +24,15 @@ export interface CrmSyncRun {
   /** Records a pull read when the CRM had more than the table can hold. */
   capped?: number;
   /** What started the run. */
-  trigger?: "now" | "schedule";
+  trigger?: "dialog" | "now" | "schedule";
   summary: string;
 }
 
-/** The toast for a finished sync: only a scheduled run that changed something or failed (a Sync
- * now run shows in its dialog, and a quiet hourly run needn't interrupt). */
+/** The toast for a finished sync: only a run that changed something or failed, and not one from the
+ * dialog, which shows it there (a quiet hourly run needn't interrupt). */
 export function syncToast(s: { last?: Pick<CrmSyncRun, "status" | "added" | "updated" | "pushing" | "trigger" | "summary"> }): { text: string; error?: true } | null {
   const r = s.last;
-  if (!r || r.trigger === "now") return null;
+  if (!r || r.trigger === "dialog") return null;
   if (r.status === "failed") return { text: r.summary, error: true };
   return r.added || r.updated || r.pushing ? { text: r.summary } : null;
 }

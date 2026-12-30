@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
@@ -13,6 +14,8 @@ import (
 type Pulled struct {
 	ID     string
 	Values map[string]string
+	// CreatedAt is when the CRM made the record (RFC 3339), "" when it didn't say.
+	CreatedAt string
 }
 
 // MaxImport is the most records one import reads.
@@ -39,7 +42,7 @@ func HubspotList(ctx context.Context, c *Context, object string, properties []st
 			break
 		}
 		for _, r := range list.Vals {
-			p := Pulled{ID: textOf(r.Get("id")), Values: map[string]string{}}
+			p := Pulled{ID: textOf(r.Get("id")), Values: map[string]string{}, CreatedAt: str(r.Get("createdAt"))}
 			props := r.Get("properties")
 			for _, name := range properties {
 				if v := props.Get(name); v != nil {
@@ -60,7 +63,11 @@ func HubspotList(ctx context.Context, c *Context, object string, properties []st
 // ones. Field names must come from SalesforceFields: they go into the query as they are.
 func SalesforceList(ctx context.Context, c *SalesforceContext, object string, fields []string, limit int) ([]Pulled, error) {
 	sobject := SObject[object]
-	q := "SELECT Id, " + strings.Join(fields, ", ") + " FROM " + sobject
+	selected := "Id, " + strings.Join(fields, ", ")
+	if !slices.Contains(fields, "CreatedDate") {
+		selected += ", CreatedDate"
+	}
+	q := "SELECT " + selected + " FROM " + sobject
 	if sobject == "Lead" {
 		q += " WHERE IsConverted = false"
 	}
@@ -71,7 +78,7 @@ func SalesforceList(ctx context.Context, c *SalesforceContext, object string, fi
 	}
 	out := make([]Pulled, 0, len(records))
 	for _, r := range records {
-		p := Pulled{ID: str(r.Get("Id")), Values: map[string]string{}}
+		p := Pulled{ID: str(r.Get("Id")), Values: map[string]string{}, CreatedAt: str(r.Get("CreatedDate"))}
 		for _, f := range fields {
 			if v := r.Get(f); v != nil {
 				p.Values[f] = textOf(v)
