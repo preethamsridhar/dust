@@ -55,6 +55,8 @@ leave your infrastructure.
 
 ## Features
 
+> 🎬 **[Every feature, recorded](demos/README.md)**: a GIF and a video per user scenario.
+
 <table>
 <tr>
 <td width="50%" valign="top">
@@ -168,8 +170,8 @@ back to Claude once, with what was wrong) and shows what it gives on your first 
 form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`; also
 `dust formula Leads "their full name" --add "Full name"` and the MCP tool `suggest_formula`.
 
-<p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="docs/images/demo-formula-helper.gif" width="860"></p>
-<p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-formula-helper.webm">Full-quality video</a></sub></p>
+<p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="demos/gifs/formula-helper.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/formula-helper.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
 ### 📗 Google Sheets in and out
 *Import from Google Sheets* (sidebar) turns a tab into a table: paste the sheet's link, and its first row becomes the
@@ -182,8 +184,8 @@ API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{
 `dust import-sheet <link>`, `dust export-sheet <table> --url <link>` and the MCP tools `import_google_sheet` and
 `export_to_google_sheet`.
 
-<p align="center"><img alt="A sheet of leads imported from its link, then the scored table exported into a new tab of the sheet, Domain and Score columns included" src="docs/images/demo-google-sheets.gif" width="860"></p>
-<p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-google-sheets.webm">Full-quality video</a></sub></p>
+<p align="center"><img alt="A sheet of leads imported from its link, then the scored table exported into a new tab of the sheet, Domain and Score columns included" src="demos/gifs/google-sheets.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/google-sheets.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
 ### 🔔 Signals: know when something changes
 
@@ -373,6 +375,9 @@ spent, and exits 1 when the run stopped early (at its credit budget, say). It ta
 (default `http://127.0.0.1:8787`) with `DUST_TOKEN`, so in Docker it is `docker compose exec dust /app/dust tables`.
 `dust help` lists every command.
 
+<p align="center"><img alt="A terminal runs dust import, dust formula, dust dedupe, dust run, dust export-sheet and dust export, while the table beside it gains Domain, Work email and Score columns" src="demos/gifs/cli.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/cli.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
 ### Let Claude and coding agents work in your tables (MCP)
 
 Dust is an MCP server too, at `/mcp` on the same port. Connect Claude Code, Claude Desktop, Cursor or any
@@ -401,6 +406,9 @@ formulas update, auto-run columns start, and open tabs refresh live. There is no
 columns, and `run_column` is marked as reaching outside services, so clients ask before spending credits.
 Without `DUST_TOKEN`, `/mcp` only answers requests addressed to localhost (so a web page can't reach it through
 DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a reverse proxy, expose `/mcp` too.
+
+<p align="center"><img alt="An MCP client calls import_google_sheet, suggest_formula, add_column, run_column and export_to_google_sheet; each call and its answer is shown, and the table beside it fills in" src="demos/gifs/mcp.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/mcp.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
 ## Configuration
 
@@ -487,7 +495,7 @@ Docker build in CI. Tests never call a paid API. The browser tests also assert t
 pnpm test     # unit tests: core and web (Vitest), server (go test)
 pnpm e2e      # browser tests (after pnpm build)
 pnpm smoke    # boots the built server and checks it end to end
-pnpm demo:record  # re-records the README's demo GIFs and videos (after pnpm build)
+pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name scenes: pnpm demo:record cli)
 ```
 
 ## Roadmap

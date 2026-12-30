@@ -63,6 +63,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A demos page, [`demos/README.md`](demos/README.md):** every user scenario listed, each with a GIF that plays on
+  GitHub and a full-quality video, starting with the command line and an agent working over MCP (real commands and
+  real MCP calls beside the live app). `pnpm demo:record [scene…]` records them against the built app, and
+  `DUST_STANDIN_URL` sends every provider, HTTP column and signal call to one local stand-in (for demos and tests
+  only; the server warns when it's set). The README's demos moved from `docs/` to `demos/`.
 - **The formula helper and Google Sheets from the command line and MCP:** `dust formula <table> "<description>"
   [--add <name> | --column <formula column>]` shows Claude's formula and its first values and can add it;
   `dust import-sheet <link>` and `dust export-sheet <table> [--url] [--tab]` move tables in and out of Google Sheets.

@@ -31,7 +31,7 @@ export function writeFormula(prompt: string): object {
     const email = find(/e-?mail/i);
     if (title) rules.push({ column: title, test: "contains", value: "VP", points: 30 }), parts.push(`+30 when ${title} has VP`);
     if (size) rules.push({ column: size, test: "greater_than", value: "500", points: 20 }), parts.push(`+20 above 500 ${size.toLowerCase()}`);
-    if (email) rules.push({ column: email, test: "is_empty", points: -10 }), parts.push(`-10 without an ${email.toLowerCase()}`);
+    if (email) rules.push({ column: email, test: "is_empty", points: -10 }), parts.push(`-10 without ${/^[aeiou]/i.test(email) ? "an" : "a"} ${email.toLowerCase()}`);
     if (rules.length) return { formula: { op: "score", rules }, explanation: `A lead score: ${parts.join(", ")}.` };
   }
   return { formula: { op: "domain", source: "No such column" }, explanation: "?" };

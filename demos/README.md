@@ -1,0 +1,143 @@
+# Dust demos
+
+Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
+full-quality video (WebM: download it, or open it in a browser).
+
+All demos are recorded by a script with Playwright against the real, built Dust. Claude, Google, the
+enrichment providers (Hunter, Apollo), HubSpot and Salesforce are local stand-ins, and every person and
+company is fictional (`.example` domains). The commands and MCP calls on screen are really run, and what they
+print is their real output. Each scene checks what it shows, like a test, so a demo can't show something Dust
+doesn't do. To record them again:
+
+```bash
+pnpm build
+pnpm demo:record              # every scene
+pnpm demo:record cli mcp      # some of them
+```
+
+The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
+
+## Scenarios
+
+| # | Scenario | Demo |
+| --- | --- | --- |
+| 1 | [Your first table: import a CSV, sort, filter, search and save a view](#1-your-first-table) | Coming next |
+| 2 | [Find work emails with an enrichment waterfall, and see where each came from](#2-enrichment-waterfall) | Coming next |
+| 3 | [AI research columns: presets, web search, the model's reasoning and earlier prompts](#3-ai-research-columns) | Coming next |
+| 4 | [Call any API with an HTTP column](#4-call-any-api) | Coming next |
+| 5 | [Keep data fresh: scheduled re-runs and signals when something changes](#5-schedules-and-signals) | Coming next |
+| 6 | [Spend only where it counts: run conditions and credit budgets](#6-run-conditions-and-credit-budgets) | Coming next |
+| 7 | [Lookup columns: pull a value from another table](#7-lookup-columns) | Coming next |
+| 8 | [Find and merge duplicate rows](#8-duplicates) | Coming next |
+| 9 | [Lead scores that explain themselves](#9-lead-scores) | Coming next |
+| 10 | [Describe a formula, and Claude writes it](#10-the-formula-helper) | ✅ Recorded |
+| 11 | [Google Sheets in and out](#11-google-sheets) | ✅ Recorded |
+| 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | Coming next |
+| 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | Coming next |
+| 14 | [Export a table to Postgres](#14-export-to-postgres) | Coming next |
+| 15 | [Script it from the command line](#15-the-command-line) | ✅ Recorded |
+| 16 | [Let an agent work in your tables over MCP](#16-agents-over-mcp) | ✅ Recorded |
+| 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | Coming next |
+
+## 1. Your first table
+
+Import a CSV of leads, sort and filter it, search it, and save the view so its link opens it the same way.
+*Recording coming next.*
+
+## 2. Enrichment waterfall
+
+Add a *Find work email* column that asks Hunter first, then Apollo for the people Hunter missed; open a cell to
+see which provider found it, how confident it is, and what the run cost. *Recording coming next.*
+
+## 3. AI research columns
+
+An AI column from a ready-made prompt, filled with Claude and web search; open a cell to see the model's
+reasoning and its sources, and bring back an earlier prompt. *Recording coming next.*
+
+## 4. Call any API
+
+An HTTP column that calls an API per row with the row's values, tested before it's saved, with a path into the
+JSON answer. *Recording coming next.*
+
+## 5. Schedules and signals
+
+A column that re-runs daily, and a signal that fires when a re-run finds a change, shown in the signals feed.
+*Recording coming next.*
+
+## 6. Run conditions and credit budgets
+
+A column that only runs on the rows that match its rules, and a credit budget that stops a run before it
+overspends. *Recording coming next.*
+
+## 7. Lookup columns
+
+For each row, the matching rows of another table: the first value, all of them, or how many. *Recording coming
+next.*
+
+## 8. Duplicates
+
+Find rows that match on some columns (ignoring case, `www.` and URL paths), see what a merge keeps and drops,
+and merge them. *Recording coming next.*
+
+## 9. Lead scores
+
+Points per rule, added up per row, recomputed whenever a cell changes, and a breakdown in every cell.
+*Recording coming next.*
+
+## 10. The formula helper
+
+Describe a formula in plain words; Claude writes it, Dust checks it, tries it on the first rows, and fills the
+column dialog. Nothing is saved until you add the column.
+
+<img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="gifs/formula-helper.gif" width="860">
+
+[Full-quality video](videos/formula-helper.webm)
+
+## 11. Google Sheets
+
+Import a tab of a Google Sheet from its link, then write an enriched table back into a new tab of the same
+sheet (with a Google service account).
+
+<img alt="A sheet of leads imported from its link, then the scored table exported into a new tab of the sheet, Domain and Score columns included" src="gifs/google-sheets.gif" width="860">
+
+[Full-quality video](videos/google-sheets.webm)
+
+## 12. HubSpot and Salesforce
+
+Import HubSpot contacts into a table with the fields you pick, and push rows to HubSpot or Salesforce, again to
+update them. *Recording coming next.*
+
+## 13. Inbound webhooks
+
+An outside tool posts signed rows to a table's webhook, and they appear live. *Recording coming next.*
+
+## 14. Export to Postgres
+
+Copy a table into a Postgres table, then again to the same place: rows added, updated and deleted to match.
+*Recording coming next.*
+
+## 15. The command line
+
+The same `dust` binary scripts a running server: import a CSV, have Claude write formulas (`dust formula`),
+merge duplicates (`dust dedupe`), run an enrichment waterfall and wait for it (`dust run`), and export to a
+Google Sheet (`dust export-sheet`) and a CSV. The app on the right fills in live.
+
+<img alt="A terminal runs dust import, dust formula, dust dedupe, dust run, dust export-sheet and dust export, while the table beside it gains Domain, Work email and Score columns" src="gifs/cli.gif" width="860">
+
+[Full-quality video](videos/cli.webm)
+
+## 16. Agents over MCP
+
+Dust is an MCP server at `/mcp`. An MCP client imports a Google Sheet, asks for a formula with
+`suggest_formula`, adds and runs a work-email waterfall, scores the leads and writes them back to the sheet,
+while the open table updates live. Any MCP client (Claude Code, Claude Desktop, Cursor…) makes these same calls
+when you ask it in plain words.
+
+<img alt="An MCP client calls import_google_sheet, suggest_formula, add_column, run_column and export_to_google_sheet; each call and its answer is shown, and the table beside it fills in" src="gifs/mcp.gif" width="860">
+
+[Full-quality video](videos/mcp.webm)
+
+## 17. Settings and theme
+
+Save provider and Claude keys in Settings (they are never shown again), and switch to the dark theme.
+*Recording coming next.*

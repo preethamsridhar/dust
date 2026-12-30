@@ -5,7 +5,8 @@
 // Settings come from the environment: PORT (8787), HOST (127.0.0.1), DUST_DB (data/dust.db),
 // DUST_WEB_DIR (the built web app), DUST_TOKEN, DUST_MCP (off to turn /mcp off),
 // DUST_ALLOWED_HOSTS, provider keys such as ANTHROPIC_API_KEY, and DUST_HUBSPOT_API_URL /
-// DUST_SALESFORCE_API_URL (stand-in CRMs for the browser tests).
+// DUST_SALESFORCE_API_URL (stand-in CRMs for the browser tests), and DUST_STANDIN_URL (one
+// stand-in for every provider, HTTP column and signal call, for demos and tests).
 package main
 
 import (
@@ -27,6 +28,7 @@ import (
 
 	"github.com/preethamsridhar/dust/apps/server/internal/cli"
 	"github.com/preethamsridhar/dust/apps/server/internal/server"
+	"github.com/preethamsridhar/dust/apps/server/internal/standin"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
@@ -127,11 +129,21 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	settings := server.NewSettings(st, env)
 	bus := server.NewEventBus()
 	signals := &server.SignalHub{Store: st, Bus: bus, Settings: settings}
-	runner := server.NewRunner(server.RunnerOptions{
+	opts := server.RunnerOptions{
 		Store: st, Settings: settings, Bus: bus,
 		MakeResearcher: func(key string) (server.Researcher, error) { return server.NewClaudeResearcher(key) },
 		OnSignal:       signals.Record,
-	})
+	}
+	if raw := env["DUST_STANDIN_URL"]; raw != "" {
+		s, err := standin.New(raw)
+		if err != nil {
+			return err
+		}
+		opts.Fetch, opts.ResolveHost, opts.ResolveMx = s.Fetch, s.ResolveHost, s.ResolveMx
+		signals.Fetch, signals.ResolveHost = s.Fetch, s.ResolveHost
+		fmt.Fprintf(out, "warning: stand-in mode: every provider, HTTP column and signal call goes to %s (DUST_STANDIN_URL, for demos and tests only)\n", raw)
+	}
+	runner := server.NewRunner(opts)
 	scheduler := &server.Scheduler{Store: st, Runner: runner}
 	scheduler.Start()
 	defer scheduler.Stop()
