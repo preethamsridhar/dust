@@ -1,5 +1,6 @@
 import type { DupPreview, MergeResult } from "./dedupe.ts";
 import type { FormulaSuggestion } from "./formulaHelper.ts";
+import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
 import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 
@@ -64,6 +65,8 @@ export interface Meta {
   signalWebhookSource: "settings" | "env" | null;
   /** The Postgres connection tables are exported to, without its password. */
   postgres?: { source: "settings" | "env" | null; target: string | null };
+  /** The Google service account Sheets exports use: its address, never its key. */
+  google?: { source: "settings" | "env" | null; email: string | null };
   auth: boolean;
 }
 
@@ -155,6 +158,9 @@ export const api = {
   updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  importSheet: (body: { url: string; tab?: string; name?: string }) => request<Table>("POST", "/tables/import/sheets", body),
+  sheetsInfo: (id: string) => request<SheetsInfo>("GET", `/tables/${id}/sheets`),
+  exportToSheets: (id: string, body: { url?: string; tab?: string }) => request<SheetExportResult>("POST", `/tables/${id}/sheets/export`, body),
   pgExportInfo: (id: string) => request<PgExportInfo>("GET", `/tables/${id}/export/postgres`),
   exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
   createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),

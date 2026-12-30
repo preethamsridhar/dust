@@ -291,48 +291,10 @@ func NewApp(d AppDeps) http.Handler {
 		if name == "" {
 			name = "Imported table"
 		}
-		var t core.Table
-		err = a.Store.Tx(func(tx *store.Store) error {
-			var err error
-			if t, err = tx.CreateTable(name); err != nil {
-				return err
-			}
-			seen := map[string]int{}
-			cols := make([]core.Column, len(header))
-			for i, h := range header {
-				n := strings.TrimSpace(h)
-				if n == "" {
-					n = fmt.Sprintf("Column %d", i+1)
-				}
-				k := strings.ToLower(n)
-				count := seen[k]
-				seen[k] = count + 1
-				if count > 0 {
-					n = fmt.Sprintf("%s (%d)", n, count+1)
-				}
-				if cols[i], err = tx.AddColumn(t.ID, n, core.ColumnConfig{Type: "text"}); err != nil {
-					return err
-				}
-			}
-			cells := make([]map[string]core.Cell, len(data))
-			for ri, row := range data {
-				cells[ri] = map[string]core.Cell{}
-				for i, col := range cols {
-					if i < len(row) {
-						if v := strings.TrimSpace(row[i]); v != "" {
-							cells[ri][col.ID] = core.Text(v)
-						}
-					}
-				}
-			}
-			_, err = tx.AddRows(t.ID, cells)
-			return err
-		})
+		t, err := a.tableFromRows(name, header, data)
 		if err != nil {
 			return err
 		}
-		n := len(data)
-		t.RowCount = &n
 		return WriteJSON(w, 201, t)
 	})
 
@@ -727,6 +689,11 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		return WriteJSON(w, 200, updated)
 	})
+
+	// Google Sheets: import a tab as a table, write a table into a tab.
+	api("POST /tables/import/sheets", a.importSheet)
+	api("GET /tables/{id}/sheets", a.sheetsInfo)
+	api("POST /tables/{id}/sheets/export", a.exportSheet)
 
 	// The AI formula helper: a formula described in words, written by Claude and checked.
 	api("POST /tables/{id}/formula/suggest", a.suggestFormula)

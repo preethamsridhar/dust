@@ -10,10 +10,12 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 	"github.com/preethamsridhar/dust/apps/server/internal/crm"
+	"github.com/preethamsridhar/dust/apps/server/internal/gsheets"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
@@ -24,6 +26,11 @@ const DefaultAIModel = "claude-opus-5-5"
 type Settings struct {
 	store *store.Store
 	env   map[string]string
+
+	// The Google Sheets client, kept while the key is the same so its access token is reused.
+	sheetsMu  sync.Mutex
+	sheets    *gsheets.Client
+	sheetsKey string
 }
 
 // EnvMap is the process environment as a map.
@@ -206,6 +213,7 @@ func (s *Settings) Describe() map[string]any {
 			},
 		},
 		"postgres":            map[string]any{"source": s.source("postgres", "DUST_POSTGRES_URL"), "target": orNil(s.PostgresTarget())},
+		"google":              map[string]any{"source": s.source("google", "DUST_GOOGLE_SERVICE_ACCOUNT"), "email": orNil(s.GoogleEmail())},
 		"signalWebhook":       hookHost,
 		"signalWebhookSource": hookSource,
 		"secrets":             s.SecretNames(),
@@ -278,7 +286,7 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return err
 		}
 	}
-	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true}
+	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true, "google": true}
 	for _, p := range core.ProviderList {
 		if p.Info().KeyEnv != "" {
 			allowed[p.Info().ID] = true
@@ -299,6 +307,11 @@ func (s *Settings) Update(p SettingsPatch) error {
 		if p.Keys[id] != nil {
 			v = strings.TrimSpace(*p.Keys[id])
 		}
+		if id == "google" && v != "" {
+			if _, err := gsheets.ParseKey(v); err != nil {
+				return err
+			}
+		}
 		if id == "postgres" && v != "" {
 			if _, err := pgx.ParseConfig(v); err != nil || !strings.Contains(v, "://") {
 				return errors.New("the Postgres connection URL is not valid: it looks like postgres://user:password@host:5432/database")
@@ -314,4 +327,50 @@ func (s *Settings) Update(p SettingsPatch) error {
 		}
 	}
 	return nil
+}
+
+// googleKey is the Google service account's JSON key: Settings first, then
+// DUST_GOOGLE_SERVICE_ACCOUNT (the JSON itself, or the path of the key file).
+func (s *Settings) googleKey() string {
+	if k := s.store.GetSetting("key:google"); k != "" {
+		return k
+	}
+	v := strings.TrimSpace(s.env["DUST_GOOGLE_SERVICE_ACCOUNT"])
+	if v != "" && !strings.HasPrefix(v, "{") {
+		if b, err := os.ReadFile(v); err == nil {
+			return string(b)
+		}
+	}
+	return v
+}
+
+// GoogleEmail is the service account's address (to share sheets with), or "".
+func (s *Settings) GoogleEmail() string {
+	c, err := s.GoogleSheets()
+	if err != nil || c.Key == nil {
+		return ""
+	}
+	return c.Key.Email
+}
+
+// GoogleSheets is a Sheets client: with the service account when there is one, else one that
+// reads sheets shared with anyone with the link. DUST_GOOGLE_SHEETS_URL and DUST_GOOGLE_DOCS_URL
+// point it at stand-ins for tests.
+func (s *Settings) GoogleSheets() (*gsheets.Client, error) {
+	raw := s.googleKey()
+	s.sheetsMu.Lock()
+	defer s.sheetsMu.Unlock()
+	if s.sheets != nil && s.sheetsKey == raw {
+		return s.sheets, nil
+	}
+	c := &gsheets.Client{SheetsURL: s.env["DUST_GOOGLE_SHEETS_URL"], DocsURL: s.env["DUST_GOOGLE_DOCS_URL"]}
+	if raw != "" {
+		key, err := gsheets.ParseKey(raw)
+		if err != nil {
+			return nil, fmt.Errorf("the Google service account key: %w", err)
+		}
+		c.Key = key
+	}
+	s.sheets, s.sheetsKey = c, raw
+	return c, nil
 }

@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
 // Fictional people; .example and .invalid domains never resolve, so nothing
@@ -957,5 +957,63 @@ test("the formula helper writes a formula from plain words, shows what it gives,
     await expect(h2.getByRole("button", { name: "Use this formula" })).toHaveCount(0);
   } finally {
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});
+
+test("imports a Google Sheet as a table, and writes a table back into a tab", async ({ page }) => {
+  const google = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 7}`;
+  const link = "https://docs.google.com/spreadsheets/d/sheet123/edit#gid=1";
+  const name = `From Sheets ${Date.now()}`; // its own tab in the fake on every run
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import from Google Sheets" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Google Sheet link").fill("not a link");
+  await dialog.getByRole("button", { name: "Import" }).click();
+  await expect(dialog.getByText("Paste the Google Sheet's link")).toBeVisible();
+  await dialog.getByLabel("Google Sheet link").fill(link);
+  await dialog.getByLabel("Table name").fill(name);
+  const asked = Date.now();
+  await dialog.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByText("Imported 2 rows from Google Sheets.")).toBeVisible();
+  expect(Date.now() - asked, "import -> table on screen").toBeLessThan(1500);
+  await expect(cell(page, 1, 0)).toHaveText("Ada Lovelace");
+  await expect(cell(page, 2, 1)).toHaveText("Compilers Inc");
+
+  // Writing needs a service account: without one, the dialog says so.
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to Google Sheets" }).click();
+  await expect(page.getByRole("dialog").getByText("needs a Google service account")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({
+    type: "service_account",
+    client_email: "dust-e2e@proj.iam.gserviceaccount.example",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    token_uri: `${google}/token`,
+  });
+  expect((await page.request.put("/api/settings", { data: { keys: { google: key } } })).ok()).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Google Sheets" }).click();
+    const exp = page.getByRole("dialog");
+    await expect(exp.getByText("dust-e2e@proj.iam.gserviceaccount.example")).toBeVisible();
+    await expect(exp.getByLabel("Tab")).toHaveValue(name);
+    await exp.getByLabel("Google Sheet link").fill(link);
+    const sent = Date.now();
+    await exp.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(`Wrote 2 rows to a new tab, ${name}.`)).toBeVisible();
+    expect(Date.now() - sent, "export -> confirmed on screen").toBeLessThan(1500);
+    const written = (await (await page.request.get(`${google}/debug/tab?title=${encodeURIComponent(name)}`)).json()) as string[][];
+    expect(written).toEqual([["Name", "Company"], ["Ada Lovelace", "Analytical Engines"], ["Grace Hopper", "Compilers Inc"]]);
+
+    // The next export remembers the sheet and the tab.
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Google Sheets" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Google Sheet link")).toHaveValue(link);
+    await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(`Wrote 2 rows to the tab ${name}, replacing what was there.`)).toBeVisible();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { google: null } } });
   }
 });

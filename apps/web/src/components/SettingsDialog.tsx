@@ -156,6 +156,15 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         `Send → Export to Postgres copies a table here. Paste a connection URL such as postgres://user:password@host:5432/database; only the user, host and database are shown again.${meta.postgres?.target ? ` Now: ${meta.postgres.target}.` : ""}`,
         "connection URL",
       )}
+      {keyRow(
+        "google",
+        "Google Sheets",
+        meta.google?.source ?? null,
+        "DUST_GOOGLE_SERVICE_ACCOUNT",
+        "https://console.cloud.google.com/iam-admin/serviceaccounts",
+        `Send → Export to Google Sheets writes a table into a sheet shared with this service account (enable the Google Sheets API on its project, add a JSON key, paste the whole file here). It also reads private sheets on import.${meta.google?.email ? ` Share sheets with: ${meta.google.email}.` : ""}`,
+        "JSON key",
+      )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">
         <div className="mb-1 flex items-center gap-2">

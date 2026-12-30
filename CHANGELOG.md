@@ -22,6 +22,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Deleting a table now also removes where it was last exported (Postgres and Google Sheets); those settings stayed
+  behind before.
 - **Credit budgets hold with rows running in parallel:** paid provider calls of a column with a budget now go
   through one at a time, each checked against the budget first, so a run stops within one call of it. Before,
   8 rows in flight could spend several times the budget. A failure to read past spend now refuses the run
@@ -43,6 +45,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Google Sheets import and export:** import a tab as a table from its link (no setup for sheets shared with
+  anyone with the link), and write a table into a tab with a Google service account (Settings or
+  `DUST_GOOGLE_SERVICE_ACCOUNT`): the tab is created or replaced, values are written as text, and the sheet and
+  tab are remembered for the next export. Errors say what to do: share the sheet with the service account, check
+  the link, or pick one of the tabs that are there.
 - **AI formula helper:** describe a formula in plain words in the column dialog and Claude writes it (domain,
   first or last name, lowercase, trim, a template or a lead score). The server checks it like a saved formula,
   gives Claude one more try with the problem when it doesn't check out, and previews it on the first 5 rows;

@@ -167,6 +167,15 @@ then Dust checks it exactly as it would a formula you wrote (every column it nam
 back to Claude once, with what was wrong) and shows what it gives on your first rows. *Use this formula* fills the
 form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`.
 
+### 📗 Google Sheets in and out
+*Import from Google Sheets* (sidebar) turns a tab into a table: paste the sheet's link, and its first row becomes the
+column names. A sheet shared with *anyone with the link* needs no setup at all. For private sheets and for writing,
+add a Google service account: create one in Google Cloud, enable the Google Sheets API on its project, add a JSON key,
+and paste the file in Settings (or set `DUST_GOOGLE_SERVICE_ACCOUNT`). Share the sheet with the service account's
+address, and *Send → Export to Google Sheets* writes the table into a tab: created if it doesn't exist, replaced if it
+does, values kept as text so nothing turns into a formula. Dust remembers the sheet and tab for the next export.
+API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{id}/sheets/export {url?, tab?}`.
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -391,6 +400,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
+| `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets** and for importing private sheets. One saved in Settings takes precedence. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
@@ -495,7 +505,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Find and merge duplicate rows
 - [x] Lead score columns: weighted rules over other columns, explained per cell
 - [x] AI formula helper: describe a formula in plain words and check it before saving
-- [ ] Google Sheets import and export
+- [x] Google Sheets import and export
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

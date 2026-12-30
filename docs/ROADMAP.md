@@ -18,7 +18,7 @@ with its tests passing (every test asserts a latency budget) and CI green.
 | N9 | Find and merge duplicate rows                                                                | ✅     |
 | N10 | Lead score columns: weighted rules over other columns, explained per cell                   | ✅     |
 | N11 | AI formula helper: describe a formula in plain words and check it before saving             | ✅     |
-| N12 | Google Sheets import and export                                                             | ⬜     |
+| N12 | Google Sheets import and export                                                             | ✅     |
 
 Already shipped since v0.1.0: the Go server (all 276 ported TypeScript tests pass in Go), credits spent per
 column and per run, and the rest of the README roadmap. See the [changelog](../CHANGELOG.md).

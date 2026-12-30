@@ -10,6 +10,7 @@ const port = Number(process.env.E2E_PORT ?? 8799);
 const hubspotPort = port - 1;
 const salesforcePort = port - 3;
 const anthropicPort = port - 5;
+const googlePort = port - 7;
 const db = join(mkdtempSync(join(tmpdir(), "dust-e2e-")), "e2e.db");
 
 export default defineConfig({
@@ -47,6 +48,13 @@ export default defineConfig({
       timeout: 20_000,
     },
     {
+      // A stand-in Google, for Google Sheets import and export.
+      command: `node fakes/fakeGoogle.ts ${googlePort}`,
+      url: `http://127.0.0.1:${googlePort}/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    },
+    {
       command: JSON.stringify(dustBin),
       url: `http://127.0.0.1:${port}/api/health`,
       reuseExistingServer: false,
@@ -63,6 +71,8 @@ export default defineConfig({
         SALESFORCE_CLIENT_SECRET: "test-secret",
         DUST_SALESFORCE_API_URL: `http://127.0.0.1:${salesforcePort}`,
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicPort}`,
+        DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${googlePort}/sheets`,
+        DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${googlePort}/docs`,
         // Export to Postgres is tested only where a test database is given (CI starts one).
         ...(process.env.DUST_TEST_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DUST_TEST_POSTGRES_URL } : {}),
       },

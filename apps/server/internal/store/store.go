@@ -388,13 +388,14 @@ func (s *Store) RenameTable(id, name string) error {
 	return err
 }
 
-// DeleteTable deletes a table, everything in it, and its per-table settings (saved CRM mappings).
+// DeleteTable deletes a table, everything in it, and its per-table settings (saved CRM mappings, where it was last exported).
 func (s *Store) DeleteTable(id string) error {
 	return s.Tx(func(tx *Store) error {
 		if _, err := tx.exec("DELETE FROM tables WHERE id = ?", id); err != nil {
 			return err
 		}
-		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ?", "crm_mapping:"+id+":%", "crm_writeback:"+id+":%")
+		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?, ?)",
+			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "sheets_export:"+id)
 		return err
 	})
 }

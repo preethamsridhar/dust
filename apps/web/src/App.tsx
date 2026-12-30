@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Play, Plus, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -29,6 +29,8 @@ import { applyEvents } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
+import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
+import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
 import { runStartToast } from "./lib/condition.ts";
 
 const tableFromHash = () => parseHash(location.hash).tableId;
@@ -56,6 +58,8 @@ export function App() {
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
+  const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
@@ -417,6 +421,7 @@ export function App() {
         onCreate={createTable}
         onImport={importFile}
         onImportCrm={() => setImportCrmOpen(true)}
+        onImportSheet={() => setImportSheetOpen(true)}
         onSettings={() => setSettingsOpen(true)}
         onSignals={() => setSignalsOpen(true)}
         signalCount={signalCount}
@@ -476,6 +481,7 @@ export function App() {
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
+                    { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
                 />
@@ -662,6 +668,29 @@ export function App() {
             const after = await api.promptVersions(currentId, promptFor.id);
             await loadSnap(currentId);
             toast(restoreToast(promptFor.name, version, after.current));
+          }}
+        />
+      )}
+      {sheetsOpen && snap && (
+        <SheetsExportDialog
+          tableId={snap.table.id}
+          onClose={() => setSheetsOpen(false)}
+          onDone={(summary) => toast(summary)}
+          onOpenSettings={() => {
+            setSheetsOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
+      {importSheetOpen && (
+        <SheetsImportDialog
+          hasKey={Boolean(meta?.google?.email)}
+          onClose={() => setImportSheetOpen(false)}
+          onImported={(t) => {
+            setImportSheetOpen(false);
+            void loadTables();
+            location.hash = `#/t/${t.id}`;
+            toast(`Imported ${(t.rowCount ?? 0).toLocaleString("en")} rows from Google Sheets.`);
           }}
         />
       )}

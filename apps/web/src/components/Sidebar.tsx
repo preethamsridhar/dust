@@ -10,6 +10,7 @@ export function Sidebar({
   onCreate,
   onImport,
   onImportCrm,
+  onImportSheet,
   onSettings,
   onSignals,
   signalCount,
@@ -25,6 +26,7 @@ export function Sidebar({
   onCreate: () => void;
   onImport: (file: File) => void;
   onImportCrm: () => void;
+  onImportSheet: () => void;
   onSettings: () => void;
   /** Shrunk to an icon rail, so the table gets the width. */
   collapsed: boolean;
@@ -114,6 +116,17 @@ export function Sidebar({
         >
           <Download size={collapsed ? 16 : 13} />
           {!collapsed && "Import from CRM"}
+        </button>
+        <button
+          onClick={onImportSheet}
+          {...named("Import from Google Sheets")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <Table2 size={collapsed ? 16 : 13} />
+          {!collapsed && "Import from Google Sheets"}
         </button>
       </div>
 

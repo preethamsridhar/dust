@@ -56,11 +56,22 @@ func TestStore(t *testing.T) {
 	if _, ok := got.Cells[email.ID]; ok {
 		t.Fatal("cell kept")
 	}
+	// Its per-table settings go too; another table's stay.
+	for _, k := range []string{"pg_export:", "sheets_export:", "crm_mapping:"} {
+		_ = s.SetSetting(k+tbl.ID+map[bool]string{true: ":contacts"}[k == "crm_mapping:"], "x")
+		_ = s.SetSetting(k+"tbl_other", "kept")
+	}
 	if err := s.DeleteTable(tbl.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n := s.Count("SELECT COUNT(*) FROM rows"); n != 0 {
 		t.Fatalf("%d rows left", n)
+	}
+	if n := s.Count("SELECT COUNT(*) FROM settings WHERE value = 'x'"); n != 0 {
+		t.Fatalf("%d per-table settings left", n)
+	}
+	if n := s.Count("SELECT COUNT(*) FROM settings WHERE value = 'kept'"); n != 3 {
+		t.Fatalf("another table's settings went: %d left", n)
 	}
 
 	// A nested transaction joins the outer one, and an error rolls both back.
