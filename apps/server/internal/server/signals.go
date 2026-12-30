@@ -28,6 +28,8 @@ type SignalHub struct {
 	Fetch       func(req *http.Request) (*http.Response, error)
 	ResolveHost func(ctx context.Context, host string) ([]string, error)
 	Timeout     time.Duration
+	// Champions adds people who changed jobs at their new company (nil: off).
+	Champions *ChampionTracker
 
 	// Deliveries go out one at a time, in order, so a big re-run can't flood the webhook.
 	once  sync.Once
@@ -60,6 +62,11 @@ func (h *SignalHub) Record(in SignalInput) {
 	}
 	item := items[0]
 	h.Bus.Emit(in.TableID, Event{Type: "signal", Signal: &item})
+	if h.Champions != nil {
+		if _, err := h.Champions.Track(in); err != nil {
+			log.Printf("champion tracking: %v", err)
+		}
+	}
 	target := h.Settings.SignalWebhook()
 	if target == "" {
 		return

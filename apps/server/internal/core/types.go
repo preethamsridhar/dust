@@ -18,6 +18,13 @@ func IsRunnable(t ColumnType) bool { return t == "enrich" || t == "ai" || t == "
 type SignalRule struct {
 	When         string   `json:"when"`
 	MinChangePct *float64 `json:"minChangePct,omitempty"`
+	// Champions: when a job-change signal fires, add the person at their new company as a new row.
+	Champions *ChampionRule `json:"champions,omitempty"`
+}
+
+// ChampionRule says where champion tracking adds people who moved: Table, or the same table when "".
+type ChampionRule struct {
+	Table string `json:"table,omitempty"`
 }
 
 // HTTPHeader is one header of an HTTP request column.
@@ -272,6 +279,9 @@ type CellMeta struct {
 	PromptVersion int    `json:"promptVersion,omitempty"`
 	// Score is a lead score's rules and which of them this row passed.
 	Score []ScorePart `json:"score,omitempty"`
+	// Fields are the provider answer's other fields (an enrichment's company domain beside the
+	// company name it filled, say).
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 // Cell is one value in a row. Value is nil when empty.

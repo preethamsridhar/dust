@@ -873,6 +873,45 @@ const send: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send];
+const champions: Scene = {
+  name: "champions",
+  async play(page) {
+    const table = await importTable("Customers", [
+      ["First name", "Last name", "LinkedIn URL", "Company", "Website", "Email"],
+      ["Katherine", "Johnson", "https://www.linkedin.com/in/katherine-johnson", "Nasa", "nasa.example", "katherine@nasa.example"],
+      ["Margaret", "Hamilton", "https://www.linkedin.com/in/margaret-hamilton", "Acme", "acme.example", "margaret@acme.example"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Customers" })).toBeVisible();
+    await caption(page, "Past buyers: when one changes jobs, reach them where they went");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Signal/ }));
+    await click(page, dialog.getByRole("listitem").filter({ hasText: "Job change" }));
+    await caption(page, "A weekly job-change check, with champion tracking on");
+    await pause(page, 900);
+    await dialog.getByLabel("When they move").selectOption("same");
+    await moveTo(page, dialog.getByLabel("When they move"));
+    await pause(page, 2200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(page.getByRole("row").filter({ hasText: "katherine@nasa.example" }).getByRole("gridcell").last()).toHaveText("nasa");
+    await caption(page, "The first check is the baseline");
+    await pause(page, 1600);
+
+    // In the stand-in, Apollo places Katherine at the company of her website: she moves to JPL.
+    await page.getByRole("row").filter({ hasText: "katherine@nasa.example" }).getByRole("gridcell").nth(4).dblclick();
+    await page.getByLabel("Edit Website").fill("jpl.example");
+    await page.keyboard.press("Enter");
+    await caption(page, "A week later, Katherine has moved to JPL");
+    await click(page, page.getByRole("button", { name: "Current company column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Refresh now" }));
+    await expect(page.getByRole("row").filter({ hasText: "katherine-johnson" })).toHaveCount(2);
+    await caption(page, "She's added at JPL, with Nasa as her previous company, and no stale email");
+    await pause(page, 3600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, champions];
 
 

@@ -31,6 +31,20 @@ func signalOf(v any) (*core.SignalRule, error) {
 		return nil, fmt.Errorf(`signal: "when" must be one of: %s`, strings.Join(ids, ", "))
 	}
 	rule := &core.SignalRule{When: when}
+	if ch, ok := r["champions"]; ok && ch != nil {
+		m, isMap := ch.(map[string]any)
+		if !isMap {
+			return nil, errors.New("signal: champions must be an object, e.g. {} for the same table")
+		}
+		rule.Champions = &core.ChampionRule{}
+		if t, ok := m["table"]; ok && t != nil {
+			id, isText := t.(string)
+			if !isText || len(id) > 100 {
+				return nil, errors.New("signal: champions.table must be a table id")
+			}
+			rule.Champions.Table = id
+		}
+	}
 	if pct, ok := r["minChangePct"]; ok && pct != nil {
 		n, isNum := pct.(float64)
 		if !isNum || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > 10_000 {
@@ -125,6 +139,9 @@ func ValidateColumnConfig(raw any, columns []core.Column, self ...string) (core.
 		}
 		if cfg.Signal, err = signalOf(c["signal"]); err != nil {
 			return core.ColumnConfig{}, err
+		}
+		if cfg.Signal != nil && cfg.Signal.Champions != nil && (cfg.Type != "enrich" || cfg.Recipe != "person_profile" || cfg.Output != "company_name") {
+			return core.ColumnConfig{}, errors.New("signal: champion tracking needs a job-change column (Enrich person, company name)")
 		}
 		if cfg.Budget, err = budgetOf(c["budget"]); err != nil {
 			return core.ColumnConfig{}, err

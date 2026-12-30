@@ -213,6 +213,12 @@ the way the rule says, the signal shows up in the **Signals** feed, as a live to
 Any enrichment, AI or HTTP column can have a signal rule: *the value changes*, or *the number goes up or down by at
 least N%*. **Refresh now** in a column's menu runs a check on the spot.
 
+**Champion tracking.** On a job-change column, set *When they move* to add the person at their new company: when
+the check finds they moved, a new row gets their name, LinkedIn URL, new company and its domain, with the old company
+under *Previous company*, in the same table or one you pick. Their old work email stays behind, so an auto-run email
+column finds the new one. Each move is added once. Over MCP, `add_column` takes `signal: "changed"` and
+`champions: "this table"` or a table name.
+
 <table>
 <tr>
 <td width="50%"><img alt="Add column dialog showing six ready-made signals: job change, new title, headcount growth, new funding round, tech stack change, in the news" src="docs/images/signal-presets.png"></td>
@@ -571,7 +577,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist), matched by email; Outreach, which needs an OAuth app, is still to come
-- [ ] Champion tracking: when someone changes jobs, add them at their new company
+- [x] Champion tracking: when someone changes jobs, add them at their new company
 - [ ] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.

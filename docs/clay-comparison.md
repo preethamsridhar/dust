@@ -53,7 +53,7 @@ on **30 December 2026**.
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. A job change is flagged on the row, but the person isn't followed to their new company (champion tracking). No social listening or topic intent |
+| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. Champion tracking: when a job change fires, the person is added at their new company as a new row (same or another table), with the new company's domain and their previous company. No social listening or topic intent |
 | **Website de-anonymization** | Which companies visit your site | Enterprise per the table (the Growth plan card also lists it) | ⛔ Needs a tracking script and a data vendor; not planned |
 
 ## Outreach
@@ -89,8 +89,8 @@ The gaps that matter most now are the ones behind Clay's most common uses, in th
 2. ~~**Push leads to sending tools.**~~ Done for Smartlead, Instantly and Lemlist: Send → Add to a campaign, matched
    by email, with the AI column's copy as custom variables. Outreach (an OAuth app, not a key) is still to come;
    sequencing itself stays out of scope.
-3. **Champion tracking.** When a job-change signal fires, add the person at their new company as a new row (or in
-   a chosen table), with the new company's details enriched, so past buyers can be reached where they went.
+3. ~~**Champion tracking.**~~ Done: *When they move* on a job-change column adds the person at their new company as
+   a new row (or in a chosen table), with the company's domain, so auto-run columns can find their new email.
 4. **Automatic CRM sync.** Keep a table and a HubSpot or Salesforce list in step on a schedule, instead of importing
    and pushing by hand or from cron.
 

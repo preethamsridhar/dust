@@ -162,18 +162,19 @@ func TestProviders(t *testing.T) {
 	})
 	t.Run("apollo > maps a match and drops the locked-email placeholder", func(t *testing.T) {
 		f := newFake(map[string]string{"apollo": "k"}, map[string][]reply{"https://api.apollo.io/api/v1/people/match": ok(
-			`{"person":{"email":"email_not_unlocked@domain.com","email_status":"verified","title":"CTO","linkedin_url":"http://www.linkedin.com/in/ada","organization":{"name":"Acme"}}}`)})
+			`{"person":{"email":"email_not_unlocked@domain.com","email_status":"verified","title":"CTO","linkedin_url":"http://www.linkedin.com/in/ada","organization":{"name":"Acme","primary_domain":"acme.io"}}}`)})
 		res := mustRun(t, f, "apollo", "person_profile", person)
-		equal(t, res.Fields, map[string]string{"title": "CTO", "linkedin_url": "http://www.linkedin.com/in/ada", "company_name": "Acme"})
+		// The company's domain comes too: champion tracking adds a person at their new company with it.
+		equal(t, res.Fields, map[string]string{"title": "CTO", "linkedin_url": "http://www.linkedin.com/in/ada", "company_name": "Acme", "company_domain": "acme.io"})
 		equal(t, f.calls[0].method, "POST")
 	})
 	t.Run("pdl > treats 404 as no match and ignores boolean placeholders", func(t *testing.T) {
 		none := newFake(map[string]string{"pdl": "k"}, map[string][]reply{"https://api.peopledatalabs.com": one(reply{status: 404, body: `{"status":404}`})})
 		equal(t, mustRun(t, none, "pdl", "work_email", person).Fields, noFields)
 		gated := newFake(map[string]string{"pdl": "k"}, map[string][]reply{"https://api.peopledatalabs.com/v5/person/enrich": ok(
-			`{"likelihood":8,"data":{"work_email":true,"job_title":"cto","linkedin_url":"linkedin.com/in/ada"}}`)})
+			`{"likelihood":8,"data":{"work_email":true,"job_title":"cto","linkedin_url":"linkedin.com/in/ada","job_company_website":"https://www.initech.io/"}}`)})
 		res := mustRun(t, gated, "pdl", "person_profile", person)
-		equal(t, res.Fields, map[string]string{"title": "cto", "linkedin_url": "https://linkedin.com/in/ada"})
+		equal(t, res.Fields, map[string]string{"title": "cto", "linkedin_url": "https://linkedin.com/in/ada", "company_domain": "initech.io"})
 		equal(t, res.Confidence, fp(80))
 	})
 

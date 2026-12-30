@@ -56,6 +56,26 @@ export interface SignalRule {
   when: "changed" | "increased" | "decreased";
   /** For increased/decreased: the smallest change that counts, in percent. Default 0 (any). */
   minChangePct?: number;
+  /** Champion tracking: when a job change fires, add the person at their new company as a new
+   * row, in table (or this table when it is left out). Job-change columns only. */
+  champions?: { table?: string };
+}
+
+/** Whether a column can track champions: an enrichment of a person's current company. */
+export function tracksChampions(c: { kind: string; recipe?: string; output?: string }): boolean {
+  return c.kind === "enrich" && c.recipe === "person_profile" && c.output === "company_name";
+}
+
+/** The signal rule from the column editor's fields. champions is "" (off), "same" (this table)
+ * or another table's id; it only applies when a value changes. */
+export function buildSignal(f: { when: string; pct: string; champions: string }): SignalRule | undefined {
+  if (!f.when) return undefined;
+  const pct = Number(f.pct);
+  if (f.when !== "changed") {
+    return { when: f.when as SignalRule["when"], ...(f.pct.trim() && pct > 0 ? { minChangePct: pct } : {}) };
+  }
+  if (!f.champions) return { when: "changed" };
+  return { when: "changed", champions: f.champions === "same" ? {} : { table: f.champions } };
 }
 
 export const SIGNAL_WHEN: { id: SignalRule["when"]; label: string }[] = [

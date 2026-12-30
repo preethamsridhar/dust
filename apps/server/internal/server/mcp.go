@@ -257,7 +257,7 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)},
 		tableProp+`, "row": {"type": "string", "description": "Row id"}, "column": {"type": "string"}, "value": {"type": ["string", "null"]}`, m.updateCell)
 	add("add_column", "Add a column",
-		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"} or a lead score {op: score, rules: [{column, test, value, points}]}, which adds up the points of the rules each row passes and recomputes whenever a cell changes); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). lookup ({table, key, match, return, output}): for each row, the rows of another table whose match column equals this row's key; free, and runs like an enrichment. Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
+		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"} or a lead score {op: score, rules: [{column, test, value, points}]}, which adds up the points of the rules each row passes and recomputes whenever a cell changes); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). lookup ({table, key, match, return, output}): for each row, the rows of another table whose match column equals this row's key; free, and runs like an enrichment. Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly, and signal raises a signal when a re-run finds a change. champions turns a job-change column into champion tracking. Adding a column doesn't run it: use run_column.`,
 		writes, tableProp+`,
 		"name": {"type": "string", "minLength": 1},
 		"type": {"type": "string", "enum": ["text", "formula", "enrichment", "ai", "http", "lookup"]},
@@ -298,7 +298,9 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 				"column": {"type": "string"},
 				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
 				"value": {"type": "string", "description": "Not used by is_empty and not_empty; a number for greater_than and less_than"}}}}}},
-		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]}`, m.addColumn)
+		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]},
+		"signal": {"type": "string", "enum": ["changed", "increased", "decreased"], "description": "With schedule: raise a signal (sidebar feed and webhook) when a re-run finds the value changed, or a number went up or down."},
+		"champions": {"type": "string", "description": "Champion tracking, on a job-change column (enrichment person_profile, output company_name, signal changed): when someone moves, add them at the new company as a new row, in \"this table\" or the named table."}`, m.addColumn)
 	add("find_duplicates", "Find duplicate rows",
 		"Finds rows that hold the same value in the given columns (all of them filled and matching), ignoring case, extra spaces, www. and URL paths, so acme.io and https://www.acme.io/about match. Lists up to 20 groups with their rows' values, how many empty cells a merge would fill, and the values it would drop (conflicts). Use it before merge_duplicates.",
 		readOnly, tableProp+`, "columns": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Column names, e.g. [\"Email\"] or [\"First name\", \"Company\"]"}`, m.findDuplicates)
@@ -931,6 +933,28 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var signal map[string]any
+	if a.has("signal") {
+		if !a.has("schedule") {
+			return nil, toolErr("signal needs a schedule: a signal fires when a scheduled re-run finds a change")
+		}
+		signal = map[string]any{"when": a.str("signal")}
+	}
+	if a.has("champions") {
+		if signal == nil || signal["when"] != "changed" {
+			return nil, toolErr(`champions needs signal "changed" (and a schedule): it acts when someone's company changes`)
+		}
+		target := strings.TrimSpace(a.str("champions"))
+		if target == "" || strings.EqualFold(target, "this table") || target == t.ID || norm(target) == norm(t.Name) {
+			signal["champions"] = map[string]any{}
+		} else {
+			other, err := m.findTable(target)
+			if err != nil {
+				return nil, err
+			}
+			signal["champions"] = map[string]any{"table": other.ID}
+		}
+	}
 	ref := func(name string) (string, error) {
 		c, err := findColumn(t, name, columns)
 		if err != nil {
@@ -967,6 +991,9 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 		}
 		if a.has("schedule") {
 			cfg["refresh"] = a.str("schedule")
+		}
+		if signal != nil {
+			cfg["signal"] = signal
 		}
 		return cfg
 	}

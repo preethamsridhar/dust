@@ -1,4 +1,4 @@
-import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
+import { AI_PRESETS, buildSignal, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
 import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";
@@ -112,6 +112,11 @@ export function ColumnDialog({
   );
   const [condition, setCondition] = useState<ConditionDraft>(() => toDraft(cfg && "when" in cfg ? cfg.when : undefined));
   const [signalPct, setSignalPct] = useState(cfg && "signal" in cfg && cfg.signal?.minChangePct ? String(cfg.signal.minChangePct) : "");
+  /** Champion tracking: "" off, "same" this table, or another table's id. */
+  const [champions, setChampions] = useState(() => {
+    const c = cfg && "signal" in cfg ? cfg.signal?.champions : undefined;
+    return c ? (c.table && c.table !== tableId ? c.table : "same") : "";
+  });
   /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
   const [pickSignal, setPickSignal] = useState(false);
   const [http, setHttp] = useState<HttpDraft>(() => {
@@ -159,9 +164,9 @@ export function ColumnDialog({
     return "New column";
   }, [kind, recipe, output, op, http.extract]);
 
-  const pct = Number(signalPct);
-  const signal: SignalRule | undefined = refresh && signalWhen
-    ? { when: signalWhen as SignalRule["when"], ...(signalWhen !== "changed" && signalPct.trim() && pct > 0 ? { minChangePct: pct } : {}) }
+  const canTrackChampions = tracksChampions({ kind, recipe: recipe.id, output });
+  const signal: SignalRule | undefined = refresh
+    ? buildSignal({ when: signalWhen, pct: signalPct, champions: canTrackChampions ? champions : "" })
     : undefined;
   const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly", ...(signal ? { signal } : {}) } : {};
   // Settings made elsewhere (the budget dialog) and the run condition, kept with the rest.
@@ -596,6 +601,28 @@ export function ColumnDialog({
                     />
                     %
                   </label>
+                )}
+                {signalWhen === "changed" && canTrackChampions && (
+                  <div className="flex w-full flex-wrap items-center gap-2">
+                    <span className="font-medium text-stone-800">When they move</span>
+                    <div className="w-64">
+                      <Select
+                        aria-label="When they move"
+                        value={champions}
+                        onChange={setChampions}
+                        options={[
+                          { value: "", label: "Just signal" },
+                          { value: "same", label: "Add them at the new company here" },
+                          ...tables.filter((t) => t.id !== tableId).map((t) => ({ value: t.id, label: `Add them at the new company in ${t.name}` })),
+                        ]}
+                      />
+                    </div>
+                    {champions && (
+                      <span className="w-full text-xs text-stone-500">
+                        Champion tracking: a new row with their name, LinkedIn and new company, and the old one under Previous company. Their old email stays behind, so an auto-run email column can find the new one.
+                      </span>
+                    )}
+                  </div>
                 )}
                 {signalWhen && <span className="w-full text-xs text-stone-500">Signals show up under Signals in the sidebar and go to the webhook set in Settings.</span>}
               </div>

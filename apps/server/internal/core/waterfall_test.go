@@ -197,3 +197,13 @@ func TestWaterfall(t *testing.T) {
 		testutil.Within(t, "7 jobs at 2 at a time", took, 30*time.Millisecond)
 	})
 }
+
+func TestWaterfallKeepsTheHitsOtherFields(t *testing.T) {
+	p := fixed("a", ProviderResult{Fields: map[string]string{"email": "ada@acme.io", "title": "CTO", "company_domain": "acme.io", "linkedin_url": ""}}, nil)
+	got, took := testutil.Fastest(20, func() WaterfallResult { return wf([]string{"a"}, reg(p)) })
+	testutil.Within(t, "a one-provider waterfall", took, 5*time.Millisecond)
+	// The output is the value; the rest, minus blanks, rides along for whoever needs it.
+	equal(t, got.Value, "ada@acme.io")
+	equal(t, got.Fields, map[string]string{"title": "CTO", "company_domain": "acme.io"})
+	equal(t, wf([]string{"a"}, reg(fixed("a", miss, nil))).Fields, map[string]string(nil))
+}

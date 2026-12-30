@@ -191,7 +191,8 @@ func (apolloProvider) Run(ctx context.Context, recipe string, in map[string]stri
 		}
 	}
 	return ProviderResult{Fields: fields("email", email, "email_status", emailStatus, "title", jstr(p.Get("title")),
-		"linkedin_url", NormalizeURL(p.Get("linkedin_url")), "company_name", jstr(jget(p, "organization", "name"))),
+		"linkedin_url", NormalizeURL(p.Get("linkedin_url")), "company_name", jstr(jget(p, "organization", "name")),
+		"company_domain", ExtractDomain(jstr(jget(p, "organization", "primary_domain")))),
 		Confidence: confidence, Credits: 1}, nil
 }
 
@@ -250,7 +251,8 @@ func (pdlProvider) Run(ctx context.Context, recipe string, in map[string]string,
 		st = "unverified"
 	}
 	return ProviderResult{Fields: fields("email", email, "email_status", st, "title", jstr(d.Get("job_title")),
-		"linkedin_url", NormalizeURL(d.Get("linkedin_url")), "company_name", jstr(d.Get("job_company_name"))),
+		"linkedin_url", NormalizeURL(d.Get("linkedin_url")), "company_name", jstr(d.Get("job_company_name")),
+		"company_domain", ExtractDomain(jstr(d.Get("job_company_website")))),
 		Confidence: times10(jfloat(r.Body.Get("likelihood"))), Credits: 1}, nil
 }
 

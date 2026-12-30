@@ -69,6 +69,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Champion tracking**: on a job-change column (*Add column → Signal → Job change*), *When they move* adds the
+  person at their new company as a new row, in the same table or one you pick, when the weekly check finds they
+  moved. The row gets their name, LinkedIn URL, the new company and its domain (Apollo and People Data Labs now
+  return a person's company domain), and the old company under *Previous company*; their old email and title stay
+  behind so auto-run columns can fill in new ones. Each move is added once. Over MCP, `add_column` takes `signal`
+  and `champions`.
 - **Add leads to Smartlead, Instantly or Lemlist**: *Send → Add to a campaign* adds a table's rows (all, the rows in
   view or the ones selected) as leads to one of your campaigns, with your own API key. Leads are matched by email:
   each address goes once, rows without a usable email are left out, and people already in one of your campaigns are

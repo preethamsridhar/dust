@@ -385,6 +385,50 @@ test("ready-made signals fill in the column for you", async ({ page }) => {
   await expect(dialog.getByLabel("Minimum change in percent")).toHaveValue("10");
 });
 
+test("champion tracking adds a past buyer who moved as a new row at their new company", async ({ page }) => {
+  // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);
+  try {
+    const customers = ["First name,Last name,LinkedIn URL,Company,Website,Email", "Katherine,Johnson,https://www.linkedin.com/in/katherine-johnson,Nasa,nasa.example,katherine@nasa.example", ""].join("\n");
+    await importCsv(page, "Customers", customers);
+    await page.getByRole("button", { name: "Add column" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^Signal/ }).click();
+    await dialog.getByRole("listitem").filter({ hasText: "Job change" }).click();
+    await expect(dialog.getByLabel("When they move")).toHaveValue("");
+    await dialog.getByLabel("When they move").selectOption("same");
+    await expect(dialog).toContainText("Their old email stays behind");
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(page.getByRole("columnheader", { name: /Current company/ }).getByLabel("signal")).toBeVisible();
+    const rows = page.getByRole("row");
+    await expect(rows.filter({ hasText: "katherine@nasa.example" }).getByRole("gridcell").last()).toHaveText("nasa"); // the baseline
+
+    // She moves: the provider now places her at JPL.
+    await rows.filter({ hasText: "katherine@nasa.example" }).getByRole("gridcell").nth(4).dblclick();
+    await page.getByLabel("Edit Website").fill("jpl.example");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Current company column menu" }).click();
+    const started = Date.now();
+    await page.getByRole("menuitem", { name: "Refresh now" }).click();
+    const champion = rows.filter({ hasText: "katherine-johnson" }).filter({ hasNotText: "katherine@nasa.example" });
+    await expect(champion).toHaveCount(1);
+    expect(Date.now() - started, "refresh -> champion row on screen").toBeLessThan(3000);
+    await expect(champion).toContainText("Katherine");
+    await expect(champion).toContainText("jpl.example");
+    await expect(champion).toContainText("nasa");
+    await expect(champion).not.toContainText("@");
+    await expect(page.getByRole("columnheader", { name: /Previous company/ })).toBeVisible();
+
+    // The next check finds nothing new, so nothing more is added.
+    await page.getByRole("button", { name: "Current company column menu" }).click();
+    await page.getByRole("menuitem", { name: "Refresh now" }).click();
+    await page.waitForTimeout(500);
+    await expect(rows.filter({ hasText: "katherine-johnson" })).toHaveCount(2);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { apollo: null } } });
+  }
+});
+
 test("delete rows and columns", async ({ page }) => {
   await importCsv(page, "Cleanup", CSV);
   await page.getByRole("checkbox", { name: "Select row 1" }).check();

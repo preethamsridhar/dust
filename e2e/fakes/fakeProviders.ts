@@ -93,7 +93,7 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     }
     case "/api.apollo.io/api/v1/people/match":
       return APOLLO[first]
-        ? json(res, 200, { person: { email: `${first}@${domain}`, email_status: APOLLO[first], title: "", linkedin_url: null, organization: { name: domain.split(".")[0] } } })
+        ? json(res, 200, { person: { email: `${first}@${domain}`, email_status: APOLLO[first], title: "", linkedin_url: null, organization: { name: domain.split(".")[0], primary_domain: domain } } })
         : json(res, 200, { person: null });
     case "/api.apollo.io/api/v1/mixed_people/api_search": {
       if (!req.headers["x-api-key"]) return json(res, 401, { error: "no key" });

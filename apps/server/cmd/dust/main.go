@@ -155,6 +155,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"]}
 	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner}
 	hooks := &server.InboundHooks{Ops: &server.Ops{Store: st, Runner: runner, Bus: bus, Scheduler: scheduler}}
+	signals.Champions = &server.ChampionTracker{Ops: hooks.Ops}
 	mcp := !mcpOff.MatchString(env["DUST_MCP"])
 	var allowed []string
 	for _, h := range strings.Split(env["DUST_ALLOWED_HOSTS"], ",") {

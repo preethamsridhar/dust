@@ -347,7 +347,7 @@ export function Grid({
                   <Filter size={11} aria-label="runs only on some rows" className="shrink-0 text-violet-600" title={`Runs only where ${describeCondition(c.config.when, allColumns ?? columns)}`} />
                 )}
                 {"signal" in c.config && c.config.signal && (
-                  <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600" title={`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}`} />
+                  <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600" title={`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}${c.config.signal.champions ? "; adds people who move as new rows" : ""}`} />
                 )}
                 {refresh[c.id] && (
                   <RefreshCw size={11} aria-label={`re-runs ${refresh[c.id]!.every}`} className="shrink-0 text-sky-600" title={`Re-runs ${refresh[c.id]!.every}. Next: ${new Date(refresh[c.id]!.nextAt).toLocaleString()}`} />

@@ -43,6 +43,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | ✅ Recorded |
 | 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
 | 19 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#19-add-leads-to-a-campaign) | ✅ Recorded |
+| 20 | [Champion tracking: follow past buyers to their new company](#20-champion-tracking) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -212,3 +213,13 @@ nobody already in a campaign is emailed twice and rows without an email are left
 <img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added" src="gifs/send.gif" width="860">
 
 [Full-quality video](videos/send.webm)
+
+## 20. Champion tracking
+
+A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
+that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
+old work email left behind, ready for an email waterfall to find the new one.
+
+<img alt="Add column, Signal, Job change with When they move set to add them at the new company; after a refresh finds Katherine at JPL, a second Katherine row appears with JPL's domain and Nasa as her previous company" src="gifs/champions.gif" width="860">
+
+[Full-quality video](videos/champions.webm)

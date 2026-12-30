@@ -51,6 +51,24 @@ type WaterfallResult struct {
 	Credits       float64
 	// Error is set when the row can't be enriched (missing inputs) or every provider failed.
 	Error string
+	// Fields are the answer's other non-empty fields (a person's company domain beside their
+	// company's name, say): champion tracking reads them.
+	Fields map[string]string
+}
+
+// otherFields is a result's non-empty fields besides output, or nil.
+func otherFields(all map[string]string, output string) map[string]string {
+	var out map[string]string
+	for k, v := range all {
+		if k == output || v == "" {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // CacheKey identifies a provider answer: provider, recipe and the recipe's inputs, normalized.
@@ -219,12 +237,12 @@ func RunWaterfall(ctx context.Context, o WaterfallOptions) WaterfallResult {
 		if res.Confidence != nil && *res.Confidence < min {
 			attempts = append(attempts, Attempt{Provider: id, Outcome: "low_confidence", Ms: ms(start), Cached: cached, Credits: spent, Confidence: res.Confidence})
 			if fallback == nil || *res.Confidence > conf(fallback.Confidence) {
-				fallback = &WaterfallResult{Value: value, Provider: id, Confidence: res.Confidence}
+				fallback = &WaterfallResult{Value: value, Provider: id, Confidence: res.Confidence, Fields: otherFields(res.Fields, o.Output)}
 			}
 			continue
 		}
 		attempts = append(attempts, Attempt{Provider: id, Outcome: "hit", Ms: ms(start), Cached: cached, Credits: spent, Confidence: res.Confidence})
-		return WaterfallResult{Value: value, Provider: id, Confidence: res.Confidence, Attempts: attempts, Credits: credits}
+		return WaterfallResult{Value: value, Provider: id, Confidence: res.Confidence, Attempts: attempts, Credits: credits, Fields: otherFields(res.Fields, o.Output)}
 	}
 
 	if fallback != nil {

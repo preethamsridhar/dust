@@ -1027,7 +1027,7 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 		}
 		put(core.Cell{Value: str(res.Value), Status: status, Meta: &core.CellMeta{
 			Provider: res.Provider, Attempts: res.Attempts, Credits: res.Credits, Confidence: res.Confidence,
-			LowConfidence: res.LowConfidence, Error: res.Error, UpdatedAt: updatedAt,
+			LowConfidence: res.LowConfidence, Error: res.Error, UpdatedAt: updatedAt, Fields: res.Fields,
 		}})
 
 	case "ai":
