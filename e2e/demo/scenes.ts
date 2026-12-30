@@ -1,9 +1,10 @@
 // The demo scenes. Each one sets up its own tables on the shared demo server, checks what it shows
 // like a test, and is recorded to demos/gifs/<name>.gif and demos/videos/<name>.webm.
+import { createHmac } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, SHEET, SHEET_VIEW, STANDIN, Terminal, type, work } from "./harness.ts";
+import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, HUBSPOT_URL, SHEET, SHEET_VIEW, STANDIN, Terminal, type, work } from "./harness.ts";
 
 export interface Scene {
   name: string;
@@ -629,6 +630,108 @@ const leadScores: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, cli, mcp];
+const crm: Scene = {
+  name: "crm",
+  async play(page) {
+    await fetch(`${HUBSPOT_URL}/_seed`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contacts: [
+          { email: "jordan@initech.example", firstname: "Jordan", lastname: "Ellis", jobtitle: "CTO", phone: "+1 555 0100" },
+          { email: "morgan@initech.example", firstname: "Morgan", lastname: "Lee", jobtitle: "VP Engineering" },
+          { email: "sasha@hooli.example", firstname: "Sasha", lastname: "Novak", jobtitle: "Head of Growth" },
+        ],
+      }),
+    });
+    await page.goto("/");
+    await caption(page, "Bring records in from HubSpot or Salesforce, with the fields you pick");
+    await click(page, page.getByRole("button", { name: "Import from CRM" }));
+    const imp = page.getByRole("dialog", { name: "Import from a CRM" });
+    await imp.getByLabel("CRM", { exact: true }).selectOption("hubspot");
+    await imp.getByLabel("Records", { exact: true }).selectOption("contacts");
+    await expect(imp.getByRole("checkbox", { name: "Email" })).toBeChecked();
+    await click(page, imp.getByRole("checkbox", { name: "Phone Number" }));
+    await pause(page, 900);
+    await click(page, imp.getByRole("button", { name: "Import", exact: true }));
+    await expect(page.getByRole("grid")).toContainText("jordan@initech.example");
+    await pause(page, 2000);
+
+    const table = await importTable("Leads to sync", [
+      ["First name", "Last name", "Company", "Email", "Employees"],
+      ["Ada", "Lovelace", "Acme", "ada@acme.example", "1200"],
+      ["Alan", "Turing", "Initech", "alan@initech.example", "800"],
+      ["Grace", "Hopper", "", "grace@globex.example", "40"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Leads to sync" })).toBeVisible();
+    await caption(page, "Push rows out: columns are matched to CRM fields by name");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Push to Salesforce" }));
+    const push = page.getByRole("dialog", { name: "Push to Salesforce" });
+    await expect(push.getByLabel("Salesforce field for Email")).toHaveValue("Email");
+    await pause(page, 2400);
+    await click(page, push.getByRole("button", { name: "Push all 3 rows" }));
+    await expect(push.getByRole("status")).toHaveText("2 created, 1 skipped");
+    await caption(page, "Rows Salesforce can't take are listed with the reason, not silently dropped");
+    await expect(push.getByRole("list", { name: "Rows not pushed" })).toContainText("no Company");
+    await pause(page, 2600);
+    await click(page, push.getByRole("button", { name: "Done" }));
+    await caption(page, "The record IDs come back into the table: pushing again updates the same records");
+    await expect(page.getByRole("columnheader", { name: /Salesforce lead ID/ })).toBeVisible();
+    await pause(page, 2600);
+  },
+};
+
+const webhooks: Scene = {
+  name: "webhooks",
+  async play(page) {
+    const table = await importTable("Inbound", [["Email", "First name", "Company"], ["ada@acme.example", "Ada", "Acme"]]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Inbound" })).toBeVisible();
+    await caption(page, "Feed rows in from anywhere: a form, Zapier, n8n, your own app");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Inbound webhook" }));
+    const dialog = page.getByRole("dialog", { name: "Inbound webhook" });
+    await click(page, dialog.getByRole("button", { name: "Turn on the webhook" }));
+    const url = (await dialog.getByLabel("Webhook URL").textContent())!;
+    const secret = (await dialog.getByLabel("Webhook secret").textContent())!;
+    await dialog.getByLabel("Match rows on").selectOption({ label: "Update the row with the same Email" });
+    await caption(page, "Each table gets its own URL and signing secret; rows can update by a key column");
+    await pause(page, 3000);
+    await page.keyboard.press("Escape");
+
+    // An outside tool (here, this script) posts signed rows, the way the dialog's snippet shows.
+    const send = (rows: unknown, sig?: string) => {
+      const body = JSON.stringify(rows);
+      const t = Math.floor(Date.now() / 1000);
+      const v1 = sig ?? createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");
+      return fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-dust-signature": `t=${t},v1=${v1}` }, body });
+    };
+    await caption(page, "A tool posts rows: new ones appear live, and Ada's row is updated by her email");
+    await pause(page, 800);
+    expect((await send([
+      { email: "grace@globex.example", "First name": "Grace", Company: "Globex" },
+      { email: "ada@acme.example", "First name": "Ada", Company: "Acme Robotics" },
+    ])).status).toBe(202);
+    await expect(cell(page, 2, 0)).toHaveText("grace@globex.example");
+    await expect(cell(page, 1, 2)).toHaveText("Acme Robotics");
+    await pause(page, 1800);
+    expect((await send([{ email: "alan@initech.example", "First name": "Alan", Company: "Initech" }])).status).toBe(202);
+    await expect(cell(page, 3, 0)).toHaveText("alan@initech.example");
+    await pause(page, 1200);
+    expect((await send({}, "00")).status).toBe(401);
+
+    await caption(page, "Every delivery is logged, and a request with a bad signature is refused");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Inbound webhook" }));
+    const log = page.getByRole("dialog", { name: "Inbound webhook" }).getByRole("list", { name: "Recent deliveries" });
+    await expect(log).toContainText("refused: signature doesn't match");
+    await moveTo(page, log);
+    await pause(page, 3000);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, cli, mcp];
 
 

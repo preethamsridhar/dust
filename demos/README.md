@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -137,11 +137,19 @@ sheet (with a Google service account).
 ## 12. HubSpot and Salesforce
 
 Import HubSpot contacts into a table with the fields you pick, and push rows to HubSpot or Salesforce, again to
-update them. *Recording coming next.*
+update them.
+
+<img alt="HubSpot contacts imported into a new table with the fields picked; then a table pushed to Salesforce as leads, columns matched by name, a row without a company listed as skipped, and the record IDs written back" src="gifs/crm.gif" width="860">
+
+[Full-quality video](videos/crm.webm)
 
 ## 13. Inbound webhooks
 
-An outside tool posts signed rows to a table's webhook, and they appear live. *Recording coming next.*
+An outside tool posts signed rows to a table's webhook, and they appear live.
+
+<img alt="An inbound webhook turned on for a table, then signed rows posted to it appear live, one updating an existing row by email; the delivery log shows a forged request refused" src="gifs/webhooks.gif" width="860">
+
+[Full-quality video](videos/webhooks.webm)
 
 ## 14. Export to Postgres
 

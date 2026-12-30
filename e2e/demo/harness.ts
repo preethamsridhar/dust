@@ -93,8 +93,8 @@ export async function startStack() {
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC}`,
     DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`,
     DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
-    HUBSPOT_ACCESS_TOKEN: "pat-na1-demo", DUST_HUBSPOT_API_URL: HUBSPOT_URL,
-    SALESFORCE_DOMAIN: "acme.my.salesforce.com", SALESFORCE_CLIENT_ID: "3MVG9demo", SALESFORCE_CLIENT_SECRET: "demo-secret", DUST_SALESFORCE_API_URL: SALESFORCE_URL,
+    HUBSPOT_ACCESS_TOKEN: "pat-na1-test", DUST_HUBSPOT_API_URL: HUBSPOT_URL,
+    SALESFORCE_DOMAIN: "acme.my.salesforce.com", SALESFORCE_CLIENT_ID: "3MVG9test", SALESFORCE_CLIENT_SECRET: "test-secret", DUST_SALESFORCE_API_URL: SALESFORCE_URL,
   });
   await Promise.all([BASE + "/api/health", ...[ANTHROPIC, GOOGLE, PROVIDERS, HUBSPOT, SALESFORCE].map((p) => `http://127.0.0.1:${p}/health`)].map(healthy));
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
