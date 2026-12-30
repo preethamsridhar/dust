@@ -6,6 +6,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -95,6 +96,7 @@ func (p *CrmPusher) Import(ctx context.Context, id, object string, req ImportReq
 	}
 	var t core.Table
 	var rows []core.Row
+	var colIDs []string
 	err = p.Store.Tx(func(tx *store.Store) error {
 		var err error
 		if t, err = tx.CreateTable(name); err != nil {
@@ -114,6 +116,9 @@ func (p *CrmPusher) Import(ctx context.Context, id, object string, req ImportReq
 			if cols[i], err = tx.AddColumn(t.ID, unique(f.Label), core.ColumnConfig{Type: "text"}); err != nil {
 				return err
 			}
+		}
+		for _, c := range cols {
+			colIDs = append(colIDs, c.ID)
 		}
 		idCol, err := tx.AddColumn(t.ID, unique(k.idColumn[object]), core.ColumnConfig{Type: "text"})
 		if err != nil {
@@ -140,6 +145,16 @@ func (p *CrmPusher) Import(ctx context.Context, id, object string, req ImportReq
 	}
 	if err := p.Store.SetCrmLinks(id, object, links); err != nil {
 		return ImportResult{}, err
+	}
+	// Which field went into which column, for a scheduled pull (labels can repeat).
+	byField := map[string]string{}
+	for i, f := range fields {
+		byField[f.Name] = colIDs[i]
+	}
+	if raw, err := json.Marshal(byField); err == nil {
+		if err := p.Store.SetSetting(importFieldsKey(t.ID), string(raw)); err != nil {
+			return ImportResult{}, err
+		}
 	}
 	n := len(rows)
 	t.RowCount = &n

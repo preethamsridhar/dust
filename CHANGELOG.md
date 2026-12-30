@@ -30,10 +30,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Champion tracking added no one when the job-change column was the table's only company column: the person's
   own row, already showing the new company, counted as them being there.
-- CRM sync no longer adds records made before the table was imported that the import left out (it reads 1,000 by
-  default): they aren't new, and adding them would start paid enrichment on the whole CRM. A CRM field sharing
-  its label with one that wasn't imported still syncs. A sync run from the CLI or an agent shows a toast in open
-  tabs again; only a run from the sync dialog doesn't.
+- CRM sync no longer adds records made well before the table was imported that the import left out (it reads
+  1,000 by default), for HubSpot and Salesforce alike: they aren't new, and adding them would start paid
+  enrichment on the whole CRM. A CRM field sharing its label with another is filled from the field the import put
+  in its column (imports now record that). A sync run from the CLI or an agent shows a toast in open tabs again;
+  only a run from the sync dialog doesn't.
 - CRM sync: a pull reads as many records as a table can hold (50,000), not the first 10,000, so new records on a
   large HubSpot account come in; when there are more it says so. A table near the row limit can still take
   updates. A field whose label another field shares isn't guessed at. `dust sync <table> --every weekly` keeps the

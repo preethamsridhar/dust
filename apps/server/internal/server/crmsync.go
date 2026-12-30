@@ -322,7 +322,11 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 	if err != nil {
 		return 0, 0, 0, upstreamText(k.name, err)
 	}
-	byField := syncPairs(props, cols, idCol.ID)
+	var saved map[string]string
+	if raw := s.Store.GetSetting(importFieldsKey(tableID)); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &saved)
+	}
+	byField := syncPairsFrom(saved, props, cols, idCol.ID)
 	colByID := map[string]*core.Column{}
 	for i := range cols {
 		colByID[cols[i].ID] = &cols[i]
@@ -407,33 +411,62 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 	return res.Added, res.Updated, capped, nil
 }
 
-// olderThan says whether a CRM creation time is before t; "" or unreadable is not.
+// importMargin is how long before a table was made a record still counts as possibly new: the
+// import read its records first (paging can take a while), and the CRM's clock isn't this server's.
+const importMargin = 15 * time.Minute
+
+// olderThan says whether a CRM creation time is well before a table was made (t); "" or unreadable
+// is not. HubSpot gives RFC 3339; Salesforce "2026-01-01T00:00:00.000+0000".
 func olderThan(createdAt string, t time.Time) bool {
-	at, err := time.Parse(time.RFC3339, createdAt)
-	if err != nil || t.IsZero() {
+	if t.IsZero() {
 		return false
 	}
-	return at.Before(t)
+	at, err := time.Parse(time.RFC3339, createdAt)
+	if err != nil {
+		if at, err = time.Parse("2006-01-02T15:04:05.000-0700", createdAt); err != nil {
+			return false
+		}
+	}
+	return at.Before(t.Add(-importMargin))
 }
 
-// syncPairs maps the CRM fields a pull fills to their text columns, by the column's name (an
-// import names columns after field labels). When fields share a label and the import took more
-// than one of them, it numbered the columns ("Company (2)") and which is which can't be told from
-// the name: those are left out. Otherwise the first field with the label keeps the column.
-func syncPairs(props []crm.Property, cols []core.Column, idColID string) map[string]string {
+// syncPairsFrom maps the CRM fields a pull fills to their text columns. The import saved which
+// field went into which column (saved); a table without that record pairs by the column's name (an
+// import names columns after field labels), leaving out a label two fields share: which one the
+// column holds can't be told.
+func syncPairsFrom(saved map[string]string, props []crm.Property, cols []core.Column, idColID string) map[string]string {
+	text := map[string]bool{}
+	for _, c := range cols {
+		if c.ID != idColID && c.Config.Type == "text" {
+			text[c.ID] = true
+		}
+	}
 	out := map[string]string{}
-	taken := map[string]bool{}
+	if saved != nil {
+		for _, p := range props {
+			if id, ok := saved[p.Name]; ok && text[id] {
+				out[p.Name] = id
+			}
+		}
+		return out
+	}
+	labels := map[string]int{}
 	for _, p := range props {
-		if columnNamed(cols, []string{p.Label + " (2)"}) != nil {
+		labels[strings.ToLower(strings.TrimSpace(p.Label))]++
+	}
+	for _, p := range props {
+		if labels[strings.ToLower(strings.TrimSpace(p.Label))] > 1 {
 			continue
 		}
-		if col := columnNamed(cols, []string{p.Label}); col != nil && !taken[col.ID] && col.ID != idColID && col.Config.Type == "text" {
+		if col := columnNamed(cols, []string{p.Label}); col != nil && text[col.ID] {
 			out[p.Name] = col.ID
-			taken[col.ID] = true
 		}
 	}
 	return out
 }
+
+// importFieldsKey is the setting where an import records which CRM field went into which column.
+func importFieldsKey(tableID string) string { return "crm_fields:" + tableID }
 
 // push starts a push of the whole table with the saved mapping.
 func (s *CrmSyncer) push(ctx context.Context, tableID string, c CrmSync) (string, int, error) {
