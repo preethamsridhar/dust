@@ -67,6 +67,17 @@ func TestQuery(t *testing.T) {
 		if err != nil || fmt.Sprint(res.Rows) != "[[1] [2] [3]]" {
 			t.Fatal(res, err)
 		}
+		// An unnamed expression's column is left unnamed (the table calls it Column N), not ?column?.
+		start := time.Now()
+		res, err = Query(context.Background(), url, "SELECT 1, n * 2 AS doubled FROM "+sc+".t WHERE n = 1", 10)
+		testutil.Within(t, "a query with an unnamed column", time.Since(start), 500*time.Millisecond)
+		if err != nil || fmt.Sprintf("%q", res.Columns) != `["" "doubled"]` {
+			t.Fatal(res, err)
+		}
+		// A query with no columns makes no table.
+		if _, err := Query(context.Background(), url, "SELECT FROM "+sc+".t WHERE n = 1", 10); err == nil || !strings.Contains(err.Error(), "the query returned no columns") {
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("a wrong password never shows up in the error", func(t *testing.T) {

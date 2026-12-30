@@ -70,7 +70,11 @@ func query(ctx context.Context, conn *pgx.Conn, sql string, max int) (QueryResul
 	var res QueryResult
 	fields := rows.FieldDescriptions()
 	for _, f := range fields {
-		res.Columns = append(res.Columns, f.Name)
+		name := f.Name
+		if name == "?column?" { // Postgres's name for an expression with no AS
+			name = ""
+		}
+		res.Columns = append(res.Columns, name)
 	}
 	for rows.Next() {
 		if len(res.Rows) == max {
@@ -87,7 +91,15 @@ func query(ctx context.Context, conn *pgx.Conn, sql string, max int) (QueryResul
 		}
 		res.Rows = append(res.Rows, row)
 	}
-	return res, rows.Err()
+	// Postgres's own refusals (a write in this read-only transaction) come first: a statement that
+	// isn't a query has no columns either.
+	if err := rows.Err(); err != nil {
+		return QueryResult{}, err
+	}
+	if len(fields) == 0 {
+		return QueryResult{}, BadQuery{errors.New("the query returned no columns: name the columns to import after SELECT")}
+	}
+	return res, nil
 }
 
 // BadQuery is a query to fix, as opposed to a connection that failed.
