@@ -221,11 +221,10 @@ func (h *InboundHooks) Deliver(hook *store.TableHook, raw []byte, hd DeliveryHea
 		if err := h.authenticate(hook, raw, hd, at); err != nil {
 			return nil, err
 		}
-		root, err := core.ParseJSON(raw)
-		if err != nil {
+		rows, err := core.WebhookRows(raw)
+		if _, bad := errors.AsType[*core.JSONError](err); bad {
 			return nil, httpErr(400, "the body is not valid JSON")
 		}
-		rows, err := core.WebhookRowsFrom(root)
 		if err != nil {
 			return nil, httpErr(400, "%s", err.Error())
 		}

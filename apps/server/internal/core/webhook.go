@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // WebhookMaxRows is the most rows one webhook request may carry.
@@ -61,21 +62,33 @@ func JSNumber(s string) string {
 	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
-func flatten(n *JNode, prefix string, depth int, out *Fields) error {
+// dotted remembers each "parent.child" name, so rows with the same shape build it once.
+type dotted map[[2]string]string
+
+func (d dotted) join(prefix, k string) string {
+	if prefix == "" {
+		return k
+	}
+	if s, ok := d[[2]string{prefix, k}]; ok {
+		return s
+	}
+	s := prefix + "." + k
+	d[[2]string{prefix, k}] = s
+	return s
+}
+
+func flatten(n *JNode, prefix string, depth int, out *Fields, names dotted) error {
 	for i, k := range n.Keys {
-		key := k
-		if prefix != "" {
-			key = prefix + "." + k
-		}
+		key := names.join(prefix, k)
 		v := n.Vals[i]
 		if v.Kind == 'o' && depth < maxDepth {
-			if err := flatten(v, key, depth+1, out); err != nil {
+			if err := flatten(v, key, depth+1, out, names); err != nil {
 				return err
 			}
 			continue
 		}
-		if r := []rune(key); len(r) > maxKey {
-			return fmt.Errorf("field name too long (max %d characters): %s…", maxKey, string(r[:40]))
+		if utf8.RuneCountInString(key) > maxKey {
+			return fmt.Errorf("field name too long (max %d characters): %s…", maxKey, string([]rune(key)[:40]))
 		}
 		out.Set(key, v.Text())
 	}
@@ -85,13 +98,9 @@ func flatten(n *JNode, prefix string, depth int, out *Fields) error {
 // WebhookRows turns an inbound webhook's JSON into rows. It accepts one object, an array of
 // objects, or {"rows": [...]}. Nested objects become dotted names (company.name) up to three
 // levels; arrays and anything deeper are kept as JSON text.
-func WebhookRows(body []byte) ([]Fields, error) {
-	root, err := ParseJSON(body)
-	if err != nil {
-		return nil, err
-	}
-	return WebhookRowsFrom(root)
-}
+// It reads rows straight from the bytes, without building a tree (see webhookfast.go); syntax errors
+// are *JSONError.
+func WebhookRows(body []byte) ([]Fields, error) { return webhookRowsDirect(body) }
 
 // WebhookRowsFrom is WebhookRows for an already parsed body.
 func WebhookRowsFrom(root *JNode) ([]Fields, error) {
@@ -113,12 +122,13 @@ func WebhookRowsFrom(root *JNode) ([]Fields, error) {
 		return nil, errors.New("too many rows in one request (max 1,000)")
 	}
 	rows := make([]Fields, len(list))
+	names := dotted{}
 	for i, item := range list {
 		if item.Kind != 'o' {
 			return nil, fmt.Errorf("row %d is not a JSON object", i+1)
 		}
-		rows[i] = Fields{Values: make(map[string]string, len(item.Keys))}
-		if err := flatten(item, "", 1, &rows[i]); err != nil {
+		rows[i] = Fields{Values: make(map[string]string, len(item.Keys)), Keys: make([]string, 0, len(item.Keys))}
+		if err := flatten(item, "", 1, &rows[i], names); err != nil {
 			return nil, err
 		}
 	}

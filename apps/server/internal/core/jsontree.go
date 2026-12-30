@@ -3,8 +3,8 @@ package core
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"strings"
 )
 
 // JNode is a parsed JSON value that keeps object members in their original order
@@ -19,7 +19,8 @@ type JNode struct {
 
 // ParseJSON parses one JSON value, keeping object member order.
 func ParseJSON(b []byte) (*JNode, error) {
-	p := jparser{b: b}
+	// One string copy of the body: keys and plain strings are substrings of it, with no copy each.
+	p := jparser{b: b, s: string(b)}
 	p.ws()
 	n, err := p.value(0)
 	if err != nil {
@@ -69,13 +70,63 @@ func (n *JNode) Text() string {
 
 type jparser struct {
 	b []byte
+	s string
 	i int
+	// Nodes and member slices come from blocks, not one allocation each.
+	nodes []JNode
+	keys  []string
+	vals  []*JNode
+	// Members of the objects and arrays being read, nested ones on top.
+	kstack []string
+	vstack []*JNode
+}
+
+const jblock = 256
+
+func (p *jparser) node(kind byte) *JNode {
+	if len(p.nodes) == 0 {
+		p.nodes = make([]JNode, jblock)
+	}
+	n := &p.nodes[0]
+	p.nodes = p.nodes[1:]
+	n.Kind = kind
+	return n
+}
+
+// members moves the top n members off the stacks into exactly sized slices.
+func (p *jparser) members(n int, withKeys bool) ([]string, []*JNode) {
+	if n == 0 {
+		return nil, nil
+	}
+	if len(p.vals) < n {
+		p.vals = make([]*JNode, max(jblock*4, n))
+	}
+	vals := p.vals[:n:n]
+	p.vals = p.vals[n:]
+	copy(vals, p.vstack[len(p.vstack)-n:])
+	p.vstack = p.vstack[:len(p.vstack)-n]
+	var keys []string
+	if withKeys {
+		if len(p.keys) < n {
+			p.keys = make([]string, max(jblock*4, n))
+		}
+		keys = p.keys[:n:n]
+		p.keys = p.keys[n:]
+		copy(keys, p.kstack[len(p.kstack)-n:])
+		p.kstack = p.kstack[:len(p.kstack)-n]
+	}
+	return keys, vals
 }
 
 const maxJSONDepth = 512
 
+// JSONError is a body that is not valid JSON (as opposed to valid JSON of the wrong shape).
+type JSONError struct{ msg string }
+
+func (e *JSONError) Error() string { return e.msg }
+
 func (p *jparser) fail(msg string) error {
-	return fmt.Errorf("invalid JSON at position %d: %s", p.i, msg)
+	return &JSONError{fmt.Sprintf("invalid JSON at position %d: %s", p.i, msg)}
 }
 
 func (p *jparser) ws() {
@@ -100,13 +151,14 @@ func (p *jparser) value(depth int) (*JNode, error) {
 	switch c := p.b[p.i]; {
 	case c == '{':
 		p.i++
-		n := &JNode{Kind: 'o'}
+		n := p.node('o')
 		p.ws()
 		if p.i < len(p.b) && p.b[p.i] == '}' {
 			p.i++
 			n.Raw = p.b[start:p.i]
 			return n, nil
 		}
+		count := 0
 		for {
 			p.ws()
 			if p.i >= len(p.b) || p.b[p.i] != '"' {
@@ -126,8 +178,9 @@ func (p *jparser) value(depth int) (*JNode, error) {
 			if err != nil {
 				return nil, err
 			}
-			n.Keys = append(n.Keys, k)
-			n.Vals = append(n.Vals, v)
+			p.kstack = append(p.kstack, k)
+			p.vstack = append(p.vstack, v)
+			count++
 			p.ws()
 			if p.i < len(p.b) && p.b[p.i] == ',' {
 				p.i++
@@ -135,6 +188,7 @@ func (p *jparser) value(depth int) (*JNode, error) {
 			}
 			if p.i < len(p.b) && p.b[p.i] == '}' {
 				p.i++
+				n.Keys, n.Vals = p.members(count, true)
 				n.Raw = p.b[start:p.i]
 				return n, nil
 			}
@@ -142,20 +196,22 @@ func (p *jparser) value(depth int) (*JNode, error) {
 		}
 	case c == '[':
 		p.i++
-		n := &JNode{Kind: 'a'}
+		n := p.node('a')
 		p.ws()
 		if p.i < len(p.b) && p.b[p.i] == ']' {
 			p.i++
 			n.Raw = p.b[start:p.i]
 			return n, nil
 		}
+		count := 0
 		for {
 			p.ws()
 			v, err := p.value(depth + 1)
 			if err != nil {
 				return nil, err
 			}
-			n.Vals = append(n.Vals, v)
+			p.vstack = append(p.vstack, v)
+			count++
 			p.ws()
 			if p.i < len(p.b) && p.b[p.i] == ',' {
 				p.i++
@@ -163,6 +219,7 @@ func (p *jparser) value(depth int) (*JNode, error) {
 			}
 			if p.i < len(p.b) && p.b[p.i] == ']' {
 				p.i++
+				_, n.Vals = p.members(count, false)
 				n.Raw = p.b[start:p.i]
 				return n, nil
 			}
@@ -173,16 +230,20 @@ func (p *jparser) value(depth int) (*JNode, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &JNode{Kind: 's', Str: s, Raw: p.b[start:p.i]}, nil
+		n := p.node('s')
+		n.Str, n.Raw = s, p.b[start:p.i]
+		return n, nil
 	case c == 't' || c == 'f' || c == 'n':
-		for _, lit := range []string{"true", "false", "null"} {
-			if bytes.HasPrefix(p.b[p.i:], []byte(lit)) {
+		for _, lit := range [...]string{"true", "false", "null"} {
+			if strings.HasPrefix(p.s[p.i:], lit) {
 				p.i += len(lit)
 				kind := lit[0]
 				if kind == 'n' {
 					kind = 'z'
 				}
-				return &JNode{Kind: kind, Raw: p.b[start:p.i]}, nil
+				n := p.node(kind)
+				n.Raw = p.b[start:p.i]
+				return n, nil
 			}
 		}
 		return nil, p.fail("unexpected word")
@@ -190,7 +251,9 @@ func (p *jparser) value(depth int) (*JNode, error) {
 		if !p.number() {
 			return nil, p.fail("bad number")
 		}
-		return &JNode{Kind: 'n', Raw: p.b[start:p.i]}, nil
+		n := p.node('n')
+		n.Raw = p.b[start:p.i]
+		return n, nil
 	}
 	return nil, p.fail("unexpected character")
 }
@@ -209,7 +272,7 @@ func (p *jparser) str() (string, error) {
 		case '"':
 			p.i++
 			if !escaped {
-				return string(p.b[start+1 : p.i-1]), nil
+				return p.s[start+1 : p.i-1], nil
 			}
 			var s string
 			if err := json.Unmarshal(p.b[start:p.i], &s); err != nil {
@@ -222,7 +285,7 @@ func (p *jparser) str() (string, error) {
 		}
 		p.i++
 	}
-	return "", errors.New("invalid JSON: unterminated string")
+	return "", &JSONError{"invalid JSON: unterminated string"}
 }
 
 // number reads -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?, the JSON number grammar.
