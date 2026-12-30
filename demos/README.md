@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -77,7 +77,10 @@ JSON answer.
 ## 5. Schedules and signals
 
 A column that re-runs daily, and a signal that fires when a re-run finds a change, shown in the signals feed.
-*Recording coming next.*
+
+<img alt="An HTTP column counting each company's open roles, set to re-run daily with a signal when it grows 25%; a refresh finds Acme went from 12 to 18, the signal pops up, and the Signals feed links back to the cell" src="gifs/signals.gif" width="860">
+
+[Full-quality video](videos/signals.webm)
 
 ## 6. Run conditions and credit budgets
 

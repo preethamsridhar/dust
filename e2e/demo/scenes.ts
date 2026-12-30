@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, SHEET, SHEET_VIEW, Terminal, type, work } from "./harness.ts";
+import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, SHEET, SHEET_VIEW, STANDIN, Terminal, type, work } from "./harness.ts";
 
 export interface Scene {
   name: string;
@@ -406,6 +406,56 @@ const httpColumn: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, formulaHelper, googleSheets, cli, mcp];
+const signals: Scene = {
+  name: "signals",
+  async play(page) {
+    const table = await importTable("Watchlist");
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: ids.Website } });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Watchlist" })).toBeVisible();
+    await caption(page, "Keep data fresh: re-run a column on a schedule, and get a signal when it changes");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^HTTP request/ }));
+    await dialog.getByLabel("Column name").fill("Open roles");
+    await dialog.getByLabel("URL").fill("https://api.jobs.example/v1/openings?domain={{Domain}}");
+    await dialog.getByLabel("Extract path").fill("openings");
+    await caption(page, "Open roles at each company, checked daily; a signal when they grow by 25% or more");
+    await moveTo(page, dialog.getByLabel("Re-run on a schedule"));
+    await dialog.getByLabel("Re-run on a schedule").selectOption("daily");
+    await pause(page, 700);
+    await dialog.getByLabel("Signal when").selectOption("increased");
+    await dialog.getByLabel("Minimum change in percent").fill("25");
+    await pause(page, 1800);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(cell(page, 1, 7)).toHaveText("12");
+    await expect(page.getByRole("columnheader", { name: /Open roles/ }).getByLabel("re-runs daily")).toBeVisible();
+    await pause(page, 1600);
+
+    // What the next daily run would find: Acme posted more roles.
+    await fetch(`${STANDIN}/_bump`);
+    await caption(page, "The next check finds Acme hiring (here: Refresh now, instead of waiting a day)");
+    await click(page, page.getByRole("button", { name: "Open roles column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Refresh now" }));
+    await expect(cell(page, 1, 7)).toHaveText("18");
+    await expect(page.getByRole("status")).toContainText("Signal: Ada Lovelace · Open roles: 12 → 18");
+    await expect(cell(page, 1, 7).getByLabel("changed recently")).toBeVisible();
+    await pause(page, 2600);
+
+    await caption(page, "Every signal lands in the feed (and the webhook set in Settings, for Slack or a CRM)");
+    await click(page, page.getByRole("button", { name: /^Signals/ }));
+    const feed = page.getByRole("list", { name: "Signals" });
+    await expect(feed).toContainText("12 → 18");
+    await pause(page, 2000);
+    await click(page, feed.getByRole("button").first());
+    await expect(page.getByRole("complementary", { name: "Cell details" })).toContainText("It was “12”");
+    await pause(page, 2600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, formulaHelper, googleSheets, cli, mcp];
 
 

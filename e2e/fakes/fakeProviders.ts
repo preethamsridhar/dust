@@ -12,7 +12,7 @@ const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
 const HUNTER: Record<string, number> = { ada: 94, alan: 88, edsger: 81 };
 const APOLLO: Record<string, string> = { katherine: "verified", margaret: "verified" };
 
-// A pricing API for the HTTP column demo, and a changing page for signals.
+// A pricing API for the HTTP column demo, and a jobs API whose numbers change, for signals.
 const PLANS: Record<string, { plan: string; seats: number; price: number }> = {
   "acme.example": { plan: "Enterprise", seats: 250, price: 4800 },
   "initech.example": { plan: "Team", seats: 40, price: 900 },
@@ -54,10 +54,10 @@ function route(req: IncomingMessage, res: ServerResponse) {
       const plan = PLANS[domain];
       return plan ? json(res, 200, { account: { domain, ...plan } }) : json(res, 404, { error: "no account" });
     }
-    case "/careers.acme.example/": {
-      // A careers page whose open roles change each time the demo bumps it.
-      res.writeHead(200, { "content-type": "text/html" });
-      return res.end(`<html><body><h1>Careers at Acme</h1><p>${12 + headcountBump * 5} open roles</p></body></html>`);
+    case "/api.jobs.example/v1/openings": {
+      // Open roles per company; Acme hires more each time the demo bumps it.
+      const open: Record<string, number> = { "acme.example": 12 + headcountBump * 6, "globex.example": 2, "initech.example": 9, "umbrella.example": 4, "hooli.example": 31 };
+      return domain in open ? json(res, 200, { domain, openings: open[domain] }) : json(res, 404, { error: "unknown company" });
     }
     case "/_bump":
       headcountBump++;
