@@ -453,6 +453,12 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [x] Export a table to Postgres
+- [ ] Run conditions: a column runs only on rows that match its condition
+- [ ] Lookup columns: pull a value from another table by a matching key
+- [ ] Find and merge duplicate rows
+- [ ] Lead score columns: weighted rules over other columns, explained per cell
+- [ ] AI formula helper: describe a formula in plain words and check it before saving
+- [ ] Google Sheets import and export
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 
