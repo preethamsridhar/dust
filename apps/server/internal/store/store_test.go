@@ -57,7 +57,7 @@ func TestStore(t *testing.T) {
 		t.Fatal("cell kept")
 	}
 	// Its per-table settings go too; another table's stay.
-	for _, k := range []string{"pg_export:", "bq_export:", "sheets_export:", "crm_mapping:"} {
+	for _, k := range []string{"pg_export:", "bq_export:", "audience:", "sheets_export:", "crm_sync:", "send:", "crm_fields:", "crm_mapping:"} {
 		_ = s.SetSetting(k+tbl.ID+map[bool]string{true: ":contacts"}[k == "crm_mapping:"], "x")
 		_ = s.SetSetting(k+"tbl_other", "kept")
 	}
@@ -70,7 +70,7 @@ func TestStore(t *testing.T) {
 	if n := s.Count("SELECT COUNT(*) FROM settings WHERE value = 'x'"); n != 0 {
 		t.Fatalf("%d per-table settings left", n)
 	}
-	if n := s.Count("SELECT COUNT(*) FROM settings WHERE value = 'kept'"); n != 4 {
+	if n := s.Count("SELECT COUNT(*) FROM settings WHERE value = 'kept'"); n != 8 {
 		t.Fatalf("another table's settings went: %d left", n)
 	}
 

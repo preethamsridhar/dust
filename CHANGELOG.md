@@ -31,6 +31,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Deleting a table again removes all of its own settings: since the BigQuery export, the settings query had
+  one value more than it had placeholders, so the table's CRM field mapping was left behind.
 - Champion tracking added no one when the job-change column was the table's only company column: the person's
   own row, already showing the new company, counted as them being there.
 - CRM sync no longer adds records made well before the table was imported that the import left out (it reads

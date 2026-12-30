@@ -396,8 +396,10 @@ func (s *Store) DeleteTable(id string) error {
 		if _, err := tx.exec("DELETE FROM tables WHERE id = ?", id); err != nil {
 			return err
 		}
-		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?, ?, ?, ?, ?)",
-			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "bq_export:"+id, "sheets_export:"+id, "crm_sync:"+id, "send:"+id, "crm_fields:"+id)
+		// The table's own settings: one placeholder per key, so a new key can't go unbound.
+		keys := []any{"pg_export:" + id, "bq_export:" + id, "audience:" + id, "sheets_export:" + id, "crm_sync:" + id, "send:" + id, "crm_fields:" + id}
+		args := append([]any{"crm_mapping:" + id + ":%", "crm_writeback:" + id + ":%"}, keys...)
+		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?"+strings.Repeat(", ?", len(keys)-1)+")", args...)
 		return err
 	})
 }
