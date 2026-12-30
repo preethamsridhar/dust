@@ -20,6 +20,11 @@ try {
   await startStack();
   for (const s of scenes) {
     if (wanted.length && !wanted.includes(s.name)) continue;
+    const missing = s.needs?.();
+    if (missing) {
+      console.log(`${s.name}: skipped (${missing})`);
+      continue;
+    }
     await record(s.name, s.play);
   }
 } finally {

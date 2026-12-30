@@ -92,6 +92,8 @@ export async function startStack() {
     PORT: String(PORT), HOST: "127.0.0.1", DUST_DB: join(work, "demo.db"), DUST_TOKEN: "",
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC}`,
     DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`,
+    // Export to Postgres is recorded only when a throwaway database is given (see demos/README.md).
+    ...(process.env.DEMO_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DEMO_POSTGRES_URL } : {}),
     DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
     HUBSPOT_ACCESS_TOKEN: "pat-na1-test", DUST_HUBSPOT_API_URL: HUBSPOT_URL,
     SALESFORCE_DOMAIN: "acme.my.salesforce.com", SALESFORCE_CLIENT_ID: "3MVG9test", SALESFORCE_CLIENT_SECRET: "test-secret", DUST_SALESFORCE_API_URL: SALESFORCE_URL,
@@ -344,9 +346,14 @@ export class Terminal {
   }
 
   /** Runs `dust <args>` for real against the demo server, showing what it prints as it prints it. */
-  async dust(args: string[], { expectCode = 0, cwd = work } = {}) {
-    await this.typed("cmd", "<b>$</b> ", "dust " + args.map(shellQuote).join(" "));
-    const child = spawn(dustBin, args, { cwd, env: { ...process.env, DUST_URL: BASE, DUST_TOKEN: "" } });
+  async dust(args: string[], opts: { expectCode?: number; cwd?: string } = {}) {
+    return this.run("dust", args, opts, dustBin);
+  }
+
+  /** Runs a command for real, shown exactly as it runs, with what it prints. */
+  async run(command: string, args: string[], { expectCode = 0, cwd = work } = {}, bin = command) {
+    await this.typed("cmd", "<b>$</b> ", command + " " + args.map(shellQuote).join(" "));
+    const child = spawn(bin, args, { cwd, env: { ...process.env, DUST_URL: BASE, DUST_TOKEN: "" } });
     let out = "";
     const show = (cls: string) => (chunk: Buffer) => {
       out += chunk.toString();
@@ -355,7 +362,7 @@ export class Terminal {
     child.stdout.on("data", show("out"));
     child.stderr.on("data", show("err"));
     const code = await new Promise<number>((r) => child.on("close", (c) => r(c ?? 1)));
-    if (code !== expectCode) throw new Error(`dust ${args.join(" ")} exited ${code}: ${out}`);
+    if (code !== expectCode) throw new Error(`${command} ${args.join(" ")} exited ${code}: ${out}`);
     await this.scrollRight();
     await pause(this.page, 900);
     return out;

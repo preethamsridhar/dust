@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -14,6 +14,9 @@ pnpm build
 pnpm demo:record              # every scene
 pnpm demo:record cli mcp      # some of them
 ```
+
+The Postgres scene needs a throwaway database, so it is skipped unless you give one:
+`DEMO_POSTGRES_URL=postgres://… DEMO_POSTGRES_CONTAINER=<its docker container> pnpm demo:record postgres`.
 
 The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 
@@ -154,7 +157,10 @@ An outside tool posts signed rows to a table's webhook, and they appear live.
 ## 14. Export to Postgres
 
 Copy a table into a Postgres table, then again to the same place: rows added, updated and deleted to match.
-*Recording coming next.*
+
+<img alt="A table exported to Postgres from the Send menu; a terminal queries the rows in Postgres, a cell changes in the app, dust export-pg runs again, and the query shows the row updated" src="gifs/postgres.gif" width="860">
+
+[Full-quality video](videos/postgres.webm)
 
 ## 15. The command line
 

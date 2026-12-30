@@ -8,6 +8,8 @@ import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClien
 
 export interface Scene {
   name: string;
+  /** Why the scene can't be recorded here, if it can't. */
+  needs?: () => string | null;
   play: (page: Page) => Promise<void>;
 }
 
@@ -732,6 +734,42 @@ const webhooks: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, cli, mcp];
+// Recorded only with a throwaway Postgres: DEMO_POSTGRES_URL for Dust, DEMO_POSTGRES_CONTAINER to query it.
+const postgres: Scene = {
+  name: "postgres",
+  needs: () => (process.env.DEMO_POSTGRES_URL && process.env.DEMO_POSTGRES_CONTAINER ? null : "set DEMO_POSTGRES_URL and DEMO_POSTGRES_CONTAINER (a throwaway Postgres)"),
+  async play(page) {
+    const table = await importTable("Scored leads");
+    await addDomainAndScore(table.id);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "Copy a table into your own Postgres, for dashboards, SQL and the rest of your stack");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Export to Postgres" }));
+    const dialog = page.getByRole("dialog", { name: "Export to Postgres" });
+    await dialog.getByLabel("Postgres table").fill("");
+    await type(page, dialog.getByLabel("Postgres table"), "sales.scored_leads");
+    await click(page, dialog.getByRole("button", { name: "Export" }));
+    await expect(page.getByText(/Exported 5 rows to sales\.scored_leads in [0-9.]+ s: 5 new\./)).toBeVisible();
+    await pause(page, 2000);
+
+    const container = process.env.DEMO_POSTGRES_CONTAINER!;
+    const term = await Terminal.open(page, "Terminal: the same rows, in Postgres", `/#/t/${table.id}`);
+    await caption(page, "The rows are in Postgres, one column per Dust column");
+    const psql = (sql: string) => term.run("docker", ["exec", container, "psql", "-U", "postgres", "-d", "leads", "-c", sql]);
+    await psql(`select first_name, domain, score from sales.scored_leads order by score::numeric desc`);
+    await caption(page, "Change the table and export again (also from cron: dust export-pg): rows are updated in place");
+    const snap = await api("GET", `/tables/${table.id}`);
+    const grace = (snap.rows as { id: string }[])[1]!.id;
+    await api("PATCH", `/tables/${table.id}/rows/${grace}`, { columnId: (await columnIds(table.id)).Title, value: "VP Product" });
+    await expect(cell(term.app, 2, 2)).toHaveText("VP Product");
+    await term.dust(["export-pg", "Scored leads"]);
+    await psql(`select first_name, title, score from sales.scored_leads where first_name = 'Grace'`);
+    await pause(page, 2600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp];
 
 
