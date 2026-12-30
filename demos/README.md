@@ -1,4 +1,4 @@
-# Dust demos
+# Dust demos✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -42,12 +42,19 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 ## 1. Your first table
 
 Import a CSV of leads, sort and filter it, search it, and save the view so its link opens it the same way.
-*Recording coming next.*
+
+<img alt="A CSV of leads imported, sorted by last name, a column hidden, searched, filtered to rows without an email, a cell edited, and the view saved" src="gifs/first-table.gif" width="860">
+
+[Full-quality video](videos/first-table.webm)
 
 ## 2. Enrichment waterfall
 
 Add a *Find work email* column that asks Hunter first, then Apollo for the people Hunter missed; open a cell to
-see which provider found it, how confident it is, and what the run cost. *Recording coming next.*
+see which provider found it, how confident it is, and what the run cost.
+
+<img alt="A Work email enrichment column added with Hunter then Apollo; cells fill live, and a cell's details show Hunter found no match and Apollo found it, with its confidence and credit" src="gifs/waterfall.gif" width="860">
+
+[Full-quality video](videos/waterfall.webm)
 
 ## 3. AI research columns
 

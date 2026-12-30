@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { api, caption, cell, click, columnIds, csv, importTable, McpClient, moveTo, pause, SERVICE_ACCOUNT, SHEET, SHEET_VIEW, Terminal, type, work } from "./harness.ts";
+import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, SHEET, SHEET_VIEW, Terminal, type, work } from "./harness.ts";
 
 export interface Scene {
   name: string;
@@ -204,5 +204,118 @@ const mcp: Scene = {
   },
 };
 
-export const scenes: Scene[] = [formulaHelper, googleSheets, cli, mcp];
+/** Imports a CSV the way a person does: the Import CSV button and a file. */
+async function importCsvFile(page: Page, name: string, rows: string[][]) {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await click(page, page.getByRole("button", { name: "Import CSV" }).first());
+  await (await chooser).setFiles({ name: `${name}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv(rows)) });
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+const firstTable: Scene = {
+  name: "first-table",
+  async play(page) {
+    await page.goto("/");
+    await caption(page, "Import a CSV of leads");
+    await pause(page, 1000);
+    await importCsvFile(page, "Leads", LEADS);
+    await caption(page, "Sort, search and filter");
+    await pause(page, 900);
+    await click(page, page.getByRole("button", { name: "Last name column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Sort A → Z" }));
+    await expect(page.getByRole("columnheader", { name: /Last name/ })).toHaveAttribute("aria-sort", "ascending");
+    await pause(page, 800);
+    await click(page, page.getByRole("button", { name: "Website column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Hide column" }));
+    await expect(page.getByText("1 hidden column")).toBeVisible();
+    await type(page, page.getByLabel("Search rows"), "acme");
+    await expect(page.getByText("Showing 1 of 5 rows")).toBeVisible();
+    await pause(page, 900);
+    await page.getByLabel("Search rows").fill("");
+    await click(page, page.getByRole("button", { name: /^Filter/ }));
+    await page.getByLabel("Filter 1 column").selectOption({ label: "Email" });
+    await pause(page, 500);
+    await page.getByLabel("Filter 1 condition").selectOption("is_empty");
+    await expect(page.getByText("Showing 2 of 5 rows")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await pause(page, 900);
+
+    await caption(page, "Edit a cell: the filter updates live");
+    const grace = page.getByRole("row").filter({ hasText: "Grace" }).getByRole("gridcell").nth(3);
+    await click(page, grace);
+    await pause(page, 500);
+    await grace.dblclick();
+    await page.getByLabel("Edit Email").pressSequentially("grace@globex.example", { delay: 45 });
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Showing 1 of 5 rows")).toBeVisible();
+    await pause(page, 900);
+    await click(page, page.getByRole("button", { name: "Close details" }));
+
+    await caption(page, "Save it as a view: its link opens the same rows for anyone on your server");
+    await click(page, page.getByRole("button", { name: "Views", exact: true }));
+    await click(page, page.getByRole("menuitem", { name: "Save as a new view…" }));
+    await type(page, page.getByLabel("View name"), "Missing an email");
+    await page.getByLabel("View name").press("Enter");
+    await expect(page.getByText("View saved: Missing an email.")).toBeVisible();
+    await pause(page, 1500);
+
+    await caption(page, "And export it as CSV whenever you like");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await moveTo(page, page.getByRole("menuitem", { name: "Export CSV" }));
+    await pause(page, 1200);
+    await page.keyboard.press("Escape");
+  },
+};
+
+const waterfall: Scene = {
+  name: "waterfall",
+  async play(page) {
+    const table = await importTable("People", PEOPLE.slice(0, -1));
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: ids.Website } });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+    await caption(page, "Find work emails: a waterfall across providers");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+    await dialog.getByLabel("Column name").fill("Work email");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+    await pause(page, 600);
+    await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+    await caption(page, "Tried top to bottom: later providers only see the rows earlier ones missed");
+    await moveTo(page, dialog.getByLabel("Use Hunter"));
+    await pause(page, 900);
+    await moveTo(page, dialog.getByLabel("Use Apollo"));
+    await pause(page, 1500);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await caption(page, "Cells fill live as each provider answers");
+    await expect(cell(page, 1, 6)).toHaveText("ada@acme.example");
+    await expect(cell(page, 4, 6)).toHaveText("katherine@umbrella.example");
+    await pause(page, 1200);
+
+    await caption(page, "Every value says where it came from: provider, confidence, and who missed it first");
+    await click(page, cell(page, 4, 6));
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("Waterfall")).toBeVisible();
+    await expect(panel).toContainText("Apollo");
+    await pause(page, 3000);
+    await click(page, cell(page, 1, 6));
+    await expect(panel).toContainText("Hunter");
+    await pause(page, 2000);
+    await click(page, panel.getByRole("button", { name: "Close details" }));
+
+    await caption(page, "And what every run cost, provider by provider");
+    await click(page, page.getByRole("button", { name: /credits used/ }));
+    await expect(page.getByRole("dialog", { name: "Provider credits" })).toBeVisible();
+    await pause(page, 2600);
+    await page.keyboard.press("Escape");
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, formulaHelper, googleSheets, cli, mcp];
+
 
