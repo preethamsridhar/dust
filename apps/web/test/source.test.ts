@@ -10,6 +10,7 @@ describe("sourceName", () => {
     expect(sourceName("manual", providers)).toBe("Typed by hand");
     expect(sourceName("mcp", providers)).toBe("Written by an agent (MCP)");
     expect(sourceName("webhook", providers)).toBe("Inbound webhook");
+    expect(sourceName("lookup", providers)).toBe("Another table (lookup)");
     expect(sourceName("hunter", providers)).toBe("Hunter");
     expect(sourceName("someone-new", providers)).toBe("someone-new");
     const { ms } = await fastest(() => {

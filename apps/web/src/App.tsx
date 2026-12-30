@@ -593,6 +593,7 @@ export function App() {
           tableId={snap.table.id}
           columns={snap.columns}
           rowCount={snap.rows.length}
+          tables={tables}
           meta={meta}
           existing={columnDialog.existing}
           onClose={() => setColumnDialog(null)}

@@ -9,6 +9,7 @@ import {
   Coins,
   EyeOff,
   Filter,
+  LinkIcon,
   History,
   CircleAlert,
   Clock,
@@ -34,7 +35,7 @@ import { describeCondition } from "../lib/condition.ts";
 import { cx } from "./ui.tsx";
 import { budgetLine, formatCredits } from "../lib/credits.ts";
 
-const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
+const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook, lookup: LinkIcon } as const;
 const ROW_H = 30;
 
 export interface GridActions {
@@ -107,7 +108,7 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
           {item("Hide column", EyeOff, () => actions.onHideColumn(column))}
-          {runnable && item("Credit budget…", Coins, () => actions.onBudget(column))}
+          {runnable && column.type !== "lookup" && item("Credit budget…", Coins, () => actions.onBudget(column))}
           {column.type === "ai" && item("Prompt history…", History, () => actions.onPromptHistory(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
           {runnable && (

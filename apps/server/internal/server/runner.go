@@ -76,6 +76,8 @@ type job struct {
 	overBudget bool
 	// promptVersion is the AI column's prompt version this run fills cells with.
 	promptVersion int
+	// lookup is the other table of a lookup column, read once at the start of the run.
+	lookup *lookupIndex
 }
 
 func (j *job) progress() int {
@@ -238,6 +240,8 @@ func (r *Runner) Wait(columnID string) {
 func Dependencies(column core.Column, columns []core.Column) []string {
 	cfg := column.Config
 	switch cfg.Type {
+	case "lookup":
+		return []string{cfg.LookupKey}
 	case "enrich":
 		out := []string{}
 		for _, id := range cfg.Inputs {
@@ -284,6 +288,8 @@ func hasValue(row core.Row, id string) bool {
 func Ready(column core.Column, columns []core.Column, row core.Row) bool {
 	cfg := column.Config
 	switch cfg.Type {
+	case "lookup":
+		return hasValue(row, cfg.LookupKey)
 	case "enrich":
 		recipe, ok := core.Recipes[cfg.Recipe]
 		if !ok {
@@ -336,6 +342,21 @@ func (r *Runner) rows(tableID string, ids []string) []core.Row {
 	if ids == nil {
 		rows, _ := r.o.Store.ListRows(tableID)
 		return rows
+	}
+	// Many rows: one read of the table beats a query per row.
+	if len(ids) > 32 {
+		all, _ := r.o.Store.ListRows(tableID)
+		byID := make(map[string]core.Row, len(all))
+		for _, row := range all {
+			byID[row.ID] = row
+		}
+		out := make([]core.Row, 0, len(ids))
+		for _, id := range ids {
+			if row, ok := byID[id]; ok {
+				out = append(out, row)
+			}
+		}
+		return out
 	}
 	out := []core.Row{}
 	for _, id := range ids {
@@ -583,12 +604,29 @@ func (r *Runner) Start(tableID, columnID string, o RunOptions) (RunStart, error)
 	}
 
 	before := map[string]*string{}
-	for _, row := range rows {
+	queued := make([]core.Cell, len(rows))
+	for i, row := range rows {
 		old := row.Cells[columnID]
 		before[row.ID] = old.Value
 		old.Status = "queued"
-		r.setCell(tableID, row.ID, columnID, old)
+		queued[i] = old
 		j.rowIDs = append(j.rowIDs, row.ID)
+	}
+	// One transaction for every queued cell: a write each would cost a commit each.
+	err = r.o.Store.Tx(func(tx *store.Store) error {
+		for i, row := range rows {
+			if err := tx.SetCell(row.ID, columnID, queued[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("queueing cells of column %s: %v", columnID, err)
+	}
+	for i, row := range rows {
+		c := queued[i]
+		r.emit(tableID, Event{Type: "cell", RowID: row.ID, ColumnID: columnID, Cell: &c})
 	}
 	j.total = len(rows)
 	kind := "run"
@@ -659,16 +697,13 @@ func (r *Runner) finish(tableID string, column core.Column, j *job, before map[s
 	}
 	// Columns that read this one can now run for the rows whose value changed.
 	var changedRows []string
-	for _, id := range j.rowIDs {
-		row, _ := r.o.Store.GetRow(id)
+	for _, row := range r.rows(tableID, j.rowIDs) {
 		var now *string
-		if row != nil {
-			if c, ok := row.Cells[columnID]; ok {
-				now = c.Value
-			}
+		if c, ok := row.Cells[columnID]; ok {
+			now = c.Value
 		}
-		if !sameValue(now, before[id]) {
-			changedRows = append(changedRows, id)
+		if !sameValue(now, before[row.ID]) {
+			changedRows = append(changedRows, row.ID)
 		}
 	}
 	if len(changedRows) > 0 {
@@ -702,6 +737,10 @@ func (r *Runner) RunAll(tableID string) {
 
 func (r *Runner) process(tableID string, column core.Column, j *job) {
 	var researcher Researcher
+	if column.Config.Type == "lookup" {
+		r.processLookup(tableID, column, j)
+		return
+	}
 	if column.Config.Type == "ai" {
 		var err error
 		if r.o.MakeResearcher == nil {
@@ -786,6 +825,13 @@ func (r *Runner) process(tableID string, column core.Column, j *job) {
 
 // logRun keeps a finished run in the cell's history.
 func (r *Runner) logRun(rowID, columnID string, cell core.Cell, refresh bool, ms float64) {
+	if err := r.o.Store.LogCellRun(rowID, columnID, cellRun(cell, refresh, ms)); err != nil {
+		log.Printf("logging run of %s/%s: %v", rowID, columnID, err)
+	}
+}
+
+// cellRun is the history entry of a finished run of a cell.
+func cellRun(cell core.Cell, refresh bool, ms float64) core.CellRun {
 	m := core.CellMeta{}
 	if cell.Meta != nil {
 		m = *cell.Meta
@@ -803,9 +849,7 @@ func (r *Runner) logRun(rowID, columnID string, cell core.Cell, refresh bool, ms
 		c := m.Credits
 		run.Credits = &c
 	}
-	if err := r.o.Store.LogCellRun(rowID, columnID, run); err != nil {
-		log.Printf("logging run of %s/%s: %v", rowID, columnID, err)
-	}
+	return run
 }
 
 // restore puts a stopped cell back to what it held before the run.
@@ -872,24 +916,11 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 	// A scheduled re-run merges with the value already there (see MergeRefresh).
 	put := func(cell core.Cell) {
 		r.logRun(rowID, column.ID, cell, j.refresh, msSince(started))
-		if !j.refresh {
-			r.setCell(tableID, rowID, column.ID, cell)
-			return
+		final, sig := settle(tableID, column, rowID, old, cell, j.refresh, updatedAt)
+		r.setCell(tableID, rowID, column.ID, final)
+		if sig != nil && r.o.OnSignal != nil {
+			r.o.OnSignal(*sig)
 		}
-		merged := core.MergeRefresh(old, cell, updatedAt)
-		rule := column.Config.Signal
-		if rule != nil && merged.Meta != nil && merged.Meta.ChangedAt == updatedAt && merged.Str() != "" &&
-			core.SignalFires(*rule, merged.Meta.Previous, merged.Str()) {
-			meta := *merged.Meta
-			meta.SignalAt = updatedAt
-			merged.Meta = &meta
-			r.setCell(tableID, rowID, column.ID, merged)
-			if r.o.OnSignal != nil {
-				r.o.OnSignal(SignalInput{TableID: tableID, ColumnID: column.ID, RowID: rowID, Previous: meta.Previous, Value: merged.Str(), At: updatedAt})
-			}
-			return
-		}
-		r.setCell(tableID, rowID, column.ID, merged)
 	}
 	fail := func(err error) {
 		if ctx.Err() != nil {
@@ -907,6 +938,18 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 
 	cfg := column.Config
 	switch cfg.Type {
+	case "lookup":
+		if j.lookup.err != nil {
+			fail(j.lookup.err)
+			return
+		}
+		key := row.Cells[cfg.LookupKey]
+		if strings.TrimSpace(key.Str()) == "" {
+			put(core.Cell{Status: "empty", Meta: &core.CellMeta{Error: "missing input", UpdatedAt: updatedAt}})
+			return
+		}
+		put(lookupCell(cfg, j.lookup, key.Str(), updatedAt, started))
+
 	case "enrich":
 		input := map[string]string{}
 		for name, colID := range cfg.Inputs {

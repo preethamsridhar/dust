@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Runs are faster for every column type:** a run queues its cells in one transaction, reads its rows in one
+  query, and the statements that save cells and their history are prepared once instead of parsed per row.
 - **The server is now written in Go.** One static binary (`apps/server/bin/dust`) replaces the Node server: same
   HTTP API, web app, live event stream, inbound webhooks, CRM push and MCP server, over the same SQLite file, so an
   existing database keeps working (the Docker image keeps uid 1000, so existing volumes stay writable). All 276
@@ -26,6 +28,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Lookup columns:** a new column type that, for each row, finds the rows of another table whose match column
+  equals this row's key (case and spaces ignored) and shows the first non-empty value, every distinct value, or
+  the number of matches, with the cell panel saying how many rows matched. Free, and runnable like an enrichment
+  (auto-run on key changes, schedules, run conditions). Deleting a table or column a lookup reads is refused with
+  the columns that use it. MCP `add_column` takes `type: lookup`; `GET /api/tables/{id}/columns` lists a
+  table's columns without its rows.
 - **Run conditions:** an enrichment, AI or HTTP column can run only on rows that match its condition (up to 10
   rules on other columns: is, is not, contains, doesn't contain, is empty, is not empty, >, <; all or any must
   match). Every run respects it, by hand, automatic or scheduled, and skips the rest without spending. Runs report

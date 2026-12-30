@@ -134,6 +134,7 @@ export const api = {
   importCsv: (name: string, csv: string) =>
     request<Table>("POST", `/tables/import?name=${encodeURIComponent(name)}`, undefined, csv),
   table: (id: string) => request<Snapshot>("GET", `/tables/${id}`),
+  columns: (id: string) => request<Column[]>("GET", `/tables/${id}/columns`),
   credits: (id: string) => request<TableCredits>("GET", `/tables/${id}/credits`),
   renameTable: (id: string, name: string) => request<Table>("PATCH", `/tables/${id}`, { name }),
   deleteTable: (id: string) => request<void>("DELETE", `/tables/${id}`),

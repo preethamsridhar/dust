@@ -390,6 +390,9 @@ func (d *Ops) CreateColumn(tableID string, name string, config any) (*core.Colum
 	if err != nil {
 		return nil, httpErr(400, "%s", err.Error())
 	}
+	if err := checkLookup(d.Store, tableID, cfg); err != nil {
+		return nil, httpErr(400, "%s", err.Error())
+	}
 	col, err := d.Store.AddColumn(tableID, strings.TrimSpace(name), cfg)
 	if err != nil {
 		return nil, err

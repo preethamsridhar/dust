@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -248,10 +247,10 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)},
 		tableProp+`, "row": {"type": "string", "description": "Row id"}, "column": {"type": "string"}, "value": {"type": ["string", "null"]}`, m.updateCell)
 	add("add_column", "Add a column",
-		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
+		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). lookup ({table, key, match, return, output}): for each row, the rows of another table whose match column equals this row's key; free, and runs like an enrichment. Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
 		writes, tableProp+`,
 		"name": {"type": "string", "minLength": 1},
-		"type": {"type": "string", "enum": ["text", "formula", "enrichment", "ai", "http"]},
+		"type": {"type": "string", "enum": ["text", "formula", "enrichment", "ai", "http", "lookup"]},
 		"formula": {"type": "object", "required": ["op"], "properties": {
 			"op": {"type": "string", "enum": ["template", "domain", "first_name", "last_name", "lower", "trim"]},
 			"source": {"type": "string"}, "template": {"type": "string"}}},
@@ -271,6 +270,12 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "description": "Default: GET"},
 			"headers": {"type": "object", "additionalProperties": {"type": "string"}},
 			"body": {"type": "string"}, "extract": {"type": "string"}}},
+		"lookup": {"type": "object", "required": ["table", "key", "match"], "properties": {
+			"table": {"type": "string", "description": "The other table, by name or id"},
+			"key": {"type": "string", "description": "This table's column to look up"},
+			"match": {"type": "string", "description": "The other table's column to find it in (case and spaces ignored)"},
+			"return": {"type": "string", "description": "The other table's column to show; not needed for count"},
+			"output": {"type": "string", "enum": ["first", "all", "count"], "description": "Default: first (the first non-empty value); all joins every distinct value; count is how many rows match"}}},
 		"auto_run": {"type": "boolean"},
 		"only_when": {"type": "object", "description": "A run condition: the column only ever runs on rows that match all (or any) of these rules, and skips the rest for free", "required": ["rules"], "properties": {
 			"match": {"type": "string", "enum": ["all", "any"], "description": "Default: all"},
@@ -433,6 +438,9 @@ func (m *mcpTools) describeColumn(col *core.Column, columns []core.Column, rows 
 	case "http":
 		out["method"], out["url"] = cfg.Method, cfg.URL
 		set("extract", cfg.Extract)
+	case "lookup":
+		out["looks_up"] = m.describeLookup(cfg)
+		out["key"], out["output"] = name(cfg.LookupKey), cfg.Output
 	}
 	if cfg.AutoRun {
 		out["auto_run"] = true
@@ -715,7 +723,7 @@ func (m *mcpTools) runStatus(a args, _ *core.JNode) (any, error) {
 		cols = []core.Column{*c}
 	} else {
 		for _, c := range all {
-			if slices.Contains([]string{"enrich", "ai", "http"}, c.Config.Type) {
+			if core.IsRunnable(c.Config.Type) {
 				cols = append(cols, c)
 			}
 		}
@@ -1017,6 +1025,39 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 			config["extract"] = h.str("extract")
 		}
 	}
+	if typ == "lookup" {
+		l := a.obj("lookup")
+		if l == nil {
+			return nil, need("lookup", `{"table": "Companies", "key": "Domain", "match": "Domain", "return": "Employees"}`)
+		}
+		other, err := m.findTable(l.str("table"))
+		if err != nil {
+			return nil, err
+		}
+		if other == nil {
+			return nil, toolErr("no table named %s", l.str("table"))
+		}
+		otherCols, err := m.ops.Store.ListColumns(other.ID)
+		if err != nil {
+			return nil, err
+		}
+		key, err := ref(l.str("key"))
+		if err != nil {
+			return nil, err
+		}
+		match, err := findColumn(other, l.str("match"), otherCols)
+		if err != nil {
+			return nil, err
+		}
+		config = extra(map[string]any{"type": "lookup", "table": other.ID, "key": key, "match": match.ID, "output": l.str("output")})
+		if l.has("return") {
+			ret, err := findColumn(other, l.str("return"), otherCols)
+			if err != nil {
+				return nil, err
+			}
+			config["return"] = ret.ID
+		}
+	}
 	// CreateColumn checks a config as decoded JSON, the way it arrives over the API.
 	b, err := json.Marshal(config)
 	if err != nil {
@@ -1141,4 +1182,26 @@ func describeCondition(c *core.RunCondition, cols []core.Column) string {
 		join = " or "
 	}
 	return strings.Join(parts, join)
+}
+
+// describeLookup names a lookup's other table and columns: "Companies › Domain → Employees".
+func (m *mcpTools) describeLookup(cfg core.ColumnConfig) string {
+	t, _ := m.ops.Store.GetTable(cfg.LookupTable)
+	if t == nil {
+		return "(a deleted table)"
+	}
+	cols, _ := m.ops.Store.ListColumns(t.ID)
+	name := func(id string) string {
+		for _, c := range cols {
+			if c.ID == id {
+				return c.Name
+			}
+		}
+		return "(deleted column)"
+	}
+	s := t.Name + " › " + name(cfg.LookupMatch)
+	if cfg.Output != "count" {
+		s += " → " + name(cfg.LookupReturn)
+	}
+	return s
 }

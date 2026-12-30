@@ -4,11 +4,11 @@
 import type { HttpConfig } from "./httpColumn.ts";
 import type { RefreshEvery, SignalRule } from "./refresh.ts";
 
-export type ColumnType = "text" | "formula" | "enrich" | "ai" | "http";
+export type ColumnType = "text" | "formula" | "enrich" | "ai" | "http" | "lookup";
 
 /** Column types that fetch something per row: they can be run, stopped and set to auto-run. */
-export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" {
-  return type === "enrich" || type === "ai" || type === "http";
+export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" | "lookup" {
+  return type === "enrich" || type === "ai" || type === "http" || type === "lookup";
 }
 
 export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email" | "phone_number" | "tech_stack";
@@ -77,12 +77,32 @@ export interface AiConfig {
   when?: RunCondition;
 }
 
+/** For each row, the rows of another table whose `match` column equals this row's `key` column. */
+export interface LookupConfig {
+  /** The other table's id. */
+  table: string;
+  /** This table's column to look up. */
+  key: string;
+  /** The other table's column to find it in (case and surrounding spaces ignored). */
+  match: string;
+  /** The other table's column to show; unused by count. */
+  return?: string;
+  /** first: the first non-empty value; all: every distinct value, comma-separated; count: how many rows match. */
+  output: "first" | "all" | "count";
+  autoRun?: boolean;
+  refresh?: RefreshEvery;
+  signal?: SignalRule;
+  budget?: number;
+  when?: RunCondition;
+}
+
 export type ColumnConfig =
   | { type: "text" }
   | ({ type: "formula" } & FormulaConfig)
   | ({ type: "enrich" } & EnrichConfig)
   | ({ type: "ai" } & AiConfig)
-  | ({ type: "http" } & HttpConfig);
+  | ({ type: "http" } & HttpConfig)
+  | ({ type: "lookup" } & LookupConfig);
 
 export interface Column {
   id: string;

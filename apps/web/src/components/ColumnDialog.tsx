@@ -1,5 +1,6 @@
-import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId } from "@dust/core";
-import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
+import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
+import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
+import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { checkCondition, toDraft, type ConditionDraft } from "../lib/condition.ts";
@@ -16,6 +17,7 @@ const KINDS: { kind: Kind; label: string; icon: typeof Type; blurb: string }[] =
   { kind: "enrich", label: "Enrichment", icon: Wand2, blurb: "Waterfall across data providers." },
   { kind: "ai", label: "AI research", icon: Sparkles, blurb: "Ask Claude per row, with web search." },
   { kind: "http", label: "HTTP request", icon: Webhook, blurb: "Call any API per row and keep a field." },
+  { kind: "lookup", label: "Lookup", icon: LinkIcon, blurb: "Pull a value from another table." },
 ];
 
 const FORMULAS: { value: FormulaConfig["op"]; label: string }[] = [
@@ -40,8 +42,11 @@ export function ColumnDialog({
   onClose,
   onSaved,
   onOpenSettings,
+  tables = [],
   rowCount = 0,
 }: {
+  /** Every table, for a lookup column to pick the one it reads. */
+  tables?: Table[];
   /** Rows in the table, to say what a schedule will cost. */
   rowCount?: number;
   tableId: string;
@@ -96,6 +101,9 @@ export function ColumnDialog({
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
   const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
   const [signalWhen, setSignalWhen] = useState<string>(cfg && "signal" in cfg && cfg.signal ? cfg.signal.when : "");
+  const [lookup, setLookup] = useState<LookupDraft>(() =>
+    cfg?.type === "lookup" ? { table: cfg.table, key: cfg.key, match: cfg.match, return: cfg.return ?? "", output: cfg.output } : EMPTY_LOOKUP,
+  );
   const [condition, setCondition] = useState<ConditionDraft>(() => toDraft(cfg && "when" in cfg ? cfg.when : undefined));
   const [signalPct, setSignalPct] = useState(cfg && "signal" in cfg && cfg.signal?.minChangePct ? String(cfg.signal.minChangePct) : "");
   /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
@@ -140,6 +148,7 @@ export function ColumnDialog({
     if (kind === "enrich") return recipe.outputs.find((o) => o.name === output)?.label ?? "Enriched";
     if (kind === "formula") return op === "domain" ? "Domain" : op === "first_name" ? "First name" : op === "last_name" ? "Last name" : "Combined";
     if (kind === "ai") return "AI research";
+    if (kind === "lookup") return "Lookup";
     if (kind === "http") return http.extract?.split(/[.[]]/).filter(Boolean).pop()?.replace(/^./, (c) => c.toUpperCase()) || "API result";
     return "New column";
   }, [kind, recipe, output, op, http.extract]);
@@ -221,6 +230,10 @@ export function ColumnDialog({
         };
       case "http":
         return { type: "http", ...http, autoRun, ...schedule, ...keep };
+      case "lookup": {
+        const { return: ret, ...rest } = lookup;
+        return { type: "lookup", ...rest, ...(lookup.output !== "count" && ret ? { return: ret } : {}), autoRun, ...schedule, ...keep };
+      }
     }
   };
 
@@ -228,6 +241,8 @@ export function ColumnDialog({
     setError("");
     if (kind === "enrich" && !providers.some((p) => p.enabled)) return setError("Turn on at least one provider.");
     if (isRunnable(kind) && "error" in checked) return setError(checked.error);
+    if (kind === "lookup" && (!lookup.table || !lookup.key || !lookup.match || (lookup.output !== "count" && !lookup.return)))
+      return setError("Pick the table to look in, the columns to match and the column to show.");
     setSaving(true);
     try {
       const finalName = name.trim() || suggestedName;
@@ -484,6 +499,7 @@ export function ColumnDialog({
         </>
       )}
 
+      {kind === "lookup" && <LookupFields tableId={tableId} tables={tables} columns={others} value={lookup} onChange={setLookup} />}
       {kind === "http" && <HttpFields tableId={tableId} columns={others} secrets={meta.secrets ?? []} value={http} onChange={setHttp} />}
 
       {isRunnable(kind) && (

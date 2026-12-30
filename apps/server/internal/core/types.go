@@ -12,7 +12,7 @@ import (
 type ColumnType = string
 
 // IsRunnable reports whether a column type fetches something per row (can run, stop, auto-run).
-func IsRunnable(t ColumnType) bool { return t == "enrich" || t == "ai" || t == "http" }
+func IsRunnable(t ColumnType) bool { return t == "enrich" || t == "ai" || t == "http" || t == "lookup" }
 
 // SignalRule decides which changes from scheduled re-runs are worth an alert.
 type SignalRule struct {
@@ -58,6 +58,13 @@ type ColumnConfig struct {
 	Body    *string
 	Extract string
 
+	// lookup: the rows of table LookupTable whose LookupMatch column equals this row's LookupKey column;
+	// Output says what to show of their LookupReturn column: first, all or count.
+	LookupTable  string
+	LookupKey    string
+	LookupMatch  string
+	LookupReturn string
+
 	// enrich, ai, http
 	AutoRun bool
 	Refresh string
@@ -93,6 +100,10 @@ type rawConfig struct {
 	Signal        *SignalRule       `json:"signal,omitempty"`
 	Budget        *float64          `json:"budget,omitempty"`
 	When          *RunCondition     `json:"when,omitempty"`
+	Table         string            `json:"table,omitempty"`
+	Key           string            `json:"key,omitempty"`
+	Match         string            `json:"match,omitempty"`
+	Return        string            `json:"return,omitempty"`
 }
 
 func strp(s string) *string { return &s }
@@ -169,6 +180,20 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			Budget  *float64      `json:"budget,omitempty"`
 			When    *RunCondition `json:"when,omitempty"`
 		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
+	case "lookup":
+		return json.Marshal(struct {
+			Type    string        `json:"type"`
+			Table   string        `json:"table"`
+			Key     string        `json:"key"`
+			Match   string        `json:"match"`
+			Return  string        `json:"return,omitempty"`
+			Output  string        `json:"output"`
+			AutoRun bool          `json:"autoRun,omitempty"`
+			Refresh string        `json:"refresh,omitempty"`
+			Signal  *SignalRule   `json:"signal,omitempty"`
+			Budget  *float64      `json:"budget,omitempty"`
+			When    *RunCondition `json:"when,omitempty"`
+		}{"lookup", c.LookupTable, c.LookupKey, c.LookupMatch, c.LookupReturn, c.Output, c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	}
 	return nil, fmt.Errorf("unknown column type %q", c.Type)
 }
@@ -192,6 +217,7 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		NoReasoning: r.Reasoning != nil && !*r.Reasoning,
 		Method:      r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
 		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget, When: r.When,
+		LookupTable: r.Table, LookupKey: r.Key, LookupMatch: r.Match, LookupReturn: r.Return,
 	}
 	return nil
 }

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
@@ -193,9 +194,52 @@ type querier interface {
 // goroutines run one at a time, as they did on Node's single thread. Inside Tx, use the Store it
 // hands you: it runs on the transaction, and a nested Tx joins it.
 type Store struct {
-	DB   *sql.DB
-	q    querier
-	inTx bool
+	DB    *sql.DB
+	q     querier
+	inTx  bool
+	stmts *stmtCache
+}
+
+// stmtCache keeps prepared statements, so a statement run thousands of times (saving a cell) is
+// parsed once rather than each time.
+type stmtCache struct {
+	mu sync.Mutex
+	m  map[string]*sql.Stmt
+}
+
+// maxStmts caps the cache; past it, statements run unprepared.
+const maxStmts = 256
+
+// get returns the statement, preparing it first unless inTx: the store has one connection, which an
+// open transaction holds, so preparing on the database then would wait forever.
+func (c *stmtCache) get(db *sql.DB, query string, inTx bool) *sql.Stmt {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	st, ok := c.m[query]
+	full := len(c.m) >= maxStmts
+	c.mu.Unlock()
+	if ok {
+		return st
+	}
+	if inTx || full {
+		return nil
+	}
+	// Prepared without the lock held: preparing waits for the connection, and whoever holds it may
+	// need this cache meanwhile.
+	st, err := db.PrepareContext(bg, query)
+	if err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if prev, ok := c.m[query]; ok {
+		_ = st.Close()
+		return prev
+	}
+	c.m[query] = st
+	return st
 }
 
 // Open opens (and creates) the database at path; ":memory:" for a throwaway one.
@@ -220,7 +264,12 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{DB: db, q: db}, nil
+	s := &Store{DB: db, q: db, stmts: &stmtCache{m: map[string]*sql.Stmt{}}}
+	// Prepared now, so they are ready inside transactions too (see stmtCache.get).
+	for _, q := range []string{setCellSQL, logRunSQL, trimRunsSQL} {
+		s.stmts.get(db, q, false)
+	}
+	return s, nil
 }
 
 // Close closes the database.
@@ -237,7 +286,7 @@ func (s *Store) Tx(fn func(tx *Store) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&Store{DB: s.DB, q: tx, inTx: true}); err != nil {
+	if err := fn(&Store{DB: s.DB, q: tx, inTx: true, stmts: s.stmts}); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
@@ -245,7 +294,14 @@ func (s *Store) Tx(fn func(tx *Store) error) error {
 }
 
 func (s *Store) exec(query string, args ...any) (sql.Result, error) {
-	return s.q.ExecContext(bg, query, args...)
+	st := s.stmts.get(s.DB, query, s.inTx)
+	if st == nil {
+		return s.q.ExecContext(bg, query, args...)
+	}
+	if tx, ok := s.q.(*sql.Tx); ok {
+		return tx.StmtContext(bg, st).ExecContext(bg, args...)
+	}
+	return st.ExecContext(bg, args...)
 }
 
 // Exec runs a statement (for tests and one-off maintenance).
@@ -530,7 +586,7 @@ func (s *Store) SetCell(rowID, columnID string, cell core.Cell) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.exec("UPDATE rows SET cells = json_set(cells, ?, json(?)) WHERE id = ?", `$."`+columnID+`"`, string(b), rowID)
+	_, err = s.exec(setCellSQL, `$."`+columnID+`"`, string(b), rowID)
 	return err
 }
 
@@ -907,11 +963,11 @@ func (s *Store) LogCellRun(rowID, columnID string, r core.CellRun) error {
 		}
 		return v
 	}
-	if _, err := s.exec("INSERT INTO cell_runs (row_id, column_id, at, kind, status, value, provider, credits, error, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	if _, err := s.exec(logRunSQL,
 		rowID, columnID, r.At, r.Kind, r.Status, nullStr(r.Value), opt(r.Provider), credits, opt(r.Error), ms); err != nil {
 		return err
 	}
-	_, err := s.exec("DELETE FROM cell_runs WHERE row_id = ? AND column_id = ? AND id <= (SELECT id FROM cell_runs WHERE row_id = ? AND column_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)",
+	_, err := s.exec(trimRunsSQL,
 		rowID, columnID, rowID, columnID, CellRunsKept)
 	return err
 }
@@ -945,3 +1001,10 @@ func (s *Store) ListCellRuns(rowID, columnID string) ([]core.CellRun, error) {
 	}
 	return out, rows.Err()
 }
+
+// The statements a run executes for every row.
+const (
+	setCellSQL  = "UPDATE rows SET cells = json_set(cells, ?, json(?)) WHERE id = ?"
+	logRunSQL   = "INSERT INTO cell_runs (row_id, column_id, at, kind, status, value, provider, credits, error, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+	trimRunsSQL = "DELETE FROM cell_runs WHERE row_id = ? AND column_id = ? AND id <= (SELECT id FROM cell_runs WHERE row_id = ? AND column_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)"
+)

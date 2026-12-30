@@ -839,3 +839,30 @@ test("a run condition limits a column to matching rows, and editing the column k
   await page.getByRole("menuitem", { name: "Credit budget" }).click();
   await expect(budget.getByLabel("Most credits this column may spend")).toHaveValue("25");
 });
+
+test("a lookup column pulls a value from another table by a matching key", async ({ page }) => {
+  await importCsv(page, "Owners", "First name,Owner\nada,Team A\n GRACE ,Team B\n");
+  await importCsv(page, "Lookups", CSV);
+  const dialog = await addColumn(page, "Lookup", "Owner");
+  await dialog.getByLabel("Look up in table").selectOption({ label: "Owners" });
+  await dialog.getByLabel("This table's column").selectOption({ label: "First name" });
+  // The other table's column with the same name is picked for you.
+  await expect(dialog.getByLabel("Find it in")).toHaveValue(/.+/);
+  await expect(dialog.getByLabel("Find it in").locator("option:checked")).toHaveText("First name");
+  // Nothing to show yet: the dialog says what's missing.
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(dialog).toContainText("Pick the table to look in, the columns to match and the column to show.");
+  await dialog.getByLabel("Of the column").selectOption({ label: "Owner" });
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+
+  await expect(cell(page, 1, 4)).toHaveText("Team A");
+  await expect(cell(page, 2, 4)).toHaveText("Team B");
+  expect(Date.now() - started, "save -> looked up values on screen").toBeLessThan(2000);
+  await expect(cell(page, 3, 4)).toHaveText("no result");
+  await cell(page, 3, 4).click();
+  const panel = page.getByRole("complementary", { name: "Cell details" });
+  await expect(panel).toContainText("no row of Owners has First name Alan");
+  await cell(page, 1, 4).click();
+  await expect(panel).toContainText("Another table (lookup)");
+});

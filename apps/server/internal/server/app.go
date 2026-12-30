@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -334,6 +336,19 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 201, t)
 	})
 
+	// A table's columns without its rows (the column dialog reads another table's for a lookup).
+	api("GET /tables/{id}/columns", func(w http.ResponseWriter, r *http.Request) error {
+		t, err := a.table(r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		columns, err := a.Store.ListColumns(t.ID)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 200, columns)
+	})
+
 	api("GET /tables/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		t, err := a.table(r.PathValue("id"))
 		if err != nil {
@@ -427,6 +442,17 @@ func NewApp(d AppDeps) http.Handler {
 		t, err := a.table(r.PathValue("id"))
 		if err != nil {
 			return err
+		}
+		users, err := lookupUsers(a.Store, t.ID, "")
+		if err != nil {
+			return err
+		}
+		if len(users) > 0 {
+			var parts []string
+			for _, n := range slices.Sorted(maps.Keys(users)) {
+				parts = append(parts, fmt.Sprintf("%s looks up rows in this table (%s)", n, strings.Join(users[n], ", ")))
+			}
+			return httpErr(409, "%s: change or delete those columns first", strings.Join(parts, "; "))
 		}
 		columns, _ := a.Store.ListColumns(t.ID)
 		for _, c := range columns {
@@ -679,6 +705,9 @@ func NewApp(d AppDeps) http.Handler {
 			if err != nil {
 				return httpErr(400, "%s", err.Error())
 			}
+			if err := checkLookup(a.Store, t.ID, c); err != nil {
+				return httpErr(400, "%s", err.Error())
+			}
 			cfg = &c
 		}
 		if err := a.Store.UpdateColumn(col.ID, name, cfg); err != nil {
@@ -731,6 +760,11 @@ func NewApp(d AppDeps) http.Handler {
 				users = append(users, x.Name)
 			}
 		}
+		elsewhere, err := lookupUsers(a.Store, t.ID, col.ID)
+		if err != nil {
+			return err
+		}
+		users = append(users, describeUsers(elsewhere)...)
 		if len(users) > 0 {
 			return httpErr(409, "used by: %s", strings.Join(users, ", "))
 		}

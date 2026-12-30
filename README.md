@@ -137,6 +137,13 @@ automatically or on a schedule; the rest are skipped for free, and the run says 
 condition reads changes, auto-run fills the rows that now match without re-running the ones already filled.
 Agents can set one too (`add_column` takes `only_when`).
 
+### 🔗 Lookup columns
+Pull a value from another table: for each row, Dust finds the rows of the other table whose column matches this
+row's (case and surrounding spaces ignored) and shows the first value, every distinct value, or how many rows
+match. Lookups are free and run like enrichments, so they can run automatically when the key changes, on a
+schedule (to catch changes in the other table) or only on rows that match a run condition. 5,000 rows look up
+in a 5,000-row table in about 0.4 s. A column or table a lookup reads can't be deleted from under it.
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -461,7 +468,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [x] Export a table to Postgres
 - [x] Run conditions: a column runs only on rows that match its condition
-- [ ] Lookup columns: pull a value from another table by a matching key
+- [x] Lookup columns: pull a value from another table by a matching key
 - [ ] Find and merge duplicate rows
 - [ ] Lead score columns: weighted rules over other columns, explained per cell
 - [ ] AI formula helper: describe a formula in plain words and check it before saving

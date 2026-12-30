@@ -310,6 +310,33 @@ func ValidateColumnConfig(raw any, columns []core.Column, self ...string) (core.
 			}
 		}
 		return schedule(cfg)
+
+	case "lookup":
+		// The other table's side is checked by checkLookup, which can read it.
+		cfg := core.ColumnConfig{Type: "lookup", AutoRun: autoRun}
+		cfg.LookupTable, _ = str("table")
+		if cfg.LookupTable == "" {
+			return core.ColumnConfig{}, errors.New("pick a table to look up in")
+		}
+		key, ok := str("key")
+		if !ok || !ids[key] {
+			return core.ColumnConfig{}, errors.New("key: pick a column of this table")
+		}
+		cfg.LookupKey = key
+		cfg.LookupMatch, _ = str("match")
+		cfg.LookupReturn, _ = str("return")
+		switch out, _ := str("output"); out {
+		case "", "first":
+			cfg.Output = "first"
+		case "all", "count":
+			cfg.Output = out
+		default:
+			return core.ColumnConfig{}, errors.New("output must be first, all or count")
+		}
+		if cfg.Output == "count" {
+			cfg.LookupReturn = ""
+		}
+		return schedule(cfg)
 	}
 	return core.ColumnConfig{}, errors.New("unknown column type")
 }
