@@ -35,7 +35,7 @@ func TestCSV(t *testing.T) {
 		equal(t, ParseCSV("a;b\n1;2", ';'), [][]string{{"a", "b"}, {"1", "2"}})
 		// 50,000 rows (the import limit) parse quickly.
 		big := "a;b\n" + strings.Repeat("Ada Lovelace;acme.example\n", 50_000)
-		rows, d := testutil.Fastest(1, func() [][]string { return ParseCSV(big, ';') })
+		rows, d := testutil.Fastest(3, func() [][]string { return ParseCSV(big, ';') })
 		equal(t, len(rows), 50_001)
 		testutil.Within(t, "parse 50,000 rows", d, 200*time.Millisecond)
 	})

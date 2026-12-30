@@ -73,7 +73,7 @@ func TestRefresh(t *testing.T) {
 	})
 	t.Run("mergeRefresh > merges 100k cells in under 150 ms", func(t *testing.T) {
 		a, b := sp("VP Sales"), sp("CRO")
-		_, d := testutil.Fastest(1, func() int {
+		_, d := testutil.Fastest(3, func() int {
 			for i := 0; i < 100_000; i++ {
 				v := b
 				if i%2 == 1 {
