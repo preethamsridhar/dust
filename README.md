@@ -286,6 +286,23 @@ If Dust sits behind a reverse proxy, expose `/hooks/` as well as `/api/`.
 
 <img alt="Inbound webhook dialog: matching rows on Email, a Node signing snippet, and recent deliveries including one refused because the signature didn't match" src="docs/images/inbound-webhook.png" width="560">
 
+### Script it from the command line
+
+The same `dust` binary is a command line for a running server, for scripts and cron:
+
+```bash
+id=$(dust import leads.csv --name "Q3 leads")   # prints the new table's id
+dust run "Q3 leads" "Work email"                 # runs the column and waits for it
+dust export "Q3 leads" -o enriched.csv
+dust import-crm hubspot contacts --fields email,jobtitle --limit 500
+dust tables                                      # id, name, rows
+```
+
+Tables and columns are named by id or by name. `dust run` reports the cells filled, empty and failed and the credits
+spent, and exits 1 when the run stopped early (at its credit budget, say). It talks to `DUST_URL`
+(default `http://127.0.0.1:8787`) with `DUST_TOKEN`, so in Docker it is `docker compose exec dust /app/dust tables`.
+`dust help` lists every command.
+
 ### Let Claude and coding agents work in your tables (MCP)
 
 Dust is an MCP server too, at `/mcp` on the same port. Connect Claude Code, Claude Desktop, Cursor or any
@@ -419,7 +436,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Credits spent per column and per run
 - [x] A credit budget per column that stops a run when it is reached
 - [x] Import contacts and companies from HubSpot and Salesforce
-- [ ] A command-line tool: import, run and export tables from scripts and cron
+- [x] A command-line tool: import, run and export tables from scripts and cron
 - [ ] AI columns show their reasoning, and keep earlier versions of their prompt
 - [ ] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [ ] Export a table to Postgres

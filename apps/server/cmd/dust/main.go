@@ -1,5 +1,6 @@
 // Command dust is the Dust server: the web app, the HTTP API, inbound webhooks and the MCP
-// server, in one process over one SQLite file.
+// server, in one process over one SQLite file. With a command (dust tables, dust import, dust run,
+// dust export…) it is the command line instead, talking to a running server: see internal/cli.
 //
 // Settings come from the environment: PORT (8787), HOST (127.0.0.1), DUST_DB (data/dust.db),
 // DUST_WEB_DIR (the built web app), DUST_TOKEN, DUST_MCP (off to turn /mcp off),
@@ -24,13 +25,27 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/preethamsridhar/dust/apps/server/internal/cli"
 	"github.com/preethamsridhar/dust/apps/server/internal/server"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
 func main() {
+	args := os.Args[1:]
+	if cli.IsCommand(args) {
+		// dust tables, dust import …: the command line, against a running server.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := cli.Run(ctx, args, server.EnvMap(), os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+	if len(args) > 0 && args[0] == "serve" {
+		args = args[1:]
+	}
 	envFile := flag.String("env-file", "", "read KEY=VALUE settings from this file if it exists (the environment wins)")
-	flag.Parse()
+	if err := flag.CommandLine.Parse(args); err != nil {
+		log.Fatal(err)
+	}
 	env := server.EnvMap()
 	if *envFile != "" {
 		if err := loadEnvFile(*envFile, env); err != nil {

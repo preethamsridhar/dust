@@ -25,6 +25,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A command line:** the `dust` binary also runs commands against a running server: `dust import` (a CSV
+  file or standard input), `dust import-crm`, `dust run` (runs a column and waits, then reports filled, empty, failed
+  and credits), `dust export` and `dust tables`, with tables and columns named by id or name. A new
+  `GET /api/tables/{id}/columns/{colId}/run` reports a column's run and cell counts.
 - **Import from HubSpot and Salesforce:** "Import from CRM" in the left menu reads HubSpot contacts or companies,
   or Salesforce leads, contacts or accounts, into a new table, with the fields you pick and up to 10,000 records
   (`POST /api/crm/{crm}/{object}/import`). Each row keeps its record ID, so pushing the enriched rows back updates

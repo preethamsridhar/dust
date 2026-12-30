@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"sort"
 )
 
@@ -188,4 +189,34 @@ func Providers(byProvider map[string]float64) []string {
 		return ids[i] < ids[j]
 	})
 	return ids
+}
+
+// LastColumnRun is a column's latest run, finished or not, or nil when it never ran.
+func (s *Store) LastColumnRun(columnID string) (*ColumnRun, error) {
+	r := ColumnRun{ColumnID: columnID, ByProvider: map[string]float64{}}
+	var finished sql.NullString
+	err := s.q.QueryRowContext(bg, `SELECT r.id, r.table_id, c.name, r.kind, r.status, r.rows, r.done, r.credits, r.started_at, r.finished_at
+		FROM column_runs r JOIN columns c ON c.id = r.column_id WHERE r.column_id = ? ORDER BY r.rowid DESC LIMIT 1`, columnID).
+		Scan(&r.ID, &r.TableID, &r.ColumnName, &r.Kind, &r.Status, &r.Rows, &r.Done, &r.Credits, &r.StartedAt, &finished)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.FinishedAt = finished.String
+	spent, err := s.q.QueryContext(bg, "SELECT provider, credits FROM run_credits WHERE run_id = ?", r.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer spent.Close()
+	for spent.Next() {
+		var provider string
+		var credits float64
+		if err := spent.Scan(&provider, &credits); err != nil {
+			return nil, err
+		}
+		r.ByProvider[provider] = credits
+	}
+	return &r, spent.Err()
 }

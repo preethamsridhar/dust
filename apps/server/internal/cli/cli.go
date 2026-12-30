@@ -1,0 +1,497 @@
+// Package cli is Dust's command line: import, run and export tables from scripts and cron. It talks
+// to a running Dust server over its HTTP API (DUST_URL, DUST_TOKEN), so it works the same against a
+// local server, a Docker container or a remote one.
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Usage is the help text.
+const Usage = `Dust command line. It talks to a running Dust server.
+
+  dust tables                              list tables: id, name, rows (tab-separated)
+  dust import <file.csv | -> [--name N]    import a CSV into a new table; prints its id
+  dust import-crm <hubspot|salesforce> <object> [--fields a,b] [--limit N] [--name N]
+                                           import CRM records into a new table; prints its id
+  dust run <table> <column> [--mode empty|all|errors] [--no-wait]
+                                           run a column and wait for it to finish
+  dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
+  dust serve [-env-file .env]              start the server (what plain "dust" does)
+
+Tables and columns are named by id or by name (any case). Settings:
+  DUST_URL    the server (default http://127.0.0.1:8787, or the PORT it uses)
+  DUST_TOKEN  the server's token, if it has one
+`
+
+var commands = []string{"tables", "import", "import-crm", "run", "export", "help"}
+
+// IsCommand is true when the arguments are a command line, not the server's own flags.
+func IsCommand(args []string) bool {
+	if len(args) == 0 || args[0] == "serve" {
+		return false
+	}
+	if args[0] == "-h" || args[0] == "--help" || args[0] == "-help" {
+		return true
+	}
+	return !strings.HasPrefix(args[0], "-")
+}
+
+// usageError is a wrong command line: exit code 2.
+type usageError struct{ msg string }
+
+func (e usageError) Error() string { return e.msg }
+
+// Run runs one command and returns its exit code: 0 done, 1 failed, 2 wrong usage.
+func Run(ctx context.Context, args []string, env map[string]string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" || args[0] == "-help" {
+		fmt.Fprint(stdout, Usage)
+		return 0
+	}
+	c := &client{base: baseURL(env), token: env["DUST_TOKEN"], http: &http.Client{Timeout: 5 * time.Minute}, ctx: ctx}
+	cmd, rest := args[0], args[1:]
+	var err error
+	switch cmd {
+	case "tables":
+		err = c.tables(stdout)
+	case "import":
+		err = c.importCSV(rest, stdin, stdout, stderr)
+	case "import-crm":
+		err = c.importCRM(rest, stdout, stderr)
+	case "run":
+		err = c.run(rest, stdout)
+	case "export":
+		err = c.export(rest, stdout)
+	default:
+		err = usageError{fmt.Sprintf("unknown command %s (commands: %s)", cmd, strings.Join(commands, ", "))}
+	}
+	var ue usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &ue):
+		fmt.Fprintln(stderr, "dust:", ue.msg)
+		fmt.Fprintln(stderr, `Run "dust help" for the commands.`)
+		return 2
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(stderr, "dust: interrupted")
+		return 130
+	default:
+		fmt.Fprintln(stderr, "dust:", err)
+		return 1
+	}
+}
+
+func baseURL(env map[string]string) string {
+	if u := strings.TrimRight(env["DUST_URL"], "/"); u != "" {
+		return u
+	}
+	port := env["PORT"]
+	if port == "" || port == "0" {
+		port = "8787"
+	}
+	return "http://127.0.0.1:" + port
+}
+
+// flags parses a command's flags, which may come before or after its arguments.
+func flags(fs *flag.FlagSet, args []string) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, usageError{err.Error()}
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return positional, nil
+		}
+		positional = append(positional, args[0])
+		args = args[1:]
+	}
+}
+
+// ---------------------------------------------------------------- HTTP
+
+type client struct {
+	base, token string
+	http        *http.Client
+	ctx         context.Context
+}
+
+// do calls the API and returns the body of a 2xx answer; anything else becomes a plain error.
+func (c *client) do(method, path, contentType string, body io.Reader) ([]byte, error) {
+	req, err := http.NewRequestWithContext(c.ctx, method, c.base+"/api"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		if c.ctx.Err() != nil {
+			return nil, c.ctx.Err()
+		}
+		return nil, fmt.Errorf("can't reach Dust at %s: is the server running? (start it with \"dust\", or set DUST_URL)", c.base)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode == 401 {
+		if c.token == "" {
+			return nil, errors.New("the server wants a token: set DUST_TOKEN")
+		}
+		return nil, errors.New("the server refused DUST_TOKEN")
+	}
+	if res.StatusCode >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(b, &e) == nil && e.Error != "" {
+			return nil, errors.New(e.Error)
+		}
+		return nil, fmt.Errorf("%s %s: HTTP %d", method, path, res.StatusCode)
+	}
+	return b, nil
+}
+
+func (c *client) getJSON(path string, v any) error {
+	b, err := c.do("GET", path, "", nil)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+func (c *client) postJSON(path string, body, v any) error {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	b, err := c.do("POST", path, "application/json", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	if v == nil {
+		return nil
+	}
+	return json.Unmarshal(b, v)
+}
+
+// ---------------------------------------------------------------- names
+
+type table struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	RowCount *int   `json:"rowCount"`
+}
+
+type column struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// pick finds what a name or id means: the id, else the exact name, else the name in any case.
+func pick[T any](what, ref string, items []T, id, name func(T) string) (T, error) {
+	var zero T
+	for _, it := range items {
+		if id(it) == ref {
+			return it, nil
+		}
+	}
+	var exact, folded []T
+	for _, it := range items {
+		if name(it) == ref {
+			exact = append(exact, it)
+		} else if strings.EqualFold(name(it), ref) {
+			folded = append(folded, it)
+		}
+	}
+	switch {
+	case len(exact) == 1:
+		return exact[0], nil
+	case len(exact) > 1:
+		return zero, fmt.Errorf("more than one %s is named %s: use its id", what, ref)
+	case len(folded) == 1:
+		return folded[0], nil
+	case len(folded) > 1:
+		return zero, fmt.Errorf("more than one %s matches %s: use its id", what, ref)
+	}
+	return zero, fmt.Errorf("no %s named %s", what, ref)
+}
+
+func (c *client) table(ref string) (table, error) {
+	var all []table
+	if err := c.getJSON("/tables", &all); err != nil {
+		return table{}, err
+	}
+	return pick("table", ref, all, func(t table) string { return t.ID }, func(t table) string { return t.Name })
+}
+
+// ---------------------------------------------------------------- commands
+
+func (c *client) tables(out io.Writer) error {
+	var all []table
+	if err := c.getJSON("/tables", &all); err != nil {
+		return err
+	}
+	for _, t := range all {
+		n := 0
+		if t.RowCount != nil {
+			n = *t.RowCount
+		}
+		fmt.Fprintf(out, "%s\t%s\t%d\n", t.ID, t.Name, n)
+	}
+	return nil
+}
+
+func rowsWord(n int) string {
+	if n == 1 {
+		return "1 row"
+	}
+	return strconv.Itoa(n) + " rows"
+}
+
+func (c *client) importCSV(args []string, stdin io.Reader, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	name := fs.String("name", "", "table name")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return usageError{"usage: dust import <file.csv | -> [--name N]"}
+	}
+	var data []byte
+	if pos[0] == "-" {
+		data, err = io.ReadAll(stdin)
+		if *name == "" {
+			*name = "Imported table"
+		}
+	} else {
+		data, err = os.ReadFile(pos[0])
+		if *name == "" {
+			base := pos[0][strings.LastIndexAny(pos[0], `/\`)+1:]
+			for _, ext := range []string{".csv", ".tsv", ".txt"} {
+				if strings.HasSuffix(strings.ToLower(base), ext) {
+					base = base[:len(base)-len(ext)]
+				}
+			}
+			*name = base
+		}
+	}
+	if err != nil {
+		return err
+	}
+	b, err := c.do("POST", "/tables/import?name="+url.QueryEscape(*name), "text/csv", bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	var t table
+	if err := json.Unmarshal(b, &t); err != nil {
+		return err
+	}
+	n := 0
+	if t.RowCount != nil {
+		n = *t.RowCount
+	}
+	fmt.Fprintln(out, t.ID)
+	fmt.Fprintf(errOut, "Imported %s into %s.\n", rowsWord(n), t.Name)
+	return nil
+}
+
+func (c *client) importCRM(args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("import-crm", flag.ContinueOnError)
+	fields := fs.String("fields", "", "comma-separated field names")
+	limit := fs.Int("limit", 0, "most records")
+	name := fs.String("name", "", "table name")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return usageError{"usage: dust import-crm <hubspot|salesforce> <object> [--fields a,b] [--limit N] [--name N]"}
+	}
+	body := map[string]any{}
+	if *fields != "" {
+		var list []string
+		for _, f := range strings.Split(*fields, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				list = append(list, f)
+			}
+		}
+		body["fields"] = list
+	}
+	if *limit != 0 {
+		body["limit"] = *limit
+	}
+	if *name != "" {
+		body["name"] = *name
+	}
+	var res struct {
+		Table table `json:"table"`
+		Rows  int   `json:"rows"`
+	}
+	if err := c.postJSON("/crm/"+url.PathEscape(pos[0])+"/"+url.PathEscape(pos[1])+"/import", body, &res); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, res.Table.ID)
+	fmt.Fprintf(errOut, "Imported %s into %s.\n", rowsWord(res.Rows), res.Table.Name)
+	return nil
+}
+
+func (c *client) export(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	file := fs.String("o", "", "write to this file")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return usageError{"usage: dust export <table> [-o file.csv]"}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	b, err := c.do("GET", "/tables/"+t.ID+"/export.csv", "", nil)
+	if err != nil {
+		return err
+	}
+	if *file != "" {
+		return os.WriteFile(*file, b, 0o644)
+	}
+	_, err = out.Write(b)
+	return err
+}
+
+// runStatus is GET /tables/{id}/columns/{colId}/run.
+type runStatus struct {
+	Running bool `json:"running"`
+	Filled  int  `json:"filled"`
+	Empty   int  `json:"empty"`
+	Errors  int  `json:"errors"`
+	Last    *struct {
+		Status     string             `json:"status"`
+		Rows       int                `json:"rows"`
+		Done       int                `json:"done"`
+		Credits    float64            `json:"credits"`
+		ByProvider map[string]float64 `json:"byProvider"`
+	} `json:"last"`
+}
+
+func credits(n float64, by map[string]float64) string {
+	s := strconv.FormatFloat(n, 'f', -1, 64) + " credits"
+	if n == 1 {
+		s = "1 credit"
+	}
+	if len(by) == 0 {
+		return s
+	}
+	ids := make([]string, 0, len(by))
+	for id := range by {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return by[ids[i]] > by[ids[j]] || by[ids[i]] == by[ids[j]] && ids[i] < ids[j] })
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = id + " " + strconv.FormatFloat(by[id], 'f', -1, 64)
+	}
+	return s + " (" + strings.Join(parts, ", ") + ")"
+}
+
+func (c *client) run(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	mode := fs.String("mode", "empty", "empty, all or errors")
+	noWait := fs.Bool("no-wait", false, "start the run and return")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 2 {
+		return usageError{"usage: dust run <table> <column> [--mode empty|all|errors] [--no-wait]"}
+	}
+	if !slices.Contains([]string{"empty", "all", "errors"}, *mode) {
+		return usageError{"--mode must be empty, all or errors"}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var snap struct {
+		Columns []column `json:"columns"`
+	}
+	if err := c.getJSON("/tables/"+t.ID, &snap); err != nil {
+		return err
+	}
+	col, err := pick("column", pos[1], snap.Columns, func(c column) string { return c.ID }, func(c column) string { return c.Name })
+	if err != nil {
+		return fmt.Errorf("%w in %s", err, t.Name)
+	}
+	var started struct {
+		Queued int `json:"queued"`
+	}
+	if err := c.postJSON("/tables/"+t.ID+"/columns/"+col.ID+"/run", map[string]any{"mode": *mode}, &started); err != nil {
+		return err
+	}
+	statusPath := "/tables/" + t.ID + "/columns/" + col.ID + "/run"
+	var s runStatus
+	if started.Queued == 0 {
+		if err := c.getJSON(statusPath, &s); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s: nothing to run (%d filled, %d empty, %d failed)\n", col.Name, s.Filled, s.Empty, s.Errors)
+		return nil
+	}
+	if *noWait {
+		fmt.Fprintf(out, "%s: started on %s\n", col.Name, rowsWord(started.Queued))
+		return nil
+	}
+	for wait := 20 * time.Millisecond; ; wait = min(wait*2, 500*time.Millisecond) {
+		if err := c.getJSON(statusPath, &s); err != nil {
+			return err
+		}
+		if !s.Running {
+			break
+		}
+		select {
+		case <-c.ctx.Done():
+			return fmt.Errorf("%w (the run goes on in Dust)", c.ctx.Err())
+		case <-time.After(wait):
+		}
+	}
+	counts := fmt.Sprintf("%d filled, %d empty, %d failed", s.Filled, s.Empty, s.Errors)
+	if s.Last == nil {
+		fmt.Fprintf(out, "%s: ran · %s\n", col.Name, counts)
+		return nil
+	}
+	l := s.Last
+	switch l.Status {
+	case "budget":
+		return fmt.Errorf("%s: stopped at its credit budget after %d of %s · %s · %s", col.Name, l.Done, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
+	case "stopped":
+		return fmt.Errorf("%s: stopped after %d of %s · %s · %s", col.Name, l.Done, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
+	}
+	fmt.Fprintf(out, "%s: ran %s · %s · %s\n", col.Name, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
+	return nil
+}

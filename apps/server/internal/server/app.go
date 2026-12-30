@@ -779,6 +779,33 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 202, map[string]int{"queued": n})
 	})
 
+	// A column's run: whether it is running and how far it got, its latest run (with what it spent), and
+	// how many of its cells are filled, empty or failed. The CLI polls it to wait for a run.
+	api("GET /tables/{id}/columns/{colId}/run", func(w http.ResponseWriter, r *http.Request) error {
+		t, err := a.table(r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		col, err := a.column(t.ID, r.PathValue("colId"))
+		if err != nil {
+			return err
+		}
+		last, err := a.Store.LastColumnRun(col.ID)
+		if err != nil {
+			return err
+		}
+		rows, err := a.Store.ListRows(t.ID)
+		if err != nil {
+			return err
+		}
+		s := a.Runner.Status(col.ID)
+		out := map[string]any{"column": col.Name, "running": s.Running, "done": s.Done, "total": s.Total, "credits": s.Credits, "last": last}
+		for k, v := range cellCounts(col, rows) {
+			out[k] = v
+		}
+		return WriteJSON(w, 200, out)
+	})
+
 	api("POST /tables/{id}/columns/{colId}/refresh", func(w http.ResponseWriter, r *http.Request) error {
 		t, err := a.table(r.PathValue("id"))
 		if err != nil {

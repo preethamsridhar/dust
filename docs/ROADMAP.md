@@ -9,8 +9,8 @@ with its tests passing (every test asserts a latency budget) and CI green.
 | -- | -------------------------------------------------------------------------------------------- | ------ |
 | N1 | A credit budget per column that stops a run when it is reached                               | ✅     |
 | N2 | Import contacts and companies from HubSpot and Salesforce                                    | ✅     |
-| N3 | A command-line tool: import, run and export tables from scripts and cron                     | 🟡     |
-| N4 | AI columns show their reasoning, and keep earlier versions of their prompt                   | ⬜     |
+| N3 | A command-line tool: import, run and export tables from scripts and cron                     | ✅     |
+| N4 | AI columns show their reasoning, and keep earlier versions of their prompt                   | 🟡     |
 | N5 | Saved views: named filter, sort and hidden-column sets, shareable by link                    | ⬜     |
 | N6 | Export a table to Postgres                                                                   | ⬜     |
 
