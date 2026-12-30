@@ -2,6 +2,7 @@ package sending
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -55,6 +56,7 @@ func TestOutreach(t *testing.T) {
 		existing := map[string]string{"person0@acme.example": "11", "person2@acme.example": "13"}
 		var created []map[string]any
 		var states []map[string]any
+		var patched []string
 		f := &fake{routes: map[string]func(call) (int, string){
 			outreachHost + "/prospects": func(c call) (int, string) {
 				if c.method == "GET" {
@@ -65,6 +67,11 @@ func TestOutreach(t *testing.T) {
 				}
 				if c.header.Get("Content-Type") != "application/vnd.api+json" {
 					return 415, `{"errors":[{"id":"unsupportedMediaType"}]}`
+				}
+				if c.method == "PATCH" {
+					raw, _ := json.Marshal(c.body)
+					patched = append(patched, c.url.Path+" "+string(raw))
+					return 200, `{"data":{"type":"prospect","id":11}}`
 				}
 				attrs := c.body.(map[string]any)["data"].(map[string]any)["attributes"].(map[string]any)
 				if attrs["emails"].([]any)[0] == "person3@acme.example" {
@@ -84,6 +91,8 @@ func TestOutreach(t *testing.T) {
 		}}
 		ls := leads(4)
 		ls[1].Custom = map[string]string{"custom1": "Loved your talk", "opener": "not an Outreach field"}
+		// An existing prospect gets the custom fields mapped for it, before it joins the sequence.
+		ls[0].Custom = map[string]string{"custom1": "Saw the Denver office", "custom2": " "}
 		var progress []int
 		start := time.Now()
 		res, err := PushFrom(context.Background(), f.pc(), "outreach", "tok", "5", "7", ls, func(done int) { progress = append(progress, done) })
@@ -97,6 +106,7 @@ func TestOutreach(t *testing.T) {
 		equal(t, created, []map[string]any{{"emails": []any{"person1@acme.example"}, "firstName": "Person1", "lastName": "Example",
 			"title": "VP Sales", "company": "Acme", "websiteUrl1": "https://www.acme.example", "linkedInUrl": "https://www.linkedin.com/in/p1",
 			"custom1": "Loved your talk"}})
+		equal(t, patched, []string{`/api/v2/prospects/11 {"data":{"attributes":{"custom1":"Saw the Denver office"},"id":11,"type":"prospect"}}`})
 		equal(t, states[0], map[string]any{
 			"prospect": map[string]any{"data": map[string]any{"type": "prospect", "id": float64(11)}},
 			"sequence": map[string]any{"data": map[string]any{"type": "sequence", "id": float64(5)}},

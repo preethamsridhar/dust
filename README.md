@@ -289,7 +289,7 @@ secret in Settings (or `OUTREACH_CLIENT_ID` and `OUTREACH_CLIENT_SECRET`), and c
 tokens stay on your server and refresh themselves. Then pick a sequence and the mailbox it sends from; each lead is
 found by email or created as a prospect and added to the sequence, and people already in it are left alone.
 Columns fill Outreach's own custom fields, so name the variables `custom1` to `custom150` and use those in
-your templates.
+your templates; a prospect already in Outreach gets its mapped custom fields updated.
 
 <p align="center"><img alt="Send, Add to a campaign: Smartlead picked, the Q1 VP outreach campaign chosen, the lead fields guessed from the columns and an opener variable mapped; the toast says how many leads were added" src="demos/gifs/send.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/send.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>

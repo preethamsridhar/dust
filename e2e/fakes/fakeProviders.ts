@@ -68,6 +68,12 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   const q = url.searchParams;
   const first = (q.get("first_name") ?? "").toLowerCase();
   const domain = (q.get("domain") ?? "").toLowerCase();
+  // Outreach: updating a prospect's custom fields.
+  const prospectId = url.pathname.match(/^\/api\.outreach\.io\/api\/v2\/prospects\/(\d+)$/)?.[1];
+  if (prospectId && req.method === "PATCH") {
+    if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
+    return json(res, 200, { data: { type: "prospect", id: Number(prospectId) } });
+  }
   switch (url.pathname) {
     case "/health":
       return res.end("ok");

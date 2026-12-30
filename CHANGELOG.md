@@ -110,7 +110,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   refresh themselves (one refresh at a time, keeping the new refresh token Outreach hands out each time); a
   revoked connection says to connect again. Each lead is found by email or created as a prospect, then added to the
   sequence; people already in it are left alone. Columns fill Outreach's own custom fields (`custom1` to
-  `custom150`), which sequence templates read. Behind a proxy, `DUST_PUBLIC_URL` sets the redirect URI's host.
+  `custom150`), which sequence templates read; someone already in Outreach gets theirs updated. Behind a proxy, `DUST_PUBLIC_URL` sets the redirect URI's host.
   Also `dust send --tool outreach --from <mailbox>`, `from` on the MCP tool `send_to_campaign`, and
   `GET /api/sending/outreach/mailboxes`.
 - **Automatic CRM sync**: *Send → Keep in sync with a CRM* keeps a table and a HubSpot or Salesforce object in step

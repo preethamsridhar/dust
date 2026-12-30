@@ -1226,6 +1226,13 @@ test("connect Outreach by signing in, then add rows to a sequence from a mailbox
     await expect(page.getByText("Added 1 lead to Outreach's Q1 VP outreach sequence. 1 was already in a sequence and left alone.")).toBeVisible();
     expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(3000);
 
+    // Again: both are in Outreach and in the sequence now (their custom fields are updated), so nobody is added twice.
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    await expect(dialog.getByLabel("Send from")).toHaveValue("4");
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(page.getByText("Added 0 leads to Outreach's Q1 VP outreach sequence. 2 were already in a sequence and left alone.")).toBeVisible();
+
     // Disconnect.
     await page.getByRole("button", { name: /Settings/ }).click();
     await settings.getByRole("button", { name: "Disconnect" }).click();

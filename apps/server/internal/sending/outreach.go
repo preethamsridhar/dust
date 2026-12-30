@@ -162,18 +162,37 @@ func outreachPush(ctx context.Context, pc *core.ProviderContext, token, sequence
 		if err := res.Decode(&found); err != nil {
 			return errors.New("unexpected answer looking up a prospect")
 		}
+		// Templates read Outreach's own custom fields: variables named custom1 to custom150.
+		custom := map[string]any{}
+		for k, v := range l.Custom {
+			if outreachCustom.MatchString(k) && strings.TrimSpace(v) != "" {
+				custom[k] = v
+			}
+		}
 		prospect := ""
 		if len(found.Data) > 0 {
 			prospect = found.Data[0].ID.String()
+			// Someone already in Outreach still gets the copy written for them (an opener, say).
+			if len(custom) > 0 {
+				n, _ := strconv.ParseInt(prospect, 10, 64)
+				res, err := call(core.Request{Method: "PATCH", URL: OutreachURL + "/prospects/" + url.PathEscape(prospect), RawBody: jsonText(map[string]any{
+					"data": map[string]any{"type": "prospect", "id": n, "attributes": custom}})}, 400, 404, 422)
+				if err != nil {
+					return err
+				}
+				if res.Status >= 300 {
+					r.Sent++
+					r.problem(l.Email, "Outreach: "+outreachMessage(res))
+					onProgress(r.Sent)
+					continue
+				}
+			}
 		} else {
 			attrs := fields(map[string]any{"firstName": l.FirstName, "lastName": l.LastName, "title": l.Title, "company": l.Company,
 				"websiteUrl1": l.Website, "linkedInUrl": l.LinkedIn})
 			attrs["emails"] = []string{l.Email}
-			// Templates read Outreach's own custom fields: variables named custom1 to custom150.
-			for k, v := range l.Custom {
-				if outreachCustom.MatchString(k) && strings.TrimSpace(v) != "" {
-					attrs[k] = v
-				}
+			for k, v := range custom {
+				attrs[k] = v
 			}
 			res, err := call(core.Request{Method: "POST", URL: OutreachURL + "/prospects", RawBody: jsonText(map[string]any{
 				"data": map[string]any{"type": "prospect", "attributes": attrs}})}, 400, 422)
