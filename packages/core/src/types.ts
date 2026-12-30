@@ -11,7 +11,7 @@ export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" |
   return type === "enrich" || type === "ai" || type === "http" || type === "lookup";
 }
 
-export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email" | "phone_number" | "tech_stack";
+export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email" | "phone_number" | "tech_stack" | "hashed_email";
 
 export interface FormulaConfig {
   /** template: "{{First name}} {{Last name}}"; score adds up `rules`; others read `source`. */
@@ -175,6 +175,10 @@ export interface CellMeta {
   promptVersion?: number;
   /** A new answer waiting for approval (columns that ask before changing a value). */
   proposal?: Proposal;
+  /** The rest of the provider answer (who is behind a hashed email, a champion's new company). */
+  fields?: Record<string, string>;
+  /** The last proposed answer someone rejected, so it isn't proposed again. */
+  rejected?: string;
 }
 
 /** An answer a run found, kept beside the cell's value until it is approved or rejected. */

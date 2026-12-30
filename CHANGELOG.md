@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- When every provider in a waterfall fails for the same reason, the cell now says that reason instead of only
+  "every provider failed".
 - A calmer layout: the sidebar sits on the page background with no dividing line, and the table sits beside it
   in a rounded, lightly bordered panel (in the light and dark themes). Menus and popovers in it (saved views, filters,
   the header menus) fit inside the panel: they narrow to it and scroll when long, so nothing is cut off.
@@ -106,6 +108,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Person from hashed email**: a new enrichment that asks People Data Labs, then Apollo, who is behind an MD5 or
+  SHA-256 email hash, and keeps their name, title, company, work email and LinkedIn with the cell (shown under *Also
+  found* in the cell panel). Anything that isn't a hash fails before a request, so it costs nothing.
 - **Account agents: changes you approve.** *Ask before changing a value* on an AI column keeps a run's new answers
   beside the value as proposals: the cell shows *to review*, a bar counts what's waiting, and **Review** approves
   or rejects them one by one or all at once. Approving writes the value (the old one becomes the previous one, with

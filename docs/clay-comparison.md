@@ -20,7 +20,7 @@ on **30 December 2026**.
 | **Bring your own API key** | Use your own provider accounts (1 action per run, no data credit) | All | ✅ This is Dust's only model. Keys never reach the browser |
 | **Provider coverage** | 150 or 200+ sources (Clay's pages give both numbers), including phone numbers, revenue, tech stack | All | 🟡 3 free sources plus Hunter, Apollo, Prospeo, Findymail, Dropcontact, Lusha, PDL and BuiltWith: emails, US and European phone numbers (from LinkedIn), revenue, funding, founded year, HQ and full tech stacks. Far fewer sources than Clay |
 | **HTTP API integrations** | Call any API from a table | Growth+ | ✅ HTTP request column with templated URL, headers and body, server-side secrets, extract path, and a one-row test |
-| **Hashed email enrichment** | Multi-provider enrichment from hashed emails | Growth+ | ❌ |
+| **Hashed email enrichment** | Multi-provider enrichment from hashed emails | Growth+ | ✅ *Person from hashed email*: a waterfall over People Data Labs and Apollo for MD5 or SHA-256 hashes, keeping name, title, company and work email |
 
 ## AI
 

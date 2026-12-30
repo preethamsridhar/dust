@@ -75,6 +75,8 @@ export function guessColumn(input: string, columns: { id: string; name: string }
     domain: ["domain", "companydomain", "website", "companywebsite", "url", "site"],
     email: ["email", "workemail", "emailaddress"],
     linkedin_url: ["linkedin", "linkedinurl", "linkedinprofile"],
+    // Digits are dropped, so "email_sha256" reads as "emailsha" and "email_md5" as "emailmd".
+    email_hash: ["emailhash", "hashedemail", "emailsha", "emailmd", "hash", "hashed"],
   };
   const wanted = aliases[input] ?? [norm(input)];
   for (const w of wanted) {

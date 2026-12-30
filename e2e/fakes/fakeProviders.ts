@@ -4,6 +4,7 @@
 // people at .example companies only. Only erasable TypeScript, so Node runs it without a build step.
 //
 //   node fakes/fakeProviders.ts 8784
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
@@ -11,6 +12,17 @@ const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
 // Who each provider knows: Hunter finds some people, Apollo others, nobody finds the rest.
 const HUNTER: Record<string, number> = { ada: 94, alan: 88, edsger: 81 };
 const APOLLO: Record<string, string> = { katherine: "verified", margaret: "verified" };
+
+// Who is behind an email hash (SHA-256 or MD5 of the address): PDL knows Jordan and Morgan, Apollo
+// knows Riley, nobody knows the rest.
+interface Hashed { first: string; last: string; email: string; title: string; company: string; domain: string }
+const byHash = (people: Hashed[]) =>
+  new Map(people.flatMap((p) => ["sha256", "md5"].map((alg) => [createHash(alg).update(p.email).digest("hex"), p] as const)));
+const PDL_HASHED = byHash([
+  { first: "jordan", last: "ellis", email: "jordan@acme.example", title: "vp sales", company: "acme", domain: "acme.example" },
+  { first: "morgan", last: "lee", email: "morgan@initech.example", title: "head of sales", company: "initech", domain: "initech.example" },
+]);
+const APOLLO_HASHED = byHash([{ first: "Riley", last: "Chen", email: "riley@umbrella.example", title: "Chief Revenue Officer", company: "Umbrella", domain: "umbrella.example" }]);
 
 // A pricing API for the HTTP column demo, and a jobs API whose numbers change, for signals.
 const PLANS: Record<string, { plan: string; seats: number; price: number }> = {
@@ -154,7 +166,16 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const email = q.get("email") ?? "";
       return json(res, 200, { data: { status: email.includes("globex") ? "invalid" : "valid", score: email.includes("globex") ? 10 : 92 } });
     }
+    case "/api.peopledatalabs.com/v5/person/enrich": {
+      const p = PDL_HASHED.get(q.get("email_hash") ?? "");
+      if (!p) return json(res, 404, { status: 404, error: { type: "not_found" } });
+      return json(res, 200, { status: 200, likelihood: 9, data: { first_name: p.first, last_name: p.last, work_email: p.email, job_title: p.title, job_company_name: p.company, job_company_website: p.domain, linkedin_url: `linkedin.com/in/${p.first}-${p.last}` } });
+    }
     case "/api.apollo.io/api/v1/people/match":
+      if (q.has("hashed_email")) {
+        const p = APOLLO_HASHED.get(q.get("hashed_email")!);
+        return json(res, 200, { person: p ? { first_name: p.first, last_name: p.last, email: p.email, email_status: "verified", title: p.title, linkedin_url: null, organization: { name: p.company, primary_domain: p.domain } } : null });
+      }
       return APOLLO[first]
         ? json(res, 200, { person: { email: `${first}@${domain}`, email_status: APOLLO[first], title: "", linkedin_url: null, organization: { name: domain.split(".")[0], primary_domain: domain } } })
         : json(res, 200, { person: null });

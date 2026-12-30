@@ -53,6 +53,11 @@ var RecipeList = []Recipe{
 		Inputs: []RecipeInput{{"domain", "Company domain", true}}, Outputs: []RecipeOutput{{"technologies", "Technologies"}},
 		// The one paid-first waterfall: BuiltWith sees the whole site, the free scan only the homepage.
 		DefaultProviders: []string{"builtwith", "website", "apollo"}},
+	{ID: "hashed_email", Label: "Person from hashed email", Description: "Who is behind an MD5 or SHA-256 email hash (from an ad platform, a CDP or a site pixel): name, title, company and work email.",
+		Inputs: []RecipeInput{{"email_hash", "Email hash", true}},
+		Outputs: []RecipeOutput{{"first_name", "First name"}, {"last_name", "Last name"}, {"email", "Work email"}, {"title", "Job title"},
+			{"company_name", "Company name"}, {"company_domain", "Company domain"}, {"linkedin_url", "LinkedIn URL"}},
+		DefaultProviders: []string{"pdl", "apollo"}},
 }
 
 // Recipes is RecipeList by id.

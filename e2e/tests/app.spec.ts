@@ -1592,3 +1592,37 @@ test("an AI column that asks first: new answers wait for review, and a re-run th
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
   }
 });
+
+test("find who is behind a hashed email: PDL first, then Apollo, and a non-hash costs nothing", async ({ page }) => {
+  // PDL and Apollo here are the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { pdl: "e2e-pdl", apollo: "e2e-apollo" } } })).ok()).toBe(true);
+  try {
+    const { createHash } = await import("node:crypto");
+    const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+    const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+    const csv = ["Visitor,Hashed email", `1,${sha("jordan@acme.example")}`, `2,MD5:${md5("riley@umbrella.example").toUpperCase()}`, `3,${sha("nobody@nowhere.example")}`, "4,ada@acme.example"].join("\n");
+    await importCsv(page, "Site visitors", csv);
+    const dialog = await addColumn(page, "Enrichment", "Who");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("hashed_email");
+    await expect(dialog.getByLabel("Email hash")).toHaveValue(/.+/); // found "Hashed email" by itself
+    await dialog.getByLabel("Show in this column").selectOption("email");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "People Data Labs" })).toBeVisible();
+    const added = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 2)).toHaveText("jordan@acme.example", { timeout: 5000 });
+    await expect(cell(page, 2, 2)).toHaveText("riley@umbrella.example");
+    expect(Date.now() - added, "column added -> hashes resolved on screen").toBeLessThan(2000);
+    await expect(cell(page, 3, 2)).toHaveText("no result");
+    await expect(cell(page, 4, 2)).toContainText("isn't an MD5 or SHA-256 email hash");
+
+    // The rest of the answer is kept with the cell: name, title and company.
+    await cell(page, 1, 2).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    const found = panel.getByRole("region", { name: "Also found" });
+    await expect(found).toContainText("First nameJordan");
+    await expect(found).toContainText("Job titlevp sales");
+    await expect(found).toContainText("Company domainacme.example");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { pdl: null, apollo: null } } });
+  }
+});

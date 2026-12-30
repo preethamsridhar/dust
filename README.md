@@ -214,6 +214,17 @@ flow back to HubSpot or Salesforce. API: `"memory": true` and `"approve": true` 
 <p align="center"><img alt="An Accounts table gets a News column that remembers and asks first; three changes wait for review; approving them fills the cells; a weekly re-run finds news at two companies and nothing new at the third" src="demos/gifs/agents.gif" width="860"></p>
 <p align="center"><sub>An account agent: what changed, waiting for approval. <a href="demos/videos/agents.webm">Full-quality video</a></sub></p>
 
+### #️⃣ Person from hashed email
+
+Ad platforms, CDPs and site pixels hand you SHA-256 or MD5 hashes of email addresses, not the addresses.
+**Person from hashed email** (an enrichment) asks People Data Labs, then Apollo, who is behind each one, with your
+own keys: the column shows the field you pick (the work email, say) and each cell keeps the rest, the person's name,
+title, company and LinkedIn, under *Also found*. Hashes can be upper or lower case, with or without an `md5:` or
+`sha256:` prefix; anything that isn't a hash fails before any request, so it costs nothing.
+
+<p align="center"><img alt="Site visitors with hashed emails get a Who column; three of four are found, by PDL and Apollo, and the cell panel shows name, title and company" src="demos/gifs/hashed-email.gif" width="860"></p>
+<p align="center"><sub>Who is behind a hashed email. <a href="demos/videos/hashed-email.webm">Full-quality video</a></sub></p>
+
 ### 🔭 Find people and companies
 
 No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
@@ -679,6 +690,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table
 - [x] Account agents: AI columns that remember what they found and ask before changing a value
+- [x] Person from hashed email: who is behind an MD5 or SHA-256 email hash (People Data Labs, Apollo)
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

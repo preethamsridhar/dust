@@ -199,8 +199,10 @@ func keepsProviderFields(c core.ColumnConfig) bool {
 	return c.Type == "enrich" && c.Recipe == "person_profile" && c.Output == "company_name"
 }
 
+// keptFields is the rest of a provider answer a cell keeps: champion tracking reads it, and a
+// hashed email lookup keeps who the hash belongs to, whatever field the column shows.
 func keptFields(c core.ColumnConfig, fields map[string]string) map[string]string {
-	if !keepsProviderFields(c) {
+	if !keepsProviderFields(c) && !(c.Type == "enrich" && c.Recipe == "hashed_email") {
 		return nil
 	}
 	return fields

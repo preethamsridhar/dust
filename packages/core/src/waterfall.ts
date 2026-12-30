@@ -139,6 +139,13 @@ export async function runWaterfall(opts: WaterfallOptions): Promise<WaterfallRes
     value: null,
     attempts,
     credits,
-    error: allFailed ? (anyError ? "every provider failed" : "no provider available: add an API key in Settings") : undefined,
+    error: allFailed ? (anyError ? failedBecause(attempts) : "no provider available: add an API key in Settings") : undefined,
   };
+}
+
+/** "every provider failed", with the reason when they all gave the same one (an input no provider accepts, say). */
+function failedBecause(attempts: Attempt[]): string {
+  const reasons = new Set(attempts.filter((a) => a.outcome === "error").map((a) => a.note ?? ""));
+  const [only] = reasons;
+  return reasons.size === 1 && only ? `every provider failed: ${only}` : "every provider failed";
 }

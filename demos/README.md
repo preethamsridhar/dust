@@ -51,6 +51,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 25 | [Account agents: research that remembers, changes you approve](#25-account-agents) | ✅ Recorded |
 | 26 | [Champion tracking: follow past buyers to their new company](#26-champion-tracking) | ✅ Recorded |
 | 27 | [Keep a table and HubSpot in sync on a schedule](#27-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 28 | [Who is behind a hashed email](#28-person-from-hashed-email) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -298,3 +299,13 @@ contact added in HubSpot afterwards shows up as a new row on the next sync, read
 <img alt="Send, Keep in sync with a CRM: HubSpot contacts, pull ticked, every hour, turned on; after a contact is added in HubSpot, Sync now pulls 1 new contact and it appears in the table" src="gifs/crm-sync.gif" width="860">
 
 [Full-quality video](videos/crm-sync.webm)
+
+## 28. Person from hashed email
+
+A table of site visitors known only by a hashed email gets a *Person from hashed email* column. People Data Labs
+finds two of them by their SHA-256 hash, Apollo finds the MD5 one, and the fourth stays unknown. Each cell keeps the
+person's name, title and company.
+
+<img alt="Site visitors with SHA-256 and MD5 hashes; an enrichment column Who, Person from hashed email, fills work emails for three of four; the cell panel shows first name, last name, title and company" src="gifs/hashed-email.gif" width="860">
+
+[Full-quality video](videos/hashed-email.webm)

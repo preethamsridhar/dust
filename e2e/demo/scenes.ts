@@ -1216,6 +1216,43 @@ const champions: Scene = {
   },
 };
 
+const hashedEmail: Scene = {
+  name: "hashed-email",
+  async play(page) {
+    const { createHash } = await import("node:crypto");
+    const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+    const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+    const table = await importTable("Site visitors", [
+      ["Visit", "Hashed email"],
+      ["Pricing page", sha("jordan@acme.example")],
+      ["Demo request", md5("riley@umbrella.example")],
+      ["Blog", sha("morgan@initech.example")],
+      ["Careers", sha("someone@nowhere.example")],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Site visitors" })).toBeVisible();
+    await caption(page, "Visitors from a site pixel: only a hashed email for each");
+    await pause(page, 1800);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+    await type(page, dialog.getByLabel("Column name"), "Who");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("hashed_email");
+    await pause(page, 600);
+    await dialog.getByLabel("Show in this column").selectOption("email");
+    await caption(page, "Person from hashed email: People Data Labs first, then Apollo, with your own keys");
+    await pause(page, 2000);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(page.getByRole("gridcell", { name: "riley@umbrella.example" })).toBeVisible({ timeout: 10000 });
+    await caption(page, "Three of four found; the MD5 one came from Apollo");
+    await pause(page, 2000);
+    await click(page, page.getByRole("gridcell", { name: "jordan@acme.example" }));
+    await expect(page.getByRole("region", { name: "Also found" })).toBeVisible();
+    await caption(page, "Name, title and company come with each cell");
+    await pause(page, 2800);
+  },
+};
+
 const crmSync: Scene = {
   name: "crm-sync",
   async play(page) {
@@ -1249,6 +1286,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail];
 
 

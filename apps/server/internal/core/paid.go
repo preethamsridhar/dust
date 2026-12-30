@@ -148,7 +148,7 @@ type apolloProvider struct{}
 
 func (apolloProvider) Info() ProviderInfo {
 	return ProviderInfo{ID: "apollo", Name: "Apollo", Description: "People match (email, title, LinkedIn) and company data: size, revenue, funding, tech stack.",
-		KeyEnv: "APOLLO_API_KEY", SignupURL: "https://www.apollo.io/", Recipes: []string{"work_email", "person_profile", "company_profile", "tech_stack"}}
+		KeyEnv: "APOLLO_API_KEY", SignupURL: "https://www.apollo.io/", Recipes: []string{"work_email", "person_profile", "company_profile", "tech_stack", "hashed_email"}}
 }
 
 func (apolloProvider) Run(ctx context.Context, recipe string, in map[string]string, pc *ProviderContext) (ProviderResult, error) {
@@ -162,6 +162,13 @@ func (apolloProvider) Run(ctx context.Context, recipe string, in map[string]stri
 	q := []string{"first_name", in["first_name"], "last_name", in["last_name"], "domain", in["domain"]}
 	if in["linkedin_url"] != "" {
 		q = append(q, "linkedin_url", in["linkedin_url"])
+	}
+	if recipe == "hashed_email" {
+		h, err := hashInput(in)
+		if err != nil {
+			return ProviderResult{}, err
+		}
+		q = []string{"hashed_email", h}
 	}
 	r, err := GetJSON(ctx, pc, Request{Method: "POST", URL: "https://api.apollo.io/api/v1/people/match?" + Query(q...),
 		Header: map[string]string{"x-api-key": key, "Content-Type": "application/json", "Cache-Control": "no-cache"}})
@@ -190,10 +197,16 @@ func (apolloProvider) Run(ctx context.Context, recipe string, in map[string]stri
 			confidence = &c
 		}
 	}
-	return ProviderResult{Fields: fields("email", email, "email_status", emailStatus, "title", jstr(p.Get("title")),
+	f := fields("email", email, "email_status", emailStatus, "title", jstr(p.Get("title")),
 		"linkedin_url", NormalizeURL(p.Get("linkedin_url")), "company_name", jstr(jget(p, "organization", "name")),
-		"company_domain", ExtractDomain(jstr(jget(p, "organization", "primary_domain")))),
-		Confidence: confidence, Credits: 1}, nil
+		"company_domain", ExtractDomain(jstr(jget(p, "organization", "primary_domain"))))
+	if recipe == "hashed_email" {
+		// Nothing else identifies the person: their name is part of the answer.
+		for k, v := range fields("first_name", jstr(p.Get("first_name")), "last_name", jstr(p.Get("last_name"))) {
+			f[k] = v
+		}
+	}
+	return ProviderResult{Fields: f, Confidence: confidence, Credits: 1}, nil
 }
 
 // ---------------------------------------------------------------- People Data Labs
@@ -210,13 +223,16 @@ type pdlProvider struct{}
 
 func (pdlProvider) Info() ProviderInfo {
 	return ProviderInfo{ID: "pdl", Name: "People Data Labs", Description: "Person and company enrichment.", KeyEnv: "PDL_API_KEY",
-		SignupURL: "https://www.peopledatalabs.com/", Recipes: []string{"work_email", "person_profile", "company_profile"}}
+		SignupURL: "https://www.peopledatalabs.com/", Recipes: []string{"work_email", "person_profile", "company_profile", "hashed_email"}}
 }
 
 func (pdlProvider) Run(ctx context.Context, recipe string, in map[string]string, pc *ProviderContext) (ProviderResult, error) {
 	key, err := RequireKey(pc, "pdl")
 	if err != nil {
 		return ProviderResult{}, err
+	}
+	if recipe == "hashed_email" {
+		return pdlHashed(ctx, pc, key, in)
 	}
 	h := map[string]string{"X-Api-Key": key}
 	if recipe == "company_profile" {

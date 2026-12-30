@@ -114,6 +114,24 @@ export const RECIPES: Record<RecipeId, Recipe> = {
     defaultProviders: ["builtwith", "website", "apollo"],
     minConfidence: 0,
   },
+  hashed_email: {
+    id: "hashed_email",
+    label: "Person from hashed email",
+    description: "Who is behind an MD5 or SHA-256 email hash (from an ad platform, a CDP or a site pixel): name, title, company and work email.",
+    inputs: [{ name: "email_hash", label: "Email hash", required: true }],
+    outputs: [
+      { name: "first_name", label: "First name" },
+      { name: "last_name", label: "Last name" },
+      { name: "email", label: "Work email" },
+      { name: "title", label: "Job title" },
+      { name: "company_name", label: "Company name" },
+      { name: "company_domain", label: "Company domain" },
+      { name: "linkedin_url", label: "LinkedIn URL" },
+    ],
+    // Only PDL and Apollo look people up by hash. The Go server runs it; see apps/server/internal/core/hashed.go.
+    defaultProviders: ["pdl", "apollo"],
+    minConfidence: 0,
+  },
 };
 
 export function recipeList(): Recipe[] {

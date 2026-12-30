@@ -3,6 +3,7 @@ import type { Cell, CellRun, Column, PromptVersions } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
 import { useEffect, useState } from "react";
 import type { Meta } from "../lib/api.ts";
+import { alsoFound } from "../lib/cellFields.ts";
 import { describeRun } from "../lib/history.ts";
 import { cellPromptNote } from "../lib/prompts.ts";
 import { timeAgo } from "../lib/signals.ts";
@@ -208,6 +209,25 @@ export function CellPanel({
             </ul>
           </section>
         )}
+
+        {column.config.type === "enrich" && (() => {
+          const cfg = column.config;
+          const rows = alsoFound(m?.fields, meta.recipes.find((r) => r.id === cfg.recipe)?.outputs ?? [], cfg.output);
+          if (rows.length === 0) return null;
+          return (
+            <section aria-label="Also found">
+              <div className="mb-1 text-xs font-medium text-stone-500">Also found</div>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                {rows.map((r) => (
+                  <div key={r.label} className="contents">
+                    <dt className="text-stone-500">{r.label}</dt>
+                    <dd className="truncate text-stone-800">{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          );
+        })()}
 
         {m?.reasoning && (
           <details open>

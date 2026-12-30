@@ -3,6 +3,7 @@
 // Organization Enrichment), prospeo.io/api-docs (Enrich Person),
 // app.findymail.com/docs, docs.peopledatalabs.com (Person and Company Enrichment).
 
+import { extractDomain } from "../template.ts";
 import { getJson, requireKey } from "./http.ts";
 import { ProviderError, type Provider, type ProviderContext, type ProviderResult } from "./types.ts";
 
@@ -16,6 +17,25 @@ export function normalizeUrl(v: unknown): string | null {
 }
 
 const MISS: ProviderResult = { fields: {}, credits: 0 };
+
+/** s as an MD5 or SHA-256 email hash (lower-case hex, an optional "md5:" or "sha256:" prefix dropped), or null. */
+export function emailHash(s: string): string | null {
+  const h = s.trim().toLowerCase().replace(/^(sha-?256|md5):/, "");
+  return /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(h) ? h : null;
+}
+
+/** The hashed_email recipe's hash, refused before any request (and any credit) when it isn't one. */
+function hashInput(input: Record<string, string | undefined>): string {
+  const h = emailHash(input.email_hash ?? "");
+  if (!h) throw new ProviderError("that isn't an MD5 or SHA-256 email hash (32 or 64 hex characters)");
+  return h;
+}
+
+/** Capitalizes a name a provider sent in lower case ("ada lovelace" -> "Ada Lovelace"). */
+function nameCase(s: string | null): string | null {
+  if (!s || s !== s.toLowerCase()) return s;
+  return s.replace(/(^|[ '-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+}
 
 // ---------------------------------------------------------------- Hunter
 
@@ -67,7 +87,9 @@ interface ApolloMatch {
     email_status?: string | null;
     title?: string | null;
     linkedin_url?: string | null;
-    organization?: { name?: string | null } | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    organization?: { name?: string | null; primary_domain?: string | null } | null;
   } | null;
 }
 
@@ -115,12 +137,13 @@ export const apollo: Provider = {
   description: "People match (email, title, LinkedIn) and company data: size, revenue, funding, tech stack.",
   keyEnv: "APOLLO_API_KEY",
   signupUrl: "https://www.apollo.io/",
-  recipes: ["work_email", "person_profile", "company_profile", "tech_stack"],
+  recipes: ["work_email", "person_profile", "company_profile", "tech_stack", "hashed_email"],
   async run(recipe, input, ctx) {
     const key = requireKey(ctx, "apollo");
     if (recipe === "company_profile" || recipe === "tech_stack") return apolloCompany(ctx, key, input.domain!);
-    const q = new URLSearchParams({ first_name: input.first_name!, last_name: input.last_name!, domain: input.domain! });
-    if (input.linkedin_url) q.set("linkedin_url", input.linkedin_url);
+    const hashed = recipe === "hashed_email";
+    const q = hashed ? new URLSearchParams({ hashed_email: hashInput(input) }) : new URLSearchParams({ first_name: input.first_name!, last_name: input.last_name!, domain: input.domain! });
+    if (!hashed && input.linkedin_url) q.set("linkedin_url", input.linkedin_url);
     const { body } = await getJson<ApolloMatch>(ctx, `https://api.apollo.io/api/v1/people/match?${q}`, {
       method: "POST",
       headers: { "x-api-key": key, "Content-Type": "application/json", "Cache-Control": "no-cache" },
@@ -138,6 +161,9 @@ export const apollo: Provider = {
         title: str(p.title),
         linkedin_url: normalizeUrl(p.linkedin_url),
         company_name: str(p.organization?.name),
+        company_domain: p.organization?.primary_domain ? extractDomain(p.organization.primary_domain) || null : null,
+        // A hash identifies nobody by itself: the name is part of the answer.
+        ...(hashed ? { first_name: str(p.first_name), last_name: str(p.last_name) } : {}),
       },
       confidence: email && status ? (APOLLO_CONFIDENCE[status] ?? 50) : undefined,
       credits: 1,
@@ -167,10 +193,30 @@ export const pdl: Provider = {
   description: "Person and company enrichment.",
   keyEnv: "PDL_API_KEY",
   signupUrl: "https://www.peopledatalabs.com/",
-  recipes: ["work_email", "person_profile", "company_profile"],
+  recipes: ["work_email", "person_profile", "company_profile", "hashed_email"],
   async run(recipe, input, ctx) {
     const key = requireKey(ctx, "pdl");
     const headers = { "X-Api-Key": key };
+    if (recipe === "hashed_email") {
+      const q = new URLSearchParams({ email_hash: hashInput(input), min_likelihood: "2" });
+      const { status, body } = await getJson<PdlPerson>(ctx, `https://api.peopledatalabs.com/v5/person/enrich?${q}`, { headers });
+      if (status === 404 || !body?.data) return MISS;
+      const d = body.data;
+      const site = str(d.job_company_website);
+      return {
+        fields: {
+          first_name: nameCase(str(d.first_name)),
+          last_name: nameCase(str(d.last_name)),
+          email: str(d.work_email),
+          title: str(d.job_title),
+          company_name: str(d.job_company_name),
+          company_domain: site ? extractDomain(site) || null : null,
+          linkedin_url: normalizeUrl(d.linkedin_url),
+        },
+        confidence: body.likelihood != null ? body.likelihood * 10 : undefined,
+        credits: 1,
+      };
+    }
     if (recipe === "company_profile") {
       const q = new URLSearchParams({ website: input.domain! });
       const { status, body } = await getJson<PdlCompany>(

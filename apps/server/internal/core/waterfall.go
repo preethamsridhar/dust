@@ -259,6 +259,22 @@ func RunWaterfall(ctx context.Context, o WaterfallOptions) WaterfallResult {
 		out.Error = "no provider available: add an API key in Settings"
 		if anyError {
 			out.Error = "every provider failed"
+			// One reason for all of them (an input no provider accepts, say): say it.
+			reason := ""
+			for _, a := range attempts {
+				if a.Outcome != "error" {
+					continue
+				}
+				if reason == "" {
+					reason = a.Note
+				} else if a.Note != reason {
+					reason = ""
+					break
+				}
+			}
+			if reason != "" {
+				out.Error += ": " + reason
+			}
 		}
 	}
 	return out
