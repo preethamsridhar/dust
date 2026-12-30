@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, Table2, Trash2, Upload, Users, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, ShieldCheck, Table2, Trash2, Upload, Users, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -35,6 +35,8 @@ import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
 import { SnowflakeDialog } from "./components/SnowflakeDialog.tsx";
 import { AudienceDialog } from "./components/AudienceDialog.tsx";
 import { audienceSummary } from "./lib/audience.ts";
+import { countProposals, proposalsText } from "./lib/proposals.ts";
+import { ProposalsDialog } from "./components/ProposalsDialog.tsx";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
@@ -72,6 +74,7 @@ export function App() {
   const [sfOpen, setSfOpen] = useState(false);
   /** "new" to make an audience, "edit" to change the open one. */
   const [audienceOpen, setAudienceOpen] = useState<"new" | "edit" | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -305,6 +308,7 @@ export function App() {
   columnNameRef.current = (id) => snap?.columns.find((c) => c.id === id)?.name ?? "A column";
 
   const viewRows = useMemo(() => (snap ? applyView(snap.rows, snap.columns, deferredView) : []), [snap, deferredView]);
+  const proposalCount = useMemo(() => (snap ? countProposals(snap.rows) : 0), [snap]);
   const filtered = isFiltered(deferredView);
   const shownColumns = useMemo(() => (snap ? visibleColumns(snap.columns, deferredView) : []), [snap, deferredView]);
   const activeSaved = (savedViewId && snap?.views?.find((v) => v.id === savedViewId)) || null;
@@ -646,6 +650,16 @@ export function App() {
                 </span>
               </div>
             )}
+            {proposalCount > 0 && (
+              <div role="region" aria-label="Changes to review" className="flex items-center gap-2 border-b border-stone-200 bg-violet-50/60 px-4 py-1.5 text-xs text-stone-700">
+                <ShieldCheck size={13} className="shrink-0 text-violet-700" />
+                <span className="font-medium text-stone-900">{proposalsText(proposalCount)}</span>
+                <span className="truncate text-stone-500">New answers wait here until you approve them.</span>
+                <Button size="sm" variant="ghost" className="ml-auto shrink-0" onClick={() => setReviewOpen(true)}>
+                  Review
+                </Button>
+              </div>
+            )}
             <div className="flex min-h-0 flex-1">
               {snap.columns.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
@@ -749,6 +763,16 @@ export function App() {
           onOpenSettings={() => {
             setPgOpen(false);
             setSettingsOpen(true);
+          }}
+        />
+      )}
+      {reviewOpen && snap && (
+        <ProposalsDialog
+          tableId={snap.table.id}
+          onClose={() => setReviewOpen(false)}
+          onDone={(message) => {
+            toast(message);
+            void loadSnap(snap.table.id);
           }}
         />
       )}

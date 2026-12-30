@@ -1117,6 +1117,66 @@ const audiences: Scene = {
   },
 };
 
+const agents: Scene = {
+  name: "agents",
+  async play(page) {
+    const table = await importTable("Accounts", [
+      ["Company", "Website"],
+      ["Acme", "acme.example"],
+      ["Globex", "globex.example"],
+      ["Initech", "initech.example"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+    await caption(page, "Target accounts to keep an eye on");
+    await pause(page, 1400);
+
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^AI research/ }));
+    await type(page, dialog.getByLabel("Column name"), "News");
+    await type(page, dialog.getByLabel("Prompt"), "What's the latest news about {{Company}}?");
+    await caption(page, "An AI column that remembers what it found, and asks before changing anything");
+    await click(page, dialog.getByLabel(/Remember what it found/));
+    await click(page, dialog.getByLabel(/Ask before changing a value/));
+    await moveTo(page, dialog.getByLabel("Re-run on a schedule"));
+    await dialog.getByLabel("Re-run on a schedule").selectOption("weekly");
+    await pause(page, 1600);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+
+    const bar = page.getByRole("region", { name: "Changes to review" });
+    await expect(bar).toContainText("3 changes to review", { timeout: 10000 });
+    await caption(page, "Its answers wait for review: nothing reaches the table, formulas or the CRM yet");
+    await pause(page, 2200);
+    await click(page, bar.getByRole("button", { name: "Review" }));
+    const review = page.getByRole("dialog", { name: "Review changes" });
+    await expect(review.getByRole("listitem")).toHaveCount(3);
+    await pause(page, 2400);
+    await click(page, review.getByRole("button", { name: "Approve all" }));
+    await expect(review).toBeHidden();
+    await expect(page.getByRole("gridcell", { name: /Acme makes warehouse robots/ })).toBeVisible();
+    await caption(page, "Approved: now they're in the table");
+    await pause(page, 1800);
+
+    // A week later: the re-run sees what it found last time.
+    await caption(page, "A week later it looks again, starting from what it found last time");
+    await click(page, page.getByRole("button", { name: "News column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Re-run every row" }));
+    await expect(bar).toContainText("2 changes to review", { timeout: 10000 });
+    await caption(page, "News at Acme and Initech to review; nothing new at Globex, so its cell stays as it was");
+    await pause(page, 2000);
+    await click(page, bar.getByRole("button", { name: "Review" }));
+    await expect(review.getByRole("listitem")).toHaveCount(2);
+    await pause(page, 2600);
+    await click(page, review.getByRole("listitem", { name: "Acme · News" }).getByRole("button", { name: "Approve" }));
+    await pause(page, 900);
+    await click(page, review.getByRole("listitem", { name: "Initech · News" }).getByRole("button", { name: "Approve" }));
+    await expect(review).toBeHidden();
+    await caption(page, "Keep the table in sync with your CRM, and approved findings flow back to it");
+    await pause(page, 2400);
+  },
+};
+
 const champions: Scene = {
   name: "champions",
   async play(page) {
@@ -1189,6 +1249,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync];
 
 

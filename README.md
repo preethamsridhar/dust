@@ -198,6 +198,22 @@ use `create_audience` and `refresh_audience`; scripts `POST /api/audiences`.
 <p align="center"><img alt="New audience from HubSpot contacts narrowed by its Leads view and Job changes, matched on Email; the Hot leads table shows where its rows come from; a new lead appears a moment later, and a lead who became a customer drops out" src="demos/gifs/audiences.gif" width="860"></p>
 <p align="center"><sub>An audience following its sources. <a href="demos/videos/audiences.webm">Full-quality video</a></sub></p>
 
+### 🕵️ Account agents: research that remembers, changes you approve
+
+Two options on an AI column turn it into an agent that keeps watch over a list of accounts. **Remember what it
+found** shows each re-run the cell's last answer and when it was found, and asks what changed: an answer of NO
+CHANGE keeps the cell, its sources and its history as they are, so a weekly re-run only touches what really moved.
+**Ask before changing a value** keeps new answers beside the value as proposals: the cell shows *to review*, a bar
+counts what's waiting, and **Review** lists each change with the current value, the new one and its sources, to
+approve or reject one by one or all at once. Nothing unapproved reaches formulas, auto-run columns, signals or a CRM
+push. Point it at an audience, give it a schedule and keep the table in sync with your CRM, and approved findings
+flow back to HubSpot or Salesforce. API: `"memory": true` and `"approve": true` on an AI column,
+`GET /api/tables/{id}/proposals` and `POST /api/tables/{id}/proposals {action, cells?, columnId?}`; MCP
+`add_column` (`ai.memory`, `ai.approve`), `list_proposals` and `review_proposals`.
+
+<p align="center"><img alt="An Accounts table gets a News column that remembers and asks first; three changes wait for review; approving them fills the cells; a weekly re-run finds news at two companies and nothing new at the third" src="demos/gifs/agents.gif" width="860"></p>
+<p align="center"><sub>An account agent: what changed, waiting for approval. <a href="demos/videos/agents.webm">Full-quality video</a></sub></p>
+
 ### 🔭 Find people and companies
 
 No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
@@ -662,6 +678,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Champion tracking: when someone changes jobs, add them at their new company
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table
+- [x] Account agents: AI columns that remember what they found and ask before changing a value
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

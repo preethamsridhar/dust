@@ -83,6 +83,8 @@ export interface AiConfig {
    * account agent), and "NO CHANGE" keeps the cell as it is.
    */
   memory?: boolean;
+  /** Ask before changing: a run's new answers wait beside the value as proposals until approved. */
+  approve?: boolean;
   /** Run by itself on new rows, and again when a column the prompt reads changes. */
   autoRun?: boolean;
   /** Run again on every filled row on this schedule. */
@@ -171,6 +173,16 @@ export interface CellMeta {
   score?: ScorePart[];
   /** AI cells: the column's prompt version that filled the cell. */
   promptVersion?: number;
+  /** A new answer waiting for approval (columns that ask before changing a value). */
+  proposal?: Proposal;
+}
+
+/** An answer a run found, kept beside the cell's value until it is approved or rejected. */
+export interface Proposal {
+  value: string;
+  at: string;
+  sources?: string[];
+  reasoning?: string;
 }
 
 export interface Cell {

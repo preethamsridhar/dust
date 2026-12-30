@@ -29,7 +29,7 @@ on **30 December 2026**.
 | **Claygent** | AI web-research agent that returns structured data, with a reasoning trace and a prompt builder with rollback | All | ✅ AI research column: Claude with web search and source citations per cell. Each cell shows the model's reasoning and keeps its last 20 answers, and the column keeps earlier versions of its prompt to go back to |
 | **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
 | **AI formulas** | Describe a formula in words and get it written | All | ✅ The formula helper: describe it, see it explained and tried on the first rows, then save it. Also from the CLI and MCP |
-| **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ❌ |
+| **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ✅ An AI column that remembers its last answer and reports what changed, with new answers waiting for approval before they reach the table or a CRM push; run it on an audience with a schedule and CRM sync |
 | **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | ❌ |
 
 ## Orchestration and automation
@@ -39,7 +39,7 @@ on **30 December 2026**.
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ✅ Saved columns: save an enrichment, AI prompt, HTTP call, formula or lookup once and add it to any table, its inputs matched by name or picked (also over the API and MCP). No multi-step functions: one column each |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
-| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 25 tools (read, write, add and run columns, duplicates, formulas, Google Sheets) |
+| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 27 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, audiences, approvals) |
 
 ## Data sync and segments
 
@@ -80,7 +80,7 @@ import and push, webhooks, signals, scoring, and a CLI and MCP server for automa
 
 Already done, from earlier versions of this list: scheduled re-runs and signals; more providers (phones,
 firmographics, funding, tech stacks); CRM push and import; an MCP server and CLI; AI prompt presets, reasoning and
-prompt history; credit tracking and budgets; export to Postgres, BigQuery, Snowflake and Google Sheets; audiences (live segments across tables).
+prompt history; credit tracking and budgets; export to Postgres, BigQuery, Snowflake and Google Sheets; audiences (live segments across tables); account agents (AI columns with memory and approval).
 
 The gaps that matter most now are the ones behind Clay's most common uses, in this order:
 

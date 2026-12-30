@@ -1537,3 +1537,49 @@ test("menus and popovers fit inside the rounded panel, scrolling when they're lo
   expect(Date.now() - opened, "click -> filters").toBeLessThan(500);
   await inside("filters", await filters.boundingBox());
 });
+
+test("an AI column that asks first: new answers wait for review, and a re-run that finds nothing new changes nothing", async ({ page }) => {
+  expect((await page.request.put("/api/settings", { data: { keys: { anthropic: "sk-ant-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Agents", CSV);
+    const dialog = await addColumn(page, "AI research", "News");
+    await dialog.getByLabel("Prompt").fill("News about {{Website}}");
+    await dialog.getByLabel(/Remember what it found/).check();
+    await dialog.getByLabel(/Ask before changing a value/).check();
+    const added = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+
+    // Nothing lands in the table until it is approved.
+    const bar = page.getByRole("region", { name: "Changes to review" });
+    await expect(bar).toContainText("3 changes to review", { timeout: 5000 });
+    expect(Date.now() - added, "AI column added -> changes to review on screen").toBeLessThan(2000);
+    await expect(cell(page, 1, 4)).toHaveText("to review");
+
+    await bar.getByRole("button", { name: "Review" }).click();
+    const review = page.getByRole("dialog", { name: "Review changes" });
+    await expect(review.getByRole("listitem")).toHaveCount(3);
+    const ada = review.getByRole("listitem", { name: "Ada · News" });
+    await expect(ada).toContainText("Answer: News about https://www.acme.example/about");
+    const approving = Date.now();
+    await ada.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("1 change approved.")).toBeVisible();
+    expect(Date.now() - approving, "approve -> confirmed on screen").toBeLessThan(1500);
+    await expect(cell(page, 1, 4)).toHaveText("Answer: News about https://www.acme.example/about");
+    await review.getByRole("listitem", { name: "Grace · News" }).getByRole("button", { name: "Reject" }).click();
+    await expect(review.getByRole("listitem")).toHaveCount(1);
+    await review.getByRole("button", { name: "Approve all" }).click();
+    await expect(review).toBeHidden();
+    await expect(bar).toBeHidden();
+    await expect(cell(page, 2, 4)).toHaveText("no result"); // rejected: Grace's cell stays empty
+    await expect(cell(page, 3, 4)).toHaveText("Answer: News about initech.example");
+
+    // A re-run sees what it found; nothing new keeps the approved answers and asks nothing.
+    await page.getByRole("button", { name: "News column menu" }).click();
+    await page.getByRole("menuitem", { name: "Re-run every row" }).click();
+    await expect(bar).toContainText("1 change to review", { timeout: 5000 }); // only Grace's, which had no answer to remember
+    await expect(cell(page, 1, 4)).toHaveText("Answer: News about https://www.acme.example/about");
+    await expect(cell(page, 3, 4)).toHaveText("Answer: News about initech.example");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});

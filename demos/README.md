@@ -48,8 +48,9 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 22 | [Connect Outreach by signing in and add leads to a sequence](#22-add-leads-to-an-outreach-sequence) | ✅ Recorded |
 | 23 | [Saved columns: reuse a lead score in another table](#23-saved-columns) | ✅ Recorded |
 | 24 | [Audiences: a live segment across two tables](#24-audiences) | ✅ Recorded |
-| 25 | [Champion tracking: follow past buyers to their new company](#25-champion-tracking) | ✅ Recorded |
-| 26 | [Keep a table and HubSpot in sync on a schedule](#26-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 25 | [Account agents: research that remembers, changes you approve](#25-account-agents) | ✅ Recorded |
+| 26 | [Champion tracking: follow past buyers to their new company](#26-champion-tracking) | ✅ Recorded |
+| 27 | [Keep a table and HubSpot in sync on a schedule](#27-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -269,7 +270,17 @@ then comes in on its own, and a lead who became a customer leaves.
 
 [Full-quality video](videos/audiences.webm)
 
-## 25. Champion tracking
+## 25. Account agents
+
+An Accounts table gets an AI *News* column that remembers what it found and asks before changing a value. Its first
+answers wait for review and land in the table once approved. A week later the re-run starts from those answers:
+there is news at Acme and Initech to approve, and nothing new at Globex, whose cell stays as it was.
+
+<img alt="An Accounts table gets a News column with Remember what it found and Ask before changing a value; three changes wait for review and are approved; a re-run finds news at Acme and Initech, approved one by one, and nothing new at Globex" src="gifs/agents.gif" width="860">
+
+[Full-quality video](videos/agents.webm)
+
+## 26. Champion tracking
 
 A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
 that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
@@ -279,7 +290,7 @@ old work email left behind, ready for an email waterfall to find the new one.
 
 [Full-quality video](videos/champions.webm)
 
-## 26. Keep in sync with a CRM
+## 27. Keep in sync with a CRM
 
 A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
 contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.

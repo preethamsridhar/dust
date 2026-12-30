@@ -47,6 +47,14 @@ export function answer(body: Body) {
     return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: JSON.stringify(formula) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   }
   const content: object[] = [];
+  // A column that remembers sends what it found last time: the tests' model has nothing new, and the
+  // demos' reports what changed since.
+  const remembered = prompt.split("\n\nWhat you found when you last researched this");
+  if (remembered.length > 1) {
+    const demo = process.env.FAKE_DEMO ? demoChange(remembered[0]!) : null;
+    content.push({ type: "text", text: demo ?? "NO CHANGE" });
+    return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+  }
   const demo = process.env.FAKE_DEMO ? demoAnswer(prompt) : null;
   if (demo) {
     if (body.thinking?.display === "summarized") content.push({ type: "thinking", thinking: demo.thinking, signature: "fake" });
@@ -70,6 +78,13 @@ const COMPANIES: Record<string, { name: string; does: string; recent: string; ca
   umbrella: { name: "Umbrella", does: "Umbrella runs clinical-trial logistics for biotech companies.", recent: "its cold-chain partnership announced this week", category: "Healthcare", fit: "4 - services, not software" },
   hooli: { name: "Hooli", does: "Hooli makes search and cloud storage products for large enterprises.", recent: "moving its storage pricing to per-seat plans", category: "SaaS", fit: "5 - B2B software, but 2,500 employees" },
 };
+
+/** The demos' account agents: what changed at a fictional company since the last look. */
+function demoChange(prompt: string): string | null {
+  const key = Object.keys(COMPANIES).find((k) => prompt.toLowerCase().includes(k));
+  if (!key || key === "globex") return null; // nothing new at Globex this week
+  return `New: ${COMPANIES[key]!.recent}. ${COMPANIES[key]!.does}`;
+}
 
 export function demoAnswer(prompt: string): { text: string; source?: string; thinking: string } | null {
   const key = Object.keys(COMPANIES).find((k) => prompt.toLowerCase().includes(k));

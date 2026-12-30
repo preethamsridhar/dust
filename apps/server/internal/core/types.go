@@ -62,6 +62,8 @@ type ColumnConfig struct {
 	// Memory shows a re-run what the cell found last time, so it reports what changed (an account
 	// agent); "NO CHANGE" keeps the cell as it is.
 	Memory bool
+	// Approve keeps a run's new answers beside the value as proposals until someone approves them.
+	Approve bool
 
 	// http
 	Method  string
@@ -104,6 +106,7 @@ type rawConfig struct {
 	Effort        string            `json:"effort,omitempty"`
 	Reasoning     *bool             `json:"reasoning,omitempty"`
 	Memory        bool              `json:"memory,omitempty"`
+	Approve       bool              `json:"approve,omitempty"`
 	Method        string            `json:"method,omitempty"`
 	URL           *string           `json:"url,omitempty"`
 	Headers       []HTTPHeader      `json:"headers,omitempty"`
@@ -172,12 +175,13 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			Effort    string        `json:"effort,omitempty"`
 			Reasoning *bool         `json:"reasoning,omitempty"`
 			Memory    bool          `json:"memory,omitempty"`
+			Approve   bool          `json:"approve,omitempty"`
 			AutoRun   bool          `json:"autoRun,omitempty"`
 			Refresh   string        `json:"refresh,omitempty"`
 			Signal    *SignalRule   `json:"signal,omitempty"`
 			Budget    *float64      `json:"budget,omitempty"`
 			When      *RunCondition `json:"when,omitempty"`
-		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.Memory, c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.Memory, c.Approve, c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	case "http":
 		headers := c.Headers
 		if headers == nil {
@@ -230,7 +234,7 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source), ScoreRules: r.Rules,
 		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
-		NoReasoning: r.Reasoning != nil && !*r.Reasoning, Memory: r.Memory,
+		NoReasoning: r.Reasoning != nil && !*r.Reasoning, Memory: r.Memory, Approve: r.Approve,
 		Method: r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
 		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget, When: r.When,
 		LookupTable: r.Table, LookupKey: r.Key, LookupMatch: r.Match, LookupReturn: r.Return,
@@ -287,6 +291,16 @@ type CellMeta struct {
 	// Fields are the provider answer's other fields (an enrichment's company domain beside the
 	// company name it filled, say).
 	Fields map[string]string `json:"fields,omitempty"`
+	// Proposal is a new answer waiting for approval (columns that ask before changing a value).
+	Proposal *Proposal `json:"proposal,omitempty"`
+}
+
+// Proposal is an answer a run found, kept beside the cell's value until it is approved or rejected.
+type Proposal struct {
+	Value     string   `json:"value"`
+	At        string   `json:"at"`
+	Sources   []string `json:"sources,omitempty"`
+	Reasoning string   `json:"reasoning,omitempty"`
 }
 
 // Cell is one value in a row. Value is nil when empty.

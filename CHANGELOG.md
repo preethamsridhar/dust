@@ -106,6 +106,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Account agents: changes you approve.** *Ask before changing a value* on an AI column keeps a run's new answers
+  beside the value as proposals: the cell shows *to review*, a bar counts what's waiting, and **Review** approves
+  or rejects them one by one or all at once. Approving writes the value (the old one becomes the previous one, with
+  a history entry) and lets formulas, auto-run columns and CRM pushes follow; nothing unapproved reaches them. A
+  change approved while a run is still going is kept. API `GET`/`POST /api/tables/{id}/proposals`, MCP
+  `list_proposals` and `review_proposals` (27 tools).
 - **AI columns that remember** (the first part of account agents): *Remember what it found* shows a re-run the
   cell's last answer and when it was found, and asks what changed. An answer of NO CHANGE keeps the cell, its sources
   and its history as they are, so scheduled re-runs of an account list only change what really changed. Also over

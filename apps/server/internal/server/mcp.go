@@ -281,7 +281,8 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			"web_search": {"type": "boolean", "description": "Default: true, or the preset's choice"},
 			"model": {"type": "string"},
 			"effort": {"type": "string", "enum": ["low", "medium", "high"]},
-			"memory": {"type": "boolean", "description": "Remember what each cell found: re-runs are shown the last answer and report what changed, and NO CHANGE keeps the cell (an account agent; give it a schedule)"}}},
+			"memory": {"type": "boolean", "description": "Remember what each cell found: re-runs are shown the last answer and report what changed, and NO CHANGE keeps the cell (an account agent; give it a schedule)"},
+			"approve": {"type": "boolean", "description": "Ask before changing: a run's new answers wait beside the value as proposals (list_proposals) until approved (review_proposals), so nothing reaches formulas or a CRM push unapproved"}}},
 		"http": {"type": "object", "required": ["url"], "properties": {
 			"url": {"type": "string"},
 			"method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "description": "Default: GET"},
@@ -380,6 +381,13 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 	add("refresh_audience", "Refresh an audience",
 		"Brings an audience in step with its sources now (it also does so on its own after they change) and says what changed.",
 		writes, tableProp, m.refreshAudience)
+	add("list_proposals", "List proposed changes",
+		"Lists the changes waiting for approval in a table: answers that AI columns set to ask before changing (approve) found, each with the row, the column, the current value, the proposed one, when it was found and its sources. Nothing reaches the table until review_proposals approves it.",
+		readOnly, tableProp, m.listProposals)
+	add("review_proposals", "Approve or reject proposed changes",
+		"Approves (writes them into the table, keeping the old value as the previous one, and lets formulas, auto-run columns and CRM pushes follow) or rejects proposed changes: those of some rows in column, every one in column, or every one in the table. Show the user what changes first.",
+		writes, tableProp+`, "action": {"type": "string", "enum": ["approve", "reject"]}, "column": {"type": "string", "description": "Only this column's (name or id)"},
+		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids (needs column)"}`, m.reviewProposals)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
@@ -544,6 +552,9 @@ func (m *mcpTools) describeColumn(col *core.Column, columns []core.Column, rows 
 		set("effort", cfg.Effort)
 		if cfg.Memory {
 			out["memory"] = true
+		}
+		if cfg.Approve {
+			out["approve"] = true
 		}
 	case "http":
 		out["method"], out["url"] = cfg.Method, cfg.URL
@@ -1137,6 +1148,9 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 		config = extra(map[string]any{"type": "ai", "prompt": prompt, "webSearch": webSearch})
 		if m, _ := ai["memory"].(bool); m {
 			config["memory"] = true
+		}
+		if ok, _ := ai["approve"].(bool); ok {
+			config["approve"] = true
 		}
 		if ai.has("model") {
 			config["model"] = ai.str("model")

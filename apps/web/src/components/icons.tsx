@@ -58,6 +58,7 @@ import {
   UnavailableIcon,
   Upload04Icon,
   WebhookIcon,
+  SecurityCheckIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
@@ -115,6 +116,7 @@ export const Filter = make(FilterHorizontalIcon, "Filter");
 export const Globe = make(Globe02Icon, "Globe");
 export const Lightbulb = make(BulbIcon, "Lightbulb");
 export const History = make(HistoryIcon, "History");
+export const ShieldCheck = make(SecurityCheckIcon, "ShieldCheck");
 export const KeyRound = make(Key01Icon, "KeyRound");
 export const Loader2 = make(Loading03Icon, "Loader2");
 export const PanelLeft = make(SidebarLeft01Icon, "PanelLeft");

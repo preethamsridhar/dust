@@ -218,6 +218,9 @@ export const api = {
   updateAudience: (id: string, body: { key: string; sources: { tableId: string; viewId?: string }[] }) => request<Audience>("PUT", `/tables/${id}/audience`, body),
   refreshAudience: (id: string) => request<Audience>("POST", `/tables/${id}/audience/refresh`),
   stopAudience: (id: string) => request<void>("DELETE", `/tables/${id}/audience`),
+  proposals: (id: string) => request<{ proposals: ProposalItem[] }>("GET", `/tables/${id}/proposals`),
+  decideProposals: (id: string, action: "approve" | "reject", cells?: { rowId: string; columnId: string }[]) =>
+    request<{ approved?: number; rejected?: number }>("POST", `/tables/${id}/proposals`, { action, ...(cells ? { cells } : {}) }),
   createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),
   updateView: (id: string, viewId: string, patch: { name?: string; view?: unknown }) => request<SavedView>("PATCH", `/tables/${id}/views/${viewId}`, patch),
   deleteView: (id: string, viewId: string) => request<void>("DELETE", `/tables/${id}/views/${viewId}`),
@@ -331,4 +334,18 @@ export interface PgExportResult {
   columns: string[];
   added?: string[];
   ms: number;
+}
+
+/** A change waiting for approval, as the review list shows it. */
+export interface ProposalItem {
+  rowId: string;
+  columnId: string;
+  column: string;
+  /** The row's first filled text column. */
+  row: string;
+  current: string | null;
+  proposed: string;
+  at: string;
+  sources: string[];
+  reasoning?: string;
 }

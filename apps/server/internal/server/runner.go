@@ -976,6 +976,16 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 	put := func(cell core.Cell) {
 		r.logRun(rowID, column.ID, cell, j.refresh, msSince(started))
 		final, sig := settle(tableID, column, rowID, old, cell, j.refresh, updatedAt)
+		if column.Config.Approve {
+			// Build on the cell as it is now: a change approved during the run stays.
+			base := old
+			if row, err := r.o.Store.GetRow(rowID); err == nil && row != nil {
+				if c, ok := row.Cells[column.ID]; ok {
+					base = &c
+				}
+			}
+			final, sig = propose(base, final, updatedAt), nil
+		}
 		r.setCell(tableID, rowID, column.ID, final)
 		if sig != nil && r.o.OnSignal != nil {
 			r.o.OnSignal(*sig)

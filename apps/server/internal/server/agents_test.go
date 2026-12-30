@@ -122,3 +122,37 @@ func TestAIMemoryOverTheAPI(t *testing.T) {
 		t.Fatal(res.status, res.text)
 	}
 }
+
+func TestProposalsOverMCP(t *testing.T) {
+	e := newMCPEnv(t, mcpOpts{})
+	ops := &Ops{Store: e.store, Bus: NewEventBus()}
+	tbl, err := ops.TableFromRows("Accounts", []string{"Company"}, [][]string{{"Acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := e.connect("", "")
+	e.call(c, "add_column", map[string]any{"table": "Accounts", "name": "News", "type": "ai", "ai": map[string]any{"prompt": "News about {{Company}}", "memory": true, "approve": true}})
+	desc := e.call(c, "describe_table", map[string]any{"table": "Accounts"})
+	expectMatch(t, "asks", desc, map[string]any{"columns": []any{map[string]any{"name": "Company"}, map[string]any{"name": "News", "approve": true}}})
+	cols, _ := e.store.ListColumns(tbl.ID)
+	rows, _ := e.store.ListRows(tbl.ID)
+	if err := e.store.SetCell(rows[0].ID, cols[1].ID, core.Cell{Status: "empty", Meta: &core.CellMeta{Proposal: &core.Proposal{Value: "Hired a VP Sales", At: "2026-12-30T00:00:00Z"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	list := e.call(c, "list_proposals", map[string]any{"table": "Accounts"})
+	testutil.Within(t, "list_proposals", time.Since(start), testutil.ColdCall)
+	expectMatch(t, "listed", list, map[string]any{"proposals": []any{map[string]any{"row": "Acme", "column": "News", "proposed": "Hired a VP Sales", "row_id": rows[0].ID}}})
+
+	start = time.Now()
+	res := e.call(c, "review_proposals", map[string]any{"table": "Accounts", "action": "approve", "column": "News"})
+	testutil.Within(t, "review_proposals", time.Since(start), testutil.ColdCall)
+	expectMatch(t, "approved", res, map[string]any{"approved": 1.0})
+	if r, _ := e.store.GetRow(rows[0].ID); r.Cells[cols[1].ID].Value == nil || *r.Cells[cols[1].ID].Value != "Hired a VP Sales" {
+		t.Fatalf("%+v", r.Cells[cols[1].ID])
+	}
+	if msg := e.fail(c, "review_proposals", map[string]any{"table": "Accounts", "action": "maybe"}); !strings.Contains(msg, "approve") {
+		t.Fatal(msg)
+	}
+}

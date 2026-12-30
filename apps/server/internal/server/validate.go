@@ -276,6 +276,13 @@ func ValidateColumnConfig(raw any, columns []core.Column, self ...string) (core.
 			}
 			cfg.Memory = b
 		}
+		if v, set := c["approve"]; set && v != nil {
+			b, ok := v.(bool)
+			if !ok {
+				return core.ColumnConfig{}, errors.New("approve must be true or false")
+			}
+			cfg.Approve = b
+		}
 		return schedule(cfg)
 
 	case "http":

@@ -131,6 +131,13 @@ function CellView({ cell, column }: { cell: Cell | undefined; column: Column }) 
   if (s === "queued") return <span className="flex items-center gap-1 text-xs text-stone-400"><Clock size={12} /> queued</span>;
   if (s === "running") return <span className="flex items-center gap-1 text-xs text-accent"><Loader2 size={12} className="animate-spin" /> working</span>;
   if (s === "error") return <span className="flex items-center gap-1 text-xs text-red-600"><CircleAlert size={12} /> {cell?.meta?.error ?? "error"}</span>;
+  if (!cell?.value && cell?.meta?.proposal) {
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-violet-700" title={`Waiting for approval: “${cell.meta.proposal.value}”`}>
+        <span role="img" aria-label="change to review" className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500" /> to review
+      </span>
+    );
+  }
   if (!cell?.value) {
     if (isRunnable(column.type)) {
       return <span className="text-xs text-stone-300">{s === "empty" ? (cell?.meta?.error?.startsWith("missing input") ? "missing input" : "no result") : "—"}</span>;
@@ -140,6 +147,9 @@ function CellView({ cell, column }: { cell: Cell | undefined; column: Column }) 
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {cell.meta?.lowConfidence && <span title="Low confidence" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />}
+      {cell.meta?.proposal && (
+        <span role="img" aria-label="change to review" title={`Waiting for approval: “${cell.meta.proposal.value}”`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500" />
+      )}
       {changedRecently(cell) && (
         <span role="img" aria-label="changed recently" title={`Changed from “${cell.meta?.previous}”`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
       )}
