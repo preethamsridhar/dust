@@ -65,7 +65,7 @@ func (p pdl) search(ctx context.Context, pc *core.ProviderContext, key string, q
 			body["scroll_token"] = scroll
 		}
 		r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: "https://api.peopledatalabs.com/v5/" + path,
-			Header: map[string]string{"X-Api-Key": key, "accept": "application/json"}, Body: body})
+			Header: map[string]string{"X-Api-Key": key, "accept": "application/json"}, Body: body}, true)
 		if err != nil {
 			return res, err
 		}

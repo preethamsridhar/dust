@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
-import { buildFindRequest, findToast, type FindForm, type FindKind, type FindProvider } from "../lib/find.ts";
+import { buildFindRequest, findToast, noRowsMessage, type FindForm, type FindKind, type FindProvider } from "../lib/find.ts";
 import { Loader2 } from "./icons.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
 
@@ -64,7 +64,7 @@ export function FindDialog({
     try {
       const res = await api.find(req);
       if (!res.table) {
-        setError("Nothing matched. Try fewer or broader filters.");
+        setError(noRowsMessage(res, form.kind, provider?.name ?? form.provider));
         setBusy(false);
         return;
       }

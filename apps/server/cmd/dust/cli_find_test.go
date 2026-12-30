@@ -56,7 +56,7 @@ func TestCLIFind(t *testing.T) {
 
 	// Nothing matched: no table, and a non-zero exit so a script notices.
 	r = dust(env, "", "find", "companies", "--keyword", "quantum", "--name", "Quantum")
-	if r.code != 1 || r.out != "" || strings.TrimSpace(r.err) != "dust: nothing matched; try fewer or broader filters" {
+	if r.code != 1 || r.out != "" || strings.TrimSpace(r.err) != "dust: Nothing matched: try fewer or broader filters." {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 

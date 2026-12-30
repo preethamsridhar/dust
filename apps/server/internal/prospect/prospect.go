@@ -149,6 +149,16 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 			msg = pe.Message
 		}
 		if len(res.Rows) == 0 {
+			if res.Credits > 0 {
+				unit := "credits"
+				if res.Credits == 1 {
+					unit = "credit"
+				}
+				msg += fmt.Sprintf(" (%s %s spent)", strconv.FormatFloat(res.Credits, 'f', -1, 64), unit)
+				if pe == nil {
+					pe = &core.ProviderError{}
+				}
+			}
 			if pe != nil {
 				return res, &core.ProviderError{Message: providerName(q.Provider) + ": " + msg, Status: pe.Status, Retryable: pe.Retryable}
 			}
@@ -171,16 +181,37 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 	return res, nil
 }
 
+// NoRows says why a search kept nothing: nothing matched, or the provider found people it
+// couldn't reveal (which aren't charged).
+func NoRows(kind Kind, provider string, skipped int) string {
+	if skipped == 0 {
+		return "Nothing matched: try fewer or broader filters."
+	}
+	if skipped == 1 {
+		what := "person"
+		if kind == Companies {
+			what = "company"
+		}
+		return fmt.Sprintf("%s found 1 %s but couldn't reveal them, so nothing was charged or added.", provider, what)
+	}
+	what := "people"
+	if kind == Companies {
+		what = "companies"
+	}
+	return fmt.Sprintf("%s found %s %s but couldn't reveal any of them, so nothing was charged or added.", provider, commas(skipped), what)
+}
+
 // attempts is how many times one request is tried when the provider is busy or failing.
 const attempts = 3
 
 // fetch sends one request, retrying rate limits and server errors: after Retry-After when the
-// provider sends one, else after 1 s, then 2 s.
-func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request) (core.JSONResponse, error) {
+// provider sends one, else after 1 s, then 2 s. A paid request is retried only when rate limited:
+// after a timeout or a server error the provider may already have done the work and charged for it.
+func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request, paid bool) (core.JSONResponse, error) {
 	for try := 1; ; try++ {
 		res, err := core.GetJSON(ctx, pc, r)
 		var pe *core.ProviderError
-		if err == nil || try == attempts || !errors.As(err, &pe) || !pe.Retryable || ctx.Err() != nil {
+		if err == nil || try == attempts || !errors.As(err, &pe) || !pe.Retryable || (paid && pe.Status != 429) || ctx.Err() != nil {
 			return res, err
 		}
 		wait := pe.RetryAfter

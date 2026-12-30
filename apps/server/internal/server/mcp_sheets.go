@@ -102,16 +102,6 @@ func (m *mcpTools) exportToGoogleSheet(ctx context.Context, a args, _ *core.JNod
 // findProspects searches a provider for people or companies into a new table.
 func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (any, error) {
 	provider := a.str("provider")
-	if provider == "" {
-		provider = "apollo"
-		keys := m.settings.ProviderKeys()
-		for _, p := range prospect.Providers {
-			if keys[p.ID] != "" {
-				provider = p.ID
-				break
-			}
-		}
-	}
 	limit := DefaultFindLimit
 	if a.has("limit") {
 		limit = int(a.num("limit"))
@@ -129,7 +119,8 @@ func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (an
 		return nil, err
 	}
 	if res.Table == nil {
-		return map[string]any{"table_id": nil, "rows": 0, "total": res.Total, "credits": res.Credits, "summary": "Nothing matched: try fewer or broader filters."}, nil
+		return map[string]any{"table_id": nil, "rows": 0, "total": res.Total, "skipped": res.Skipped, "credits": res.Credits,
+			"summary": prospect.NoRows(req.Kind, prospect.ProviderName(res.Provider), res.Skipped)}, nil
 	}
 	columns, err := m.ops.Store.ListColumns(res.Table.ID)
 	if err != nil {
@@ -141,5 +132,5 @@ func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (an
 	}
 	return map[string]any{"table_id": res.Table.ID, "table": res.Table.Name, "rows": res.Rows, "total": res.Total, "skipped": res.Skipped,
 		"credits": res.Credits, "columns": names, "partial": orNil(res.Partial),
-		"summary": prospect.Summary(req.Kind, prospect.ProviderName(provider), res.Rows, res.Total, res.Skipped, res.Credits)}, nil
+		"summary": prospect.Summary(req.Kind, prospect.ProviderName(res.Provider), res.Rows, res.Total, res.Skipped, res.Credits)}, nil
 }

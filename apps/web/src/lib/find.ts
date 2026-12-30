@@ -111,6 +111,13 @@ function count(n: number, one: string, many: string): string {
   return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 }
 
+/** Why a search kept nothing: no match, or people the provider found but couldn't reveal (not charged). */
+export function noRowsMessage(r: FindCounts, kind: FindKind, provider: string): string {
+  if (r.skipped === 0) return "Nothing matched. Try fewer or broader filters.";
+  if (r.skipped === 1) return `${provider} found 1 ${kind === "people" ? "person" : "company"} but couldn't reveal them, so nothing was charged or added.`;
+  return `${provider} found ${r.skipped.toLocaleString("en")} ${kind} but couldn't reveal any of them, so nothing was charged or added.`;
+}
+
 /** "Found 120 people with Apollo (of 4,200 matches) · 120 credits." */
 export function findToast(r: FindCounts, kind: FindKind, provider: string): string {
   let s = `Found ${kind === "people" ? count(r.rows, "person", "people") : count(r.rows, "company", "companies")} with ${provider}`;

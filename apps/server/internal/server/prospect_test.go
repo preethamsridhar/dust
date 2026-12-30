@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,13 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
 	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
 
 // fakeApolloSearch serves Apollo's people search and bulk enrichment for n people at acme.example.
 type fakeApolloSearch struct {
-	n     int
-	calls atomic.Int32
+	n int
+	// hidden: Apollo can't reveal anyone it found.
+	hidden bool
+	calls  atomic.Int32
 }
 
 func (f *fakeApolloSearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +47,10 @@ func (f *fakeApolloSearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(raw, &body)
 		var out []string
 		for _, d := range body.Details {
+			if f.hidden {
+				out = append(out, "null")
+				continue
+			}
 			i, _ := strconv.Atoi(strings.TrimPrefix(d.ID, "p"))
 			out = append(out, fmt.Sprintf(`{"first_name":"Person%d","last_name":"Example","title":"VP Sales","email":"person%d@acme.example",
 				"organization":{"name":"Acme","primary_domain":"acme.example"}}`, i, i))
@@ -175,6 +183,51 @@ func TestFindProspects(t *testing.T) {
 		})
 		if !strings.Contains(path(res.list()[0], "cost", "people").(string), "Searching is free") {
 			t.Fatal(res.text)
+		}
+	})
+}
+
+func TestFindProspectsReviewed(t *testing.T) {
+	t.Run("without a provider, searches with the first one that has a key", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{n: 3})
+		start := time.Now()
+		res := e.call("POST", "/tables/find", map[string]any{"kind": "people", "filters": map[string]any{"titles": []string{"CTO"}}})
+		testutil.Within(t, "finding 3 people", time.Since(start), testutil.ColdCall)
+		if res.status != 201 {
+			t.Fatal(res.status, res.text)
+		}
+	})
+
+	t.Run("people found but none revealed make no table, and the counts say why", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{n: 5, hidden: true})
+		res := e.call("POST", "/tables/find", map[string]any{"kind": "people", "filters": map[string]any{"titles": []string{"CTO"}}})
+		if res.status != 200 {
+			t.Fatal(res.status, res.text)
+		}
+		expectMatch(t, "result", res.obj(), map[string]any{"rows": 0, "total": 5, "skipped": 5, "credits": 0})
+	})
+
+	t.Run("a search finishes even when whoever asked goes away, so what was paid for is kept", func(t *testing.T) {
+		s := memStore(t)
+		settings := NewSettings(s, map[string]string{"APOLLO_API_KEY": "apollo-key"})
+		bus := NewEventBus()
+		apollo := fakeFetch(map[string]http.Handler{"https://api.apollo.io/": &fakeApolloSearch{n: 30}})
+		// Like a real client, a request on an ended context fails.
+		fetch := func(r *http.Request) (*http.Response, error) {
+			if err := r.Context().Err(); err != nil {
+				return nil, err
+			}
+			return apollo(r)
+		}
+		runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fetch})
+		ops := &Ops{Store: s, Runner: runner, Bus: bus}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		start := time.Now()
+		res, err := ops.FindProspects(ctx, FindRequest{Query: prospect.Query{Provider: "apollo", Kind: prospect.People, Limit: 30, Filters: prospect.Filters{Titles: []string{"CTO"}}}})
+		testutil.Within(t, "finding 30 people", time.Since(start), testutil.ColdCall)
+		if err != nil || res.Table == nil || res.Rows != 30 {
+			t.Fatal(err, res)
 		}
 	})
 }

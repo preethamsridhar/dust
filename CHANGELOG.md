@@ -73,8 +73,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   People Data Labs, with your own key, by job title, industry or keywords, location, headcount and company domains,
   and puts what it finds in a new table whose columns the email and person waterfalls take as they are. The dialog
   says what a search costs before it runs (Apollo's people search is free and each person revealed costs a credit;
-  its company search costs a credit per 100; People Data Labs a credit per record), rate limits and server errors
-  are retried, and rows already paid for are kept when a provider fails part-way or the browser is closed. Also
+  its company search costs a credit per 100; People Data Labs a credit per record). Rate limits are retried, but a
+  request that costs credits is never sent again after a timeout or server error, so nothing is paid for twice. Rows
+  already paid for are kept when a provider fails part-way, and a search finishes even if the browser, the CLI or an
+  MCP client stops waiting. Several keywords widen an Apollo people search (each is a search of its own). Also
   `POST /api/tables/find`, `GET /api/find/providers`, `dust find people|companies` and the MCP tool
   `find_prospects`.
 

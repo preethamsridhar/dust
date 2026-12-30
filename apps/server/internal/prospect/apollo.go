@@ -26,14 +26,16 @@ func apolloHeaders(key string) map[string]string {
 	return map[string]string{"x-api-key": key, "Cache-Control": "no-cache", "accept": "application/json"}
 }
 
-func (apollo) params(q Query, page, per int) url.Values {
+// params are the search's filters. keyword is one of the people keywords: Apollo reads several
+// words in q_keywords as all of them, so each keyword is a search of its own.
+func (apollo) params(q Query, keyword string, page, per int) url.Values {
 	v := url.Values{}
 	f := q.Filters
 	if q.Kind == People {
 		v["person_titles[]"] = f.Titles
 		v["person_locations[]"] = f.Locations
-		if len(f.Keywords) > 0 {
-			v.Set("q_keywords", strings.Join(f.Keywords, " "))
+		if keyword != "" {
+			v.Set("q_keywords", keyword)
 		}
 	} else {
 		v["organization_locations[]"] = f.Locations
@@ -70,32 +72,42 @@ func (a apollo) people(ctx context.Context, pc *core.ProviderContext, key string
 		ID string `json:"id"`
 	}
 	var ids []string
+	collected := map[string]bool{}
+	keywords := q.Filters.Keywords
+	if len(keywords) == 0 {
+		keywords = []string{""}
+	}
 	// Apollo pages by page × per_page, so per_page stays the same on every page.
 	per := min(100, q.Limit)
-	for page := 1; len(ids) < q.Limit; page++ {
-		r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: apolloBase + "mixed_people/api_search?" + a.params(q, page, per).Encode(),
-			Header: apolloHeaders(key)})
-		if err != nil {
-			return res, err
-		}
-		var body struct {
-			Total  int     `json:"total_entries"`
-			People []found `json:"people"`
-		}
-		if r.Status == 404 {
-			break
-		}
-		if err := r.Decode(&body); err != nil {
-			return res, &core.ProviderError{Message: "unreadable search answer"}
-		}
-		res.Total = body.Total
-		for _, p := range body.People {
-			if p.ID != "" {
-				ids = append(ids, p.ID)
+	for _, keyword := range keywords {
+		for page := 1; len(ids) < q.Limit; page++ {
+			r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: apolloBase + "mixed_people/api_search?" + a.params(q, keyword, page, per).Encode(),
+				Header: apolloHeaders(key)}, false)
+			if err != nil {
+				return res, err
 			}
-		}
-		if len(body.People) < per || page*per >= body.Total || page >= 500 {
-			break
+			var body struct {
+				Total  int     `json:"total_entries"`
+				People []found `json:"people"`
+			}
+			if r.Status == 404 {
+				break
+			}
+			if err := r.Decode(&body); err != nil {
+				return res, &core.ProviderError{Message: "unreadable search answer"}
+			}
+			if page == 1 {
+				res.Total += body.Total
+			}
+			for _, p := range body.People {
+				if p.ID != "" && !collected[p.ID] {
+					collected[p.ID] = true
+					ids = append(ids, p.ID)
+				}
+			}
+			if len(body.People) < per || page*per >= body.Total || page >= 500 {
+				break
+			}
 		}
 	}
 	if len(ids) > q.Limit {
@@ -125,9 +137,12 @@ func (a apollo) people(ctx context.Context, pc *core.ProviderContext, key string
 			details[i] = map[string]string{"id": id}
 		}
 		r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: apolloBase + "people/bulk_match?reveal_personal_emails=false&reveal_phone_number=false",
-			Header: apolloHeaders(key), Body: map[string]any{"details": details}})
+			Header: apolloHeaders(key), Body: map[string]any{"details": details}}, true)
 		if err != nil {
 			return res, err
+		}
+		if r.Status == 404 {
+			return res, &core.ProviderError{Message: "enrichment isn't available to this API key (HTTP 404)", Status: 404}
 		}
 		var body struct {
 			Matches []*person `json:"matches"`
@@ -184,8 +199,8 @@ func (a apollo) companies(ctx context.Context, pc *core.ProviderContext, key str
 	got := 0
 	per := min(100, q.Limit)
 	for page := 1; got < q.Limit; page++ {
-		r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: apolloBase + "mixed_companies/search?" + a.params(q, page, per).Encode(),
-			Header: apolloHeaders(key)})
+		r, err := fetch(ctx, pc, core.Request{Method: "POST", URL: apolloBase + "mixed_companies/search?" + a.params(q, "", page, per).Encode(),
+			Header: apolloHeaders(key)}, true)
 		if err != nil {
 			return res, err
 		}

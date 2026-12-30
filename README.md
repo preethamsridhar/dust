@@ -181,12 +181,13 @@ Labs) and puts what it finds in a new table. People come with first and last nam
 email, LinkedIn URL and location, which are exactly the inputs the email and person waterfalls take, so the next
 step is just adding a column. The dialog says what a search costs before you run it: Apollo's people search is
 free and each person revealed costs 1 credit, its company search costs 1 credit per 100 companies, and People Data
-Labs charges 1 credit per record. Rate limits are retried, and if a provider fails part-way the rows already paid
-for are kept. Dust never resells data: you search with your own account.
+Labs charges 1 credit per record. Rate limits are retried, but a request that costs credits is never sent twice;
+if a provider fails part-way the rows already paid for are kept, and a search finishes even if you close the tab.
+Dust never resells data: you search with your own account.
 API: `POST /api/tables/find {provider, kind, filters, limit, name?}`; also `dust find people --title "VP Sales"
 --location Texas` and the MCP tool `find_prospects`.
 
-<p align="center"><img alt="The Find people or companies dialog searching Apollo for VP Sales in Texas; the new table of people appears, and a work email column fills in" src="demos/gifs/find.gif" width="860"></p>
+<p align="center"><img alt="The Find people or companies dialog searching Apollo for VP Sales in Texas, with the cost shown; a new table of people appears, then a company search for software companies in Texas" src="demos/gifs/find.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/find.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
 ### 📗 Google Sheets in and out

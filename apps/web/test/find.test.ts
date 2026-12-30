@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { buildFindRequest, findToast, splitList, type FindForm } from "../src/lib/find.ts";
+import { buildFindRequest, findToast, noRowsMessage, splitList, type FindForm } from "../src/lib/find.ts";
 
 const form = (over: Partial<FindForm> = {}): FindForm => ({
   provider: "apollo",
@@ -68,6 +68,16 @@ describe("Find people and companies", () => {
     expect(findToast({ rows: 10, total: 30, skipped: 0, credits: 10, partial: "Apollo: out of credits (stopped after 10 people)" }, "people", "Apollo")).toBe(
       "Found 10 people with Apollo (of 30 matches) · 10 credits. Stopped early: Apollo: out of credits (stopped after 10 people).",
     );
+  });
+
+  it("says why a search kept nothing: no match, or people the provider couldn't reveal", async () => {
+    const { value, ms } = await fastest(() => noRowsMessage({ rows: 0, total: 40, skipped: 40, credits: 0 }, "people", "Apollo"));
+    expect(ms).toBeLessThan(5);
+    expect(value).toBe("Apollo found 40 people but couldn't reveal any of them, so nothing was charged or added.");
+    expect(noRowsMessage({ rows: 0, total: 1, skipped: 1, credits: 0 }, "people", "Apollo")).toBe(
+      "Apollo found 1 person but couldn't reveal them, so nothing was charged or added.",
+    );
+    expect(noRowsMessage({ rows: 0, total: 0, skipped: 0, credits: 0 }, "companies", "Apollo")).toBe("Nothing matched. Try fewer or broader filters.");
   });
 
   it("is instant", async () => {

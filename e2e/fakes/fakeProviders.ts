@@ -40,7 +40,7 @@ const COMPANIES = [
 
 // Like Apollo, a value matches when all its words appear: "VP Sales" matches "VP of Sales".
 const has = (text: string, wanted: string[]) =>
-  wanted.length === 0 || wanted.some((w) => w.toLowerCase().split(/s+/).every((word) => text.toLowerCase().includes(word)));
+  wanted.length === 0 || wanted.some((w) => w.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word)));
 function inRange(n: number, ranges: string[]) {
   return ranges.length === 0 || ranges.some((r) => {
     const [lo, hi] = r.split(",").map(Number);

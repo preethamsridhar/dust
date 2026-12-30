@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
 )
@@ -45,22 +48,6 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 		return usageError{findUsage}
 	}
 	kind := prospect.Kind(pos[0])
-	if *provider == "" {
-		var list []struct {
-			ID         string `json:"id"`
-			Configured bool   `json:"configured"`
-		}
-		if err := c.getJSON("/find/providers", &list); err != nil {
-			return err
-		}
-		*provider = "apollo"
-		for _, p := range list {
-			if p.Configured {
-				*provider = p.ID
-				break
-			}
-		}
-	}
 	filters := map[string]any{"titles": titles, "keywords": keywords, "locations": locations, "domains": domains}
 	if *minEmp != 0 {
 		filters["minEmployees"] = *minEmp
@@ -73,23 +60,28 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"table"`
-		Rows    int     `json:"rows"`
-		Total   int     `json:"total"`
-		Skipped int     `json:"skipped"`
-		Credits float64 `json:"credits"`
-		Partial string  `json:"partial"`
+		Rows     int     `json:"rows"`
+		Total    int     `json:"total"`
+		Skipped  int     `json:"skipped"`
+		Credits  float64 `json:"credits"`
+		Partial  string  `json:"partial"`
+		Provider string  `json:"provider"`
 	}
 	body := map[string]any{"provider": *provider, "kind": kind, "limit": *limit, "filters": filters, "name": *name}
-	if err := c.postJSON("/tables/find", body, &res); err != nil {
+	// A search runs for up to 15 minutes on the server, and spends credits as it goes: wait for it
+	// rather than give up and leave a table behind that the user doesn't know about.
+	long := *c
+	long.http = &http.Client{Timeout: 16 * time.Minute}
+	if err := long.postJSON("/tables/find", body, &res); err != nil {
 		return err
 	}
 	if res.Table == nil {
-		return fmt.Errorf("nothing matched; try fewer or broader filters")
+		return errors.New(prospect.NoRows(prospect.Kind(kind), prospect.ProviderName(res.Provider), res.Skipped))
 	}
 	fmt.Fprintln(out, res.Table.ID)
 	if res.Partial != "" {
 		fmt.Fprintf(errOut, "warning: the search stopped early: %s\n", res.Partial)
 	}
-	fmt.Fprintf(errOut, "%s Table: %s.\n", prospect.Summary(kind, prospect.ProviderName(*provider), res.Rows, res.Total, res.Skipped, res.Credits), res.Table.Name)
+	fmt.Fprintf(errOut, "%s Table: %s.\n", prospect.Summary(kind, prospect.ProviderName(res.Provider), res.Rows, res.Total, res.Skipped, res.Credits), res.Table.Name)
 	return nil
 }

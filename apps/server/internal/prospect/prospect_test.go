@@ -355,17 +355,20 @@ func TestSummary(t *testing.T) {
 func TestFailuresPartWayThrough(t *testing.T) {
 	t.Run("rate limits and server errors are retried, honouring Retry-After", func(t *testing.T) {
 		f := apolloPeopleFake(12)
-		reveal := f.routes[apolloMatch]
-		tries := 0
+		reveal, find := f.routes[apolloMatch], f.routes[apolloPeople]
+		tries, searches := 0, 0
 		f.routes[apolloMatch] = func(c call) (int, string) {
-			tries++
-			if tries == 1 {
+			if tries++; tries == 1 {
 				return 429, `{"error":"slow down"}`
 			}
-			if tries == 2 {
+			return reveal(c)
+		}
+		// The search is free, so a server error there is retried too.
+		f.routes[apolloPeople] = func(c call) (int, string) {
+			if searches++; searches == 1 {
 				return 503, `{}`
 			}
-			return reveal(c)
+			return find(c)
 		}
 		var waits []time.Duration
 		pc := f.pc(apolloKey)
@@ -404,4 +407,67 @@ func TestFailuresPartWayThrough(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestPaidCallsAndAnswersReviewed(t *testing.T) {
+	t.Run("a paid request is not retried after a server error: it may already have been charged", func(t *testing.T) {
+		f := apolloPeopleFake(12)
+		tries := 0
+		f.routes[apolloMatch] = func(call) (int, string) { tries++; return 503, `{}` }
+		pc := f.pc(apolloKey)
+		pc.Sleep = func(context.Context, time.Duration) error { return nil }
+		start := time.Now()
+		_, err := Search(context.Background(), pc, Query{Provider: "apollo", Kind: People, Limit: 12, Filters: Filters{Titles: []string{"CTO"}}})
+		testutil.Within(t, "failing without a retry", time.Since(start), testutil.ColdCall)
+		if err == nil || err.Error() != "Apollo: server error 503" || tries != 1 {
+			t.Fatal(err, tries)
+		}
+	})
+
+	t.Run("each Apollo keyword is its own search, so more keywords find more people", func(t *testing.T) {
+		f := apolloPeopleFake(5)
+		res := search(t, f, apolloKey, Query{Provider: "apollo", Kind: People, Limit: 50, Filters: Filters{Keywords: []string{"software", "fintech"}}})
+		searches := f.to(apolloPeople)
+		equal(t, len(searches), 2)
+		equal(t, searches[0].url.Query().Get("q_keywords"), "software")
+		equal(t, searches[1].url.Query().Get("q_keywords"), "fintech")
+		// The same people from both searches are revealed (and paid for) once.
+		equal(t, len(f.to(apolloMatch)), 1)
+		equal(t, len(res.Rows)+res.Skipped, 5)
+	})
+
+	t.Run("a 404 from bulk enrichment is an error, not people Apollo couldn't reveal", func(t *testing.T) {
+		f := apolloPeopleFake(5)
+		f.routes[apolloMatch] = func(call) (int, string) { return 404, `{"error":"not found"}` }
+		_, err := Search(context.Background(), f.pc(apolloKey), Query{Provider: "apollo", Kind: People, Limit: 5, Filters: Filters{Titles: []string{"CTO"}}})
+		if err == nil || err.Error() != "Apollo: enrichment isn't available to this API key (HTTP 404)" {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("credits spent before a failure are reported with it", func(t *testing.T) {
+		f := &fake{routes: map[string]func(c call) (int, string){apolloCompanies: func(call) (int, string) { return 200, `not json` }}}
+		_, err := Search(context.Background(), f.pc(apolloKey), Query{Provider: "apollo", Kind: Companies, Limit: 5, Filters: Filters{Keywords: []string{"quantum"}}})
+		if err == nil || err.Error() != "Apollo: unreadable search answer (1 credit spent)" {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestNoRows(t *testing.T) {
+	for _, c := range []struct {
+		kind    Kind
+		skipped int
+		want    string
+	}{
+		{People, 0, "Nothing matched: try fewer or broader filters."},
+		{People, 40, "Apollo found 40 people but couldn't reveal any of them, so nothing was charged or added."},
+		{People, 1, "Apollo found 1 person but couldn't reveal them, so nothing was charged or added."},
+	} {
+		got, took := testutil.Fastest(100, func() string { return NoRows(c.kind, "Apollo", c.skipped) })
+		testutil.Within(t, "a no-rows message", took, time.Millisecond)
+		if got != c.want {
+			t.Fatalf("got %q, want %q", got, c.want)
+		}
+	}
 }

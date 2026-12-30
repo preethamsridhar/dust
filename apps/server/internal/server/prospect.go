@@ -34,13 +34,31 @@ type FindResult struct {
 	Credits float64     `json:"credits"`
 	// Partial says why the search stopped early; the rows it found first are in the table.
 	Partial string `json:"partial,omitempty"`
+	// Provider is the one that searched.
+	Provider string `json:"provider"`
 }
 
-// FindProspects runs a search and puts what it finds in a new table.
+// FindTimeout is the longest a search runs.
+const FindTimeout = 15 * time.Minute
+
+// FindProspects runs a search and puts what it finds in a new table. Without a provider it uses
+// the first one with a key. A search spends credits as it goes, so it finishes even if whoever
+// asked goes away (a closed browser tab, an MCP client's timeout): what was paid for is kept.
 func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), FindTimeout)
+	defer cancel()
 	pc := d.Runner.providerContext()
 	// A search page is bigger and slower than one enrichment.
 	pc.Timeout = 30 * time.Second
+	if req.Provider == "" {
+		req.Provider = prospect.Providers[0].ID
+		for _, p := range prospect.Providers {
+			if pc.Keys[p.ID] != "" {
+				req.Provider = p.ID
+				break
+			}
+		}
+	}
 	res, err := prospect.Search(ctx, &pc, req.Query)
 	if err != nil {
 		var in *prospect.InputError
@@ -49,7 +67,7 @@ func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, e
 		}
 		return FindResult{}, httpErr(502, "%s", err.Error())
 	}
-	out := FindResult{Rows: len(res.Rows), Total: res.Total, Skipped: res.Skipped, Credits: res.Credits, Partial: res.Partial}
+	out := FindResult{Rows: len(res.Rows), Total: res.Total, Skipped: res.Skipped, Credits: res.Credits, Partial: res.Partial, Provider: req.Provider}
 	if len(res.Rows) == 0 {
 		return out, nil
 	}
@@ -167,11 +185,7 @@ func (a *app) findProspects(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// A search spends credits as it goes: it finishes even if the browser goes away, so what was
-	// paid for ends up in a table.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
-	defer cancel()
-	res, err := a.ops.FindProspects(ctx, req)
+	res, err := a.ops.FindProspects(r.Context(), req)
 	if err != nil {
 		return err
 	}
