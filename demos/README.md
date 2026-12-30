@@ -37,7 +37,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 11 | [Google Sheets in and out](#11-google-sheets) | ✅ Recorded |
 | 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | ✅ Recorded |
 | 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
-| 14 | [Export a table to Postgres](#14-export-to-postgres) | ✅ Recorded |
+| 14 | [Export to and import from Postgres](#14-export-to-postgres) | ✅ Recorded |
 | 15 | [Export a table to BigQuery, and again from a script](#15-export-to-bigquery) | ✅ Recorded |
 | 16 | [Export a table to Snowflake, signed in with a key pair](#16-export-to-snowflake) | ✅ Recorded |
 | 17 | [Script it from the command line](#17-the-command-line) | ✅ Recorded |
@@ -167,9 +167,10 @@ An outside tool posts signed rows to a table's webhook, and they appear live.
 
 ## 14. Export to Postgres
 
-Copy a table into a Postgres table, then again to the same place: rows added, updated and deleted to match.
+Copy a table into a Postgres table, then again to the same place: rows added, updated and deleted to match. Then
+the other way: a read-only SQL query on that Postgres becomes a new table.
 
-<img alt="A table exported to Postgres from the Send menu; a terminal queries the rows in Postgres, a cell changes in the app, dust export-pg runs again, and the query shows the row updated" src="gifs/postgres.gif" width="860">
+<img alt="A table exported to Postgres from the Send menu; a terminal queries the rows in Postgres, a cell changes in the app, dust export-pg runs again, and the query shows the row updated; back in the app, Import from Postgres turns a query for the top three leads into a new table" src="gifs/postgres.gif" width="860">
 
 [Full-quality video](videos/postgres.webm)
 

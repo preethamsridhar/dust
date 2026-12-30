@@ -769,6 +769,20 @@ const postgres: Scene = {
     await term.dust(["export-pg", "Scored leads"]);
     await psql(`select first_name, title, score from sales.scored_leads where first_name = 'Grace'`);
     await pause(page, 2600);
+
+    // And back: a read-only query becomes a new table.
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "And back: any read-only SQL query on your Postgres becomes a new table");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Import from Postgres" }));
+    const back = page.getByRole("dialog", { name: "Import from Postgres" });
+    await type(page, back.getByLabel("Query"), "SELECT first_name, title, domain, score FROM sales.scored_leads ORDER BY score::numeric DESC LIMIT 3");
+    await type(page, back.getByLabel("Table name"), "Top leads");
+    await click(page, back.getByRole("button", { name: "Import" }));
+    await expect(page.getByText("Imported 3 rows from Postgres.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Top leads" })).toBeVisible();
+    await pause(page, 2600);
   },
 };
 
