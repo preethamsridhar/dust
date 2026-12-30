@@ -28,6 +28,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Find and merge duplicate rows:** a toolbar button opens a preview of the rows that match on the chosen columns
+  (case, spaces, `www.` and URL paths ignored), what a merge fills and which values in conflict it drops; merging
+  keeps each group's first row, fills its empty cells from the others and deletes them in one transaction. Groups can
+  be left out, and a group that changed since the preview is refused. API `POST /api/tables/{id}/duplicates` and
+  `/duplicates/merge`, `dust dedupe <table> --by <columns> [--merge]`, and MCP `find_duplicates` /
+  `merge_duplicates`. Nothing merges while a column of the table is running.
 - **Lookup columns:** a new column type that, for each row, finds the rows of another table whose match column
   equals this row's key (case and spaces ignored) and shows the first non-empty value, every distinct value, or
   the number of matches, with the cell panel saying how many rows matched. Free, and runnable like an enrichment

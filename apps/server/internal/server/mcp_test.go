@@ -192,7 +192,7 @@ func mustMatch(t *testing.T, what, got, pattern string) {
 	expectMatch(t, what, got, re(pattern))
 }
 
-var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status"}
+var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates"}
 
 func TestMCP(t *testing.T) {
 	t.Run("MCP server > lists every tool, marks the read-only ones, and answers fast", func(t *testing.T) {
@@ -216,7 +216,7 @@ func TestMCP(t *testing.T) {
 		if !slices.Equal(names, want) {
 			t.Fatal(names)
 		}
-		for _, n := range []string{"list_tables", "describe_table", "read_rows", "get_cell", "list_enrichments", "run_status"} {
+		for _, n := range []string{"list_tables", "describe_table", "read_rows", "get_cell", "list_enrichments", "run_status", "find_duplicates"} {
 			if !byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should be read-only")
 			}
@@ -225,6 +225,10 @@ func TestMCP(t *testing.T) {
 			if byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should not be read-only")
 			}
+		}
+		// Merging deletes rows: clients should confirm first.
+		if d := byName["merge_duplicates"].Annotations.DestructiveHint; byName["merge_duplicates"].Annotations.ReadOnlyHint || d == nil || !*d {
+			t.Fatal("merge_duplicates should be marked destructive")
 		}
 		// Running enrichments can spend provider credits: clients should ask before calling it.
 		if ow := byName["run_column"].Annotations.OpenWorldHint; ow == nil || !*ow {

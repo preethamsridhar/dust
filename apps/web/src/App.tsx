@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Database, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -9,6 +9,7 @@ import { BudgetDialog } from "./components/BudgetDialog.tsx";
 import { PromptHistoryDialog } from "./components/PromptHistoryDialog.tsx";
 import { restoreToast } from "./lib/prompts.ts";
 import { CreditsDialog } from "./components/CreditsDialog.tsx";
+import { DedupeDialog } from "./components/DedupeDialog.tsx";
 import { ImportCrmDialog } from "./components/ImportCrmDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
 import { pushProgress } from "./lib/crm.ts";
@@ -56,6 +57,7 @@ export function App() {
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [dedupeOpen, setDedupeOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
   const [promptFor, setPromptFor] = useState<Column | null>(null);
   /** What this table's columns have spent; refetched when a run ends. */
@@ -477,6 +479,9 @@ export function App() {
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
                 />
+                <Button size="sm" variant="ghost" aria-label="Find duplicates" title="Find and merge duplicate rows" onClick={() => setDedupeOpen(true)} disabled={anyRunning || snap.rows.length < 2}>
+                  <Copy size={13} />
+                </Button>
                 <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
                   <Trash2 size={13} />
                 </Button>
@@ -673,6 +678,18 @@ export function App() {
             void loadTables();
             location.hash = `#/t/${tableId}`;
             toast(`Imported ${rows.toLocaleString("en")} ${label}.`);
+          }}
+        />
+      )}
+      {dedupeOpen && snap && (
+        <DedupeDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          rows={snap.rows}
+          onClose={() => setDedupeOpen(false)}
+          onMerged={(message) => {
+            setDedupeOpen(false);
+            toast(message);
           }}
         />
       )}

@@ -728,6 +728,10 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, updated)
 	})
 
+	// Duplicates: preview them by some columns, and merge them.
+	api("POST /tables/{id}/duplicates", a.listDuplicates)
+	api("POST /tables/{id}/duplicates/merge", a.mergeDuplicates)
+
 	// Export to Postgres: where it would go, and the export itself.
 	api("GET /tables/{id}/export/postgres", a.pgExportInfo)
 	api("POST /tables/{id}/export/postgres", a.pgExport)

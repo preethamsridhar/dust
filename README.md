@@ -144,6 +144,15 @@ match. Lookups are free and run like enrichments, so they can run automatically 
 schedule (to catch changes in the other table) or only on rows that match a run condition. 5,000 rows look up
 in a 5,000-row table in about 0.4 s. A column or table a lookup reads can't be deleted from under it.
 
+### 🧹 Find and merge duplicates
+Pick the columns that identify a row (an email, a website, a first and last name) and Dust lists the rows that
+match on all of them, ignoring case, extra spaces, `www.` and URL paths, so `acme.io` and
+`https://www.acme.io/about` are the same company. Each group shows the row it keeps, how many of its empty cells the
+others will fill, and any value it would drop because two rows disagree. Untick the groups to leave alone, then
+merge: the kept row is filled in, the others are deleted, all in one transaction. Also `dust dedupe <table> --by
+Email [--merge]` and the MCP tools `find_duplicates` and `merge_duplicates`. 1,000 groups among 10,000 rows are
+found in well under a second and merged in under one.
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -469,7 +478,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Export a table to Postgres
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
-- [ ] Find and merge duplicate rows
+- [x] Find and merge duplicate rows
 - [ ] Lead score columns: weighted rules over other columns, explained per cell
 - [ ] AI formula helper: describe a formula in plain words and check it before saving
 - [ ] Google Sheets import and export

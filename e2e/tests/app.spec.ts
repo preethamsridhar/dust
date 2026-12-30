@@ -866,3 +866,27 @@ test("a lookup column pulls a value from another table by a matching key", async
   await cell(page, 1, 4).click();
   await expect(panel).toContainText("Another table (lookup)");
 });
+
+test("finds duplicate rows, shows what a merge keeps and drops, and merges them", async ({ page }) => {
+  await importCsv(
+    page,
+    "Dupes",
+    "Name,Email,Phone\nAda Lovelace,ada@acme.example,\nAda L.,ADA@acme.example ,+1 555 0100\nGrace Hopper,grace@globex.example,\nAlan Turing,alan@initech.example,\nAlan,alan@initech.example,\n",
+  );
+  const started = Date.now();
+  await page.getByRole("button", { name: "Find duplicates" }).click();
+  const dialog = page.getByRole("dialog", { name: "Find duplicates" });
+  // Email is picked for you.
+  await expect(dialog.getByRole("group", { name: "Match on" }).getByLabel("Email")).toBeChecked();
+  await expect(dialog).toContainText("2 duplicate rows in 2 groups");
+  expect(Date.now() - started, "open -> preview on screen").toBeLessThan(1500);
+  await expect(dialog).toContainText("Name: keeps “Ada Lovelace”, drops “Ada L.”");
+  // Leave Alan's rows alone.
+  await dialog.getByLabel("Merge group 2").uncheck();
+  await dialog.getByRole("button", { name: "Merge 1 group" }).click();
+  await expect(page.getByText("Merged 1 group: 1 row removed, 1 cell filled, 1 value in conflict dropped.")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(cell(page, 1, 2)).toHaveText("+1 555 0100");
+  await expect(page.getByRole("gridcell", { name: "Ada L.", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("gridcell", { name: "Alan", exact: true })).toHaveCount(1);
+});

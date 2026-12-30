@@ -118,6 +118,29 @@ func TestCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("dedupe finds duplicate rows and merges them with --merge", func(t *testing.T) {
+		env, _ := serveDust(t, nil)
+		csv := "Name,Email,Phone\nAda,ada@acme.example,\nADA ,Ada@Acme.example,+1 555 0100\nGrace,grace@globex.example,\n"
+		dust(env, csv, "import", "-", "--name", "People")
+		r := dust(env, "", "dedupe", "People", "--by", "email")
+		testutil.Within(t, "dust dedupe", r.took, 500*time.Millisecond)
+		if r.code != 0 || strings.TrimSpace(r.out) != "People: 1 duplicate row in 1 group by Email (a merge fills 1 empty cell, drops nothing). Merge with --merge." {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "dedupe", "People", "--by", "Email", "--merge"); r.code != 0 || strings.TrimSpace(r.out) != "People: merged 1 group · removed 1 row · filled 1 cell · dropped 0 values" {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "dedupe", "People", "--by", "Email"); strings.TrimSpace(r.out) != "People: no duplicates by Email." {
+			t.Fatalf("%q", r.out)
+		}
+		if r := dust(env, "", "dedupe", "People"); r.code != 2 || !strings.Contains(r.err, "usage: dust dedupe <table> --by <column>[,<column>] [--merge]") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "dedupe", "People", "--by", "Phone,Fax"); r.code != 1 || !strings.Contains(r.err, "no column named Fax in People") {
+			t.Fatal(r.code, r.err)
+		}
+	})
+
 	t.Run("says how many rows a column's run condition skipped", func(t *testing.T) {
 		env, url := serveDust(t, nil)
 		id := strings.TrimSpace(dust(env, leadsCSV, "import", "-", "--name", "Leads").out)

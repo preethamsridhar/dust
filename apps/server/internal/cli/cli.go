@@ -33,6 +33,9 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
   dust export-pg <table> [--to schema.table] copy a table into Postgres (DUST_POSTGRES_URL or Settings);
                                            again to the same place by default
+  dust dedupe <table> --by <column>[,<column>] [--merge]
+                                           find rows that match on those columns; --merge keeps the
+                                           first of each group, fills its gaps and deletes the rest
   dust serve [-env-file .env]              start the server (what plain "dust" does)
 
 Tables and columns are named by id or by name (any case). Settings:
@@ -40,7 +43,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "run", "export", "export-pg", "help"}
+var commands = []string{"tables", "import", "import-crm", "run", "export", "export-pg", "dedupe", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -80,6 +83,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.export(rest, stdout)
 	case "export-pg":
 		err = c.exportPostgres(rest, stdout)
+	case "dedupe":
+		err = c.dedupe(rest, stdout)
 	default:
 		err = usageError{fmt.Sprintf("unknown command %s (commands: %s)", cmd, strings.Join(commands, ", "))}
 	}
@@ -539,5 +544,87 @@ func (c *client) exportPostgres(args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "Exported %s to %s (%d new, %d updated, %d removed)\n", rowsWord(res.Rows), res.Name, res.Inserted, res.Updated, res.Deleted)
+	return nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+func (c *client) dedupe(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("dedupe", flag.ContinueOnError)
+	by := fs.String("by", "", "the columns that identify a duplicate, comma-separated")
+	merge := fs.Bool("merge", false, "merge the duplicates")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(*by) == "" {
+		return usageError{"usage: dust dedupe <table> --by <column>[,<column>] [--merge]"}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var cols []column
+	if err := c.getJSON("/tables/"+t.ID+"/columns", &cols); err != nil {
+		return err
+	}
+	var ids, names []string
+	for _, ref := range strings.Split(*by, ",") {
+		col, err := pick("column", strings.TrimSpace(ref), cols, func(c column) string { return c.ID }, func(c column) string { return c.Name })
+		if err != nil {
+			return fmt.Errorf("%w in %s", err, t.Name)
+		}
+		ids, names = append(ids, col.ID), append(names, col.Name)
+	}
+	byNames := strings.Join(names, ", ")
+	if *merge {
+		var res struct{ Groups, Removed, Filled, Conflicts int }
+		if err := c.postJSON("/tables/"+t.ID+"/duplicates/merge", map[string]any{"columns": ids}, &res); err != nil {
+			return err
+		}
+		if res.Groups == 0 {
+			fmt.Fprintf(out, "%s: no duplicates by %s.\n", t.Name, byNames)
+			return nil
+		}
+		fmt.Fprintf(out, "%s: merged %s · removed %s · filled %s · dropped %s\n", t.Name, plural(res.Groups, "group", "groups"),
+			rowsWord(res.Removed), plural(res.Filled, "cell", "cells"), plural(res.Conflicts, "value", "values"))
+		return nil
+	}
+	var found struct {
+		Duplicates int
+		More       int
+		Groups     []struct {
+			Fills     int
+			Conflicts []struct{}
+		}
+	}
+	if err := c.postJSON("/tables/"+t.ID+"/duplicates", map[string]any{"columns": ids}, &found); err != nil {
+		return err
+	}
+	if found.Duplicates == 0 {
+		fmt.Fprintf(out, "%s: no duplicates by %s.\n", t.Name, byNames)
+		return nil
+	}
+	fills, drops := 0, 0
+	for _, g := range found.Groups {
+		fills += g.Fills
+		drops += len(g.Conflicts)
+	}
+	dropped := "drops nothing"
+	if drops > 0 {
+		dropped = "drops " + plural(drops, "value", "values") + " in conflict"
+	}
+	approx := ""
+	if found.More > 0 {
+		approx = " in the first 500 groups"
+	}
+	fmt.Fprintf(out, "%s: %s in %s by %s (a merge fills %s, %s%s). Merge with --merge.\n", t.Name,
+		plural(found.Duplicates, "duplicate row", "duplicate rows"), plural(len(found.Groups)+found.More, "group", "groups"), byNames,
+		plural(fills, "empty cell", "empty cells"), dropped, approx)
 	return nil
 }

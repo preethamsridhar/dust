@@ -284,6 +284,13 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
 				"value": {"type": "string", "description": "Not used by is_empty and not_empty; a number for greater_than and less_than"}}}}}},
 		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]}`, m.addColumn)
+	add("find_duplicates", "Find duplicate rows",
+		"Finds rows that hold the same value in the given columns (all of them filled and matching), ignoring case, extra spaces, www. and URL paths, so acme.io and https://www.acme.io/about match. Lists up to 20 groups with their rows' values, how many empty cells a merge would fill, and the values it would drop (conflicts). Use it before merge_duplicates.",
+		readOnly, tableProp+`, "columns": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Column names, e.g. [\"Email\"] or [\"First name\", \"Company\"]"}`, m.findDuplicates)
+	add("merge_duplicates", "Merge duplicate rows",
+		"Merges the duplicates find_duplicates found by the same columns: in each group the first row is kept, its empty cells are filled from the others, and the others are deleted. Values in conflict are dropped from the deleted rows. This deletes rows and can't be undone: show the user find_duplicates' result and confirm first.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(false)},
+		tableProp+`, "columns": {"type": "array", "minItems": 1, "items": {"type": "string"}}`, m.mergeDuplicates)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
@@ -1204,4 +1211,89 @@ func (m *mcpTools) describeLookup(cfg core.ColumnConfig) string {
 		s += " → " + name(cfg.LookupReturn)
 	}
 	return s
+}
+
+// dupKeys resolves the columns argument of the duplicate tools.
+func (m *mcpTools) dupKeys(t *core.Table, a args) ([]string, []core.Column, error) {
+	columns, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var keys []string
+	for _, name := range a.strs("columns") {
+		c, err := findColumn(t, name, columns)
+		if err != nil {
+			return nil, nil, err
+		}
+		keys = append(keys, c.ID)
+	}
+	if len(keys) == 0 {
+		return nil, nil, toolErr("name the columns that identify a duplicate, e.g. [\"Email\"]")
+	}
+	return keys, columns, nil
+}
+
+func (m *mcpTools) findDuplicates(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	keys, columns, err := m.dupKeys(t, a)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.ops.Store.ListRows(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	groups := findDuplicates(rows, keys, columnIDs(columns))
+	byID := map[string]core.Row{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	names := map[string]string{}
+	for _, c := range columns {
+		names[c.ID] = c.Name
+	}
+	dupes := 0
+	out := []map[string]any{}
+	for i, g := range groups {
+		dupes += len(g.Rows) - 1
+		if i >= 20 {
+			continue
+		}
+		var list []map[string]any
+		for _, id := range g.Rows {
+			values := map[string]any{}
+			for _, c := range columns {
+				cell := byID[id].Cells[c.ID]
+				if v := cell.Str(); v != "" {
+					values[c.Name] = v
+				}
+			}
+			list = append(list, map[string]any{"id": id, "values": values})
+		}
+		conflicts := []map[string]any{}
+		for _, c := range g.Conflicts {
+			conflicts = append(conflicts, map[string]any{"row": c.RowID, "column": names[c.ColumnID], "kept": c.Kept, "dropped": c.Dropped})
+		}
+		out = append(out, map[string]any{"keep": g.Keep, "rows": list, "fills": g.Fills, "conflicts": conflicts})
+	}
+	return map[string]any{"groups": len(groups), "duplicate_rows": dupes, "shown": out}, nil
+}
+
+func (m *mcpTools) mergeDuplicates(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	keys, _, err := m.dupKeys(t, a)
+	if err != nil {
+		return nil, err
+	}
+	res, err := m.ops.MergeDuplicates(t, keys, nil)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"groups_merged": res.Groups, "rows_removed": res.Removed, "cells_filled": res.Filled, "values_dropped": res.Conflicts}, nil
 }
