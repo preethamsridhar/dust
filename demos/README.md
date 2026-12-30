@@ -42,6 +42,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 16 | [Let an agent work in your tables over MCP](#16-agents-over-mcp) | ✅ Recorded |
 | 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | ✅ Recorded |
 | 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
+| 19 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#19-add-leads-to-a-campaign) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -201,3 +202,13 @@ waterfalls. Then the same for companies, by keyword and location.
 <img alt="The Find people or companies dialog: job titles, location and headcount typed, the cost shown, then a table of three people found with Apollo; then a company search for software companies in Texas" src="gifs/find.gif" width="860">
 
 [Full-quality video](videos/find.webm)
+
+## 19. Add leads to a campaign
+
+An enriched table with an AI-written opener per lead goes to a Smartlead campaign: the lead fields are guessed from
+the column names, the opener fills one of the campaign's template variables, and leads are matched by email, so
+nobody already in a campaign is emailed twice and rows without an email are left out.
+
+<img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added" src="gifs/send.gif" width="860">
+
+[Full-quality video](videos/send.webm)

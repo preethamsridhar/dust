@@ -69,6 +69,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Add leads to Smartlead, Instantly or Lemlist**: *Send → Add to a campaign* adds a table's rows (all, the rows in
+  view or the ones selected) as leads to one of your campaigns, with your own API key. Leads are matched by email:
+  each address goes once, rows without a usable email are left out, and people already in one of your campaigns are
+  left alone. Lead fields are guessed from column names, and any column can fill one of the campaign's own template
+  variables, such as an AI-written opener. The push runs in the background and a toast says how many leads were
+  added, already there, refused or left out; the dialog remembers the last campaign and mapping. Also
+  `GET /api/sending/tools`, `GET /api/sending/{tool}/campaigns`, `POST /api/tables/{id}/send`, `dust campaigns`,
+  `dust send` and the MCP tools `list_campaigns` and `send_to_campaign`.
 - **Find people and companies**: build a list from scratch. *Find people or companies* (sidebar) searches Apollo or
   People Data Labs, with your own key, by job title, industry or keywords, location, headcount and company domains,
   and puts what it finds in a new table whose columns the email and person waterfalls take as they are. The dialog
@@ -80,7 +88,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   `POST /api/tables/find`, `GET /api/find/providers`, `dust find people|companies` and the MCP tool
   `find_prospects`.
 
-- **A demos page, [`demos/README.md`](demos/README.md):** all 17 user scenarios recorded, each with a GIF that plays on
+- **A demos page, [`demos/README.md`](demos/README.md):** every user scenario recorded, each with a GIF that plays on
   GitHub and a full-quality video: from a first table, enrichment waterfalls, AI and HTTP columns, signals, run
   conditions and budgets, lookups, duplicates and lead scores to Google Sheets, HubSpot and Salesforce, webhooks,
   Postgres, settings, the command line and an agent working over MCP (real commands and real MCP calls beside the

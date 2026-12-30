@@ -37,7 +37,9 @@ type Ops struct {
 	Runner    *Runner
 	Bus       *EventBus
 	Scheduler *Scheduler
-	Now       func() time.Time
+	// Sender pushes rows to sending tools.
+	Sender *SendPusher
+	Now    func() time.Time
 }
 
 func (d *Ops) now() time.Time {

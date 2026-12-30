@@ -16,6 +16,7 @@ import (
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 	"github.com/preethamsridhar/dust/apps/server/internal/crm"
 	"github.com/preethamsridhar/dust/apps/server/internal/gsheets"
+	"github.com/preethamsridhar/dust/apps/server/internal/sending"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
@@ -75,6 +76,16 @@ func (s *Settings) ProviderKeys() map[string]string {
 		}
 	}
 	return keys
+}
+
+// SendingKey is a sending tool's API key: Settings first, then its environment variable.
+func (s *Settings) SendingKey(id string) string {
+	for _, t := range sending.Tools {
+		if t.ID == id {
+			return first(s.store.GetSetting("key:"+id), s.env[t.KeyEnv])
+		}
+	}
+	return ""
 }
 
 // PostgresURL is the connection tables are exported to: Settings first, then DUST_POSTGRES_URL.
@@ -212,12 +223,27 @@ func (s *Settings) Describe() map[string]any {
 				"secretSource": s.source("salesforce", "SALESFORCE_CLIENT_SECRET"),
 			},
 		},
+		"sending":             s.describeSending(),
 		"postgres":            map[string]any{"source": s.source("postgres", "DUST_POSTGRES_URL"), "target": orNil(s.PostgresTarget())},
 		"google":              map[string]any{"source": s.source("google", "DUST_GOOGLE_SERVICE_ACCOUNT"), "email": orNil(s.GoogleEmail())},
 		"signalWebhook":       hookHost,
 		"signalWebhookSource": hookSource,
 		"secrets":             s.SecretNames(),
 	}
+}
+
+func (s *Settings) describeSending() []map[string]any {
+	descriptions := map[string]string{
+		"smartlead": "Add rows to a Smartlead campaign.",
+		"instantly": "Add rows to an Instantly campaign.",
+		"lemlist":   "Add rows to a Lemlist campaign.",
+	}
+	out := []map[string]any{}
+	for _, t := range sending.Tools {
+		out = append(out, map[string]any{"id": t.ID, "name": t.Name, "description": descriptions[t.ID], "keyEnv": t.KeyEnv,
+			"signupUrl": t.SignupURL, "keySource": s.source(t.ID, t.KeyEnv)})
+	}
+	return out
 }
 
 // SettingsPatch is a change from the Settings page. A nil field is left alone; a nil value in
@@ -287,6 +313,9 @@ func (s *Settings) Update(p SettingsPatch) error {
 		}
 	}
 	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true, "google": true}
+	for _, t := range sending.Tools {
+		allowed[t.ID] = true
+	}
 	for _, p := range core.ProviderList {
 		if p.Info().KeyEnv != "" {
 			allowed[p.Info().ID] = true

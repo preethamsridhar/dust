@@ -1,0 +1,43 @@
+package server
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
+)
+
+func TestSendOverMCP(t *testing.T) {
+	sl := &fakeSmartlead{}
+	e := newMCPEnv(t, mcpOpts{env: map[string]string{"SMARTLEAD_API_KEY": "sl-key"}, fetch: fakeFetch(map[string]http.Handler{"https://server.smartlead.ai/": sl})})
+	ops := &Ops{Store: e.store, Bus: NewEventBus()}
+	if _, err := ops.TableFromRows("Leads", []string{"Work email", "First name", "Last name", "Company", "Job title", "Opener"}, [][]string{
+		{"ada@acme.example", "Ada", "Lovelace", "Acme", "CTO", "Loved the launch"},
+		{"grace@globex.example", "Grace", "Hopper", "Globex", "VP Engineering", ""},
+		{"", "Nobody", "", "", "", ""},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := e.connect("", "")
+
+	expectMatch(t, "campaigns", e.call(c, "list_campaigns", map[string]any{}), map[string]any{
+		"campaigns": []any{map[string]any{"tool": "smartlead", "id": "42", "name": "Q1 VPs", "status": "active"}},
+	})
+
+	start := time.Now()
+	// Columns are found by their names; the campaign by its name.
+	got := e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "smartlead", "campaign": "Q1 VPs", "custom": map[string]any{"opener": "Opener"}})
+	testutil.Within(t, "send_to_campaign against a local fake", time.Since(start), 2*testutil.ColdCall)
+	expectMatch(t, "sent", got, map[string]any{
+		"status": "done", "campaign": "42", "campaignName": "Q1 VPs", "leads": 2, "noEmail": 1, "added": 2,
+		"fields":  map[string]any{"email": "Work email", "firstName": "First name", "lastName": "Last name", "company": "Company", "title": "Job title"},
+		"summary": "Added 2 leads to Smartlead's Q1 VPs campaign. 1 row without an email was left out.",
+	})
+	expectMatch(t, "uploaded", sl.uploads[0][0], map[string]any{"email": "ada@acme.example", "last_name": "Lovelace",
+		"custom_fields": map[string]any{"job_title": "CTO", "opener": "Loved the launch"}})
+
+	mustMatch(t, "no campaign", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "smartlead", "campaign": "Nope"}), `no Smartlead campaign "Nope". Campaigns: Q1 VPs`)
+	mustMatch(t, "no column", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "smartlead", "campaign": "42", "fields": map[string]any{"email": "Mail"}}), `no column "Mail"`)
+	mustMatch(t, "no key", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "instantly", "campaign": "x"}), `Add an Instantly API key`)
+}

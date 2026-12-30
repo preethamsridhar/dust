@@ -153,6 +153,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		fmt.Fprintf(out, "marked %d CRM push(es) cut off by the last shutdown as failed\n", n)
 	}
 	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"]}
+	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner}
 	hooks := &server.InboundHooks{Ops: &server.Ops{Store: st, Runner: runner, Bus: bus, Scheduler: scheduler}}
 	mcp := !mcpOff.MatchString(env["DUST_MCP"])
 	var allowed []string
@@ -162,7 +163,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		}
 	}
 	app := server.NewApp(server.AppDeps{
-		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, Hooks: hooks,
+		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, Hooks: hooks, Sender: sender,
 		Token: token, WebDir: webDir, DisableMCP: !mcp, AllowedHosts: allowed,
 	})
 
@@ -204,6 +205,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		return err
 	}
 	crm.Wait()
+	sender.Wait()
 	signals.Flush()
 	return nil
 }

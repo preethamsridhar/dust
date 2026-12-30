@@ -257,6 +257,22 @@ leads are left alone, because Salesforce won't update them.
 </tr>
 </table>
 
+### 📨 Add leads to Smartlead, Instantly or Lemlist
+
+Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
+your sending tool. Pick Smartlead, Instantly or Lemlist (your own API key, in Settings) and one of your campaigns;
+Dust guesses which columns are the email, name, company, title, website and LinkedIn URL from their names, and you
+can fill the campaign's own template variables (an `opener`, say) from any column. Leads are matched by email:
+each address is sent once, rows without a usable email are left out, and people already in one of your campaigns
+are left alone, so pushing the same table twice never emails anyone twice. It runs in the background, for all
+rows, the rows in view or the ones selected, and a toast says what happened: added, already there, refused (an
+invalid email or a blocked address) or left out. Outreach isn't supported yet: its API needs an OAuth app rather
+than a key. API: `GET /api/sending/{tool}/campaigns`, `POST /api/tables/{id}/send`; also `dust send` and the
+MCP tools `list_campaigns` and `send_to_campaign`.
+
+<p align="center"><img alt="Send, Add to a campaign: Smartlead picked, the Q1 VP outreach campaign chosen, the lead fields guessed from the columns and an opener variable mapped; the toast says how many leads were added" src="demos/gifs/send.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/send.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
 ### 🐘 Export to Postgres
 
 **Send → Export to Postgres** copies a table into a table in your own Postgres: one text column per column, keyed by
@@ -382,6 +398,7 @@ dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
+dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
 dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
 dust export-sheet Leads --url "https://docs.google.com/spreadsheets/d/…/edit" --tab Scored
@@ -419,6 +436,8 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
+| `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist that rows can be added to |
+| `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or
@@ -443,6 +462,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets** and for importing private sheets. One saved in Settings takes precedence. |
+| `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
@@ -550,7 +570,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
-- [ ] Push leads to sending tools (Smartlead, Instantly, Lemlist, Outreach), matched by email
+- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist), matched by email; Outreach, which needs an OAuth app, is still to come
 - [ ] Champion tracking: when someone changes jobs, add them at their new company
 - [ ] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 

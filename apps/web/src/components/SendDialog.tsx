@@ -1,0 +1,183 @@
+import type { Column } from "@dust/core";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../lib/api.ts";
+import { buildSendRequest, LEAD_FIELDS, sendButtonLabel, type Campaign, type LeadField, type SendForm, type SendTool, type SendToolId } from "../lib/send.ts";
+import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
+
+/** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, matched by email. */
+export function SendDialog({
+  tableId,
+  columns,
+  rowIds,
+  rowCount,
+  scopeLabel,
+  onStarted,
+  onOpenSettings,
+  onClose,
+}: {
+  tableId: string;
+  columns: Column[];
+  rowIds: string[] | undefined;
+  rowCount: number;
+  scopeLabel: string;
+  onStarted: (message: string) => void;
+  onOpenSettings: () => void;
+  onClose: () => void;
+}) {
+  const [tools, setTools] = useState<SendTool[] | null>(null);
+  const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
+  const [form, setForm] = useState<SendForm>({ tool: "", campaign: "", campaignName: "", fields: {}, custom: [] });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+
+  // The tools, the columns guessed for each lead field, and the last push's choices.
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.sendTools(), api.sendFields(tableId), api.lastSend(tableId)]).then(([ts, guessed, last]) => {
+      if (!live) return;
+      setTools(ts);
+      const tool = (last && ts.find((t) => t.id === last.tool && t.configured)?.id) || ts.find((t) => t.configured)?.id || "";
+      const fromLast = last && last.tool === tool;
+      setForm({
+        tool,
+        campaign: fromLast ? last.campaign : "",
+        campaignName: fromLast ? last.campaignName : "",
+        fields: fromLast ? last.fields : guessed,
+        custom: fromLast ? Object.entries(last.custom).map(([name, column]) => ({ name, column })) : [],
+      });
+    }, fail);
+    return () => {
+      live = false;
+    };
+  }, [tableId]);
+
+  useEffect(() => {
+    if (!form.tool) return;
+    let live = true;
+    setCampaigns(null);
+    api.campaigns(form.tool).then((cs) => live && setCampaigns(cs), (e: unknown) => live && fail(e));
+    return () => {
+      live = false;
+    };
+  }, [form.tool]);
+
+  const set = (change: Partial<SendForm>) => {
+    setForm((f) => ({ ...f, ...change }));
+    setError(null);
+  };
+  const columnOptions = columns.map((c) => ({ value: c.id, label: c.name }));
+
+  const submit = async () => {
+    const built = buildSendRequest(form);
+    if (!built.ok) return setError(built.error);
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const state = await api.send(tableId, { ...built.request, ...(rowIds ? { rowIds } : {}) });
+      const n = state.leads;
+      onStarted(`Adding ${n === 1 ? "1 lead" : `${n.toLocaleString("en")} leads`} to ${state.toolName}'s ${state.campaignName || state.campaign} campaign…`);
+      onClose();
+    } catch (e) {
+      fail(e);
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const configured = tools?.some((t) => t.configured) ?? false;
+  return (
+    <Dialog
+      title="Add to a campaign"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          {tools && !configured ? (
+            <Button variant="primary" onClick={onOpenSettings}>
+              Open Settings
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => void submit()} disabled={!tools || busy || rowCount === 0}>
+              {busy ? "Adding…" : sendButtonLabel(rowCount)}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <ErrorText>{error}</ErrorText>
+      {tools && !configured && (
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly or Lemlist API key in Settings, then pick one of your campaigns here.</p>
+      )}
+      {tools && configured && (
+        <>
+          <p className="mb-3 text-sm text-stone-600">
+            Adds {scopeLabel} as leads, matched by email: each address goes once, rows without one are left out, and people already in one of your campaigns are left
+            alone. The campaign then emails them.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Sending tool">
+              <Select
+                aria-label="Sending tool"
+                value={form.tool}
+                onChange={(v) => set({ tool: v as SendToolId, campaign: "", campaignName: "" })}
+                options={tools.filter((t) => t.configured).map((t) => ({ value: t.id, label: t.name }))}
+              />
+            </Field>
+            <Field label="Campaign" hint={campaigns && campaigns.length === 0 ? "No campaigns yet: create one in the tool first." : undefined}>
+              <Select
+                aria-label="Campaign"
+                value={form.campaign}
+                placeholder={campaigns ? "Pick a campaign" : "Loading…"}
+                onChange={(v) => set({ campaign: v, campaignName: campaigns?.find((c) => c.id === v)?.name ?? "" })}
+                options={(campaigns ?? []).map((c) => ({ value: c.id, label: c.status ? `${c.name} (${c.status})` : c.name }))}
+              />
+            </Field>
+          </div>
+          <h3 className="mt-2 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Lead fields</h3>
+          <div className="grid grid-cols-2 gap-x-3">
+            {LEAD_FIELDS.map((f) => (
+              <Field key={f.id} label={f.id === "email" ? "Email (required)" : f.label}>
+                <Select
+                  aria-label={`${f.label} column`}
+                  value={form.fields[f.id] ?? ""}
+                  placeholder="None"
+                  onChange={(v) => set({ fields: { ...form.fields, [f.id as LeadField]: v } })}
+                  options={columnOptions}
+                />
+              </Field>
+            ))}
+          </div>
+          <h3 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Custom variables</h3>
+          <p className="mb-2 text-xs text-stone-500">Fill the campaign&apos;s own template variables, such as an AI-written opener, from columns.</p>
+          {form.custom.map((v, i) => (
+            <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_auto] gap-2">
+              <input
+                className={inputClass}
+                aria-label="Variable name"
+                placeholder="opener"
+                value={v.name}
+                onChange={(e) => set({ custom: form.custom.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
+              />
+              <Select
+                aria-label={`Column for ${v.name || "variable"}`}
+                value={v.column}
+                placeholder="Pick a column"
+                onChange={(c) => set({ custom: form.custom.map((x, j) => (j === i ? { ...x, column: c } : x)) })}
+                options={columnOptions}
+              />
+              <Button size="sm" variant="ghost" aria-label="Remove variable" onClick={() => set({ custom: form.custom.filter((_, j) => j !== i) })}>
+                ×
+              </Button>
+            </div>
+          ))}
+          <Button size="sm" onClick={() => set({ custom: [...form.custom, { name: "", column: "" }] })}>
+            Add variable
+          </Button>
+        </>
+      )}
+    </Dialog>
+  );
+}

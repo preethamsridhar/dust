@@ -835,6 +835,44 @@ const find: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find];
+const send: Scene = {
+  name: "send",
+  async play(page) {
+    const table = await importTable("Q1 VPs", [
+      ["First name", "Last name", "Company", "Title", "Email", "AI opener"],
+      ["Ada", "Lovelace", "Acme", "VP Sales", "ada@acme.example", "Saw Acme just opened a Denver office: congrats on the growth."],
+      ["Alan", "Turing", "Initech", "VP Engineering", "alan@initech.example", "Your post on on-call rotations was spot on."],
+      ["Katherine", "Johnson", "Umbrella", "Head of Ops", "katherine@umbrella.example", "Loved the Umbrella ops playbook you shared."],
+      ["Hedy", "Lamarr", "Globex", "VP Sales", "hedy@globex.example", "Globex's new pricing page reads great."],
+      ["Grace", "Hopper", "Hooli", "Engineer", "", ""],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Q1 VPs" })).toBeVisible();
+    await caption(page, "Enriched, with an AI-written opener per lead: now hand them to your sending tool");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await expect(dialog.getByLabel("Sending tool")).toHaveValue("smartlead");
+    await caption(page, "Smartlead, Instantly or Lemlist, with your own key: pick a campaign");
+    await pause(page, 900);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    await pause(page, 900);
+    await caption(page, "The lead fields are guessed from the column names");
+    await moveTo(page, dialog.getByLabel("Email column"));
+    await pause(page, 1800);
+    await caption(page, "And the AI opener fills one of the campaign's own template variables");
+    await click(page, dialog.getByRole("button", { name: "Add variable" }));
+    await type(page, dialog.getByLabel("Variable name"), "opener");
+    await dialog.getByLabel("Column for opener").selectOption({ label: "AI opener" });
+    await pause(page, 1200);
+    await caption(page, "Matched by email: each address once, and nobody already in a campaign is emailed twice");
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText("Added 3 leads to Smartlead's Q1 VP outreach campaign.")).toBeVisible();
+    await pause(page, 3600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send];
 
 

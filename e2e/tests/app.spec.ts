@@ -1069,3 +1069,44 @@ test("find people with Apollo into a new table, ready to enrich", async ({ page 
     await page.request.put("/api/settings", { data: { keys: { apollo: null } } });
   }
 });
+
+test("add a table's rows to a Smartlead campaign, matched by email", async ({ page }) => {
+  // Smartlead here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { smartlead: "e2e-smartlead" } } })).ok()).toBe(true);
+  try {
+    await importCsv(
+      page,
+      "Campaign leads",
+      "Work email,First name,Company,Opener\nada@acme.example,Ada,Acme,Loved the launch\ngrace@globex.example,Grace,Globex,\nada@acme.example,Ada,Acme,\n,Nobody,,\n",
+    );
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await expect(dialog.getByLabel("Sending tool")).toHaveValue("smartlead");
+    // Lead fields are guessed from the column names.
+    await expect(dialog.getByLabel("Email column")).toHaveValue(/.+/);
+    await expect(dialog.getByLabel("Email column").locator("option:checked")).toHaveText("Work email");
+    await expect(dialog.getByLabel("First name column").locator("option:checked")).toHaveText("First name");
+
+    // No campaign picked yet: the dialog says so without calling Smartlead.
+    await dialog.getByRole("button", { name: "Add 4 rows" }).click();
+    await expect(dialog).toContainText("Pick a campaign.");
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    await dialog.getByRole("button", { name: "Add variable" }).click();
+    await dialog.getByLabel("Variable name").fill("opener");
+    await dialog.getByLabel("Column for opener").selectOption({ label: "Opener" });
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add 4 rows" }).click();
+    await expect(page.getByText("Added 1 lead to Smartlead's Q1 VP outreach campaign. 1 was already in a campaign and left alone.")).toBeVisible();
+    expect(Date.now() - started, "add click -> outcome on screen").toBeLessThan(2000);
+    await expect(page.getByText("1 row without an email was left out. 1 row repeated an email and was sent once.")).toBeVisible();
+
+    // Next time the dialog remembers the campaign and the variables.
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    await expect(dialog.getByLabel("Campaign")).toHaveValue("42");
+    await expect(dialog.getByLabel("Variable name")).toHaveValue("opener");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { smartlead: null } } });
+  }
+});

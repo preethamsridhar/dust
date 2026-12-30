@@ -51,10 +51,12 @@ match_on). To enrich, list_enrichments shows what can run and which providers ha
 creates the column, run_column runs it and waits for the result. suggest_formula writes a formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
 tables in and out of Google Sheets. find_prospects builds a new table of people or companies from
-scratch by searching a data provider.
+scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
+to a Smartlead, Instantly or Lemlist campaign, matched by email.
 
 Running enrichment, AI or HTTP columns, and find_prospects, call outside services and can spend the
-user's provider credits: check with the user before running a column on many rows or searching. Tables and columns are referred
+user's provider credits: check with the user before running a column on many rows or searching.
+send_to_campaign hands people to a tool that emails them: confirm the campaign and rows with the user first. Tables and columns are referred
 to by name (case-insensitive) or id; rows by id (from read_rows).`
 
 // toolErr is a mistake the agent can fix: returned as a tool error with this text.
@@ -328,6 +330,19 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Most records to find (default 100); each can cost a credit"},
 		"provider": {"type": "string", "enum": ["apollo", "pdl"], "description": "Default: the first with a key"},
 		"name": {"type": "string", "description": "The new table's name; default: named after the filters"}`, m.findProspects)
+	addCtx("list_campaigns", "List sending-tool campaigns",
+		"Lists the campaigns in Smartlead, Instantly or Lemlist (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
+		&mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		`"tool": {"type": "string", "enum": ["smartlead", "instantly", "lemlist"], "description": "Default: every tool with a key"}`, m.listCampaigns)
+	addCtx("send_to_campaign", "Add rows to a sending-tool campaign",
+		"Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign (by id or name, from list_campaigns), matched by email: each email is sent once, rows without a usable email are left out, and people already in a campaign are left alone by the tool. Lead fields (email, firstName, lastName, company, title, website, linkedin) are filled from columns guessed by name (Email, Work email, First name, Company, Title...) unless fields maps them to columns; custom adds the campaign's own template variables from columns. The campaign then emails these people: confirm the campaign and rows with the user first. Waits up to wait_seconds for the push to end and reports how many leads were added, already there, refused or left out.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "tool": {"type": "string", "enum": ["smartlead", "instantly", "lemlist"]},
+		"campaign": {"type": "string", "description": "The campaign's id or name"},
+		"fields": {"type": "object", "description": "Lead field -> column name, e.g. {\"email\": \"Work email\"}; overrides the guesses (an empty name unmaps one)", "additionalProperties": {"type": "string"}},
+		"custom": {"type": "object", "description": "Template variable -> column name, e.g. {\"opener\": \"AI opener\"}", "additionalProperties": {"type": "string"}},
+		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids"},
+		"wait_seconds": {"type": "number", "minimum": 0, "maximum": 300, "default": 60}`, m.sendToCampaign)
 	addCtx("export_to_google_sheet", "Export a table to a Google Sheet",
 		"Writes every row of a table into a tab of a Google Sheet, column names first, as plain values (a value starting with = stays text). The tab is created if it doesn't exist; if it does, what it held is replaced, which can't be undone: confirm with the user first. Needs the server's Google service account (Settings), and the sheet shared with its address as an editor. url and tab default to the table's last export, the tab to the table's name.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},

@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Play, Plus, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Megaphone, Play, Plus, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -31,6 +31,7 @@ import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, 
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
+import { SendDialog } from "./components/SendDialog.tsx";
 import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
 import { runStartToast } from "./lib/condition.ts";
 
@@ -61,6 +62,7 @@ export function App() {
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
@@ -212,6 +214,10 @@ export function App() {
         }
         if (e.type === "push" && e.push.status !== "running") {
           toastRef.current(`${e.push.crm === "salesforce" ? "Salesforce" : "HubSpot"} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
+          continue;
+        }
+        if (e.type === "send" && e.send.status !== "running") {
+          toastRef.current(e.send.summary, e.send.status === "failed" ? "error" : undefined);
           continue;
         }
         if (e.type !== "signal") continue;
@@ -483,6 +489,7 @@ export function App() {
                     { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
+                    { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
@@ -741,6 +748,23 @@ export function App() {
         />
       )}
       {creditsOpen && snap && <CreditsDialog credits={tableCredits} columns={snap.columns} providers={meta?.providers ?? []} onClose={() => setCreditsOpen(false)} />}
+      {sendOpen && snap && (
+        <SendDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          {...(selected.size > 0
+            ? { rowIds: [...selected], rowCount: selected.size, scopeLabel: `the ${selected.size} selected row${selected.size === 1 ? "" : "s"}` }
+            : filtered
+              ? { rowIds: viewRows.map((r) => r.id), rowCount: viewRows.length, scopeLabel: `the ${viewRows.length} row${viewRows.length === 1 ? "" : "s"} in view` }
+              : { rowIds: undefined, rowCount: snap.rows.length, scopeLabel: `all ${snap.rows.length} row${snap.rows.length === 1 ? "" : "s"}` })}
+          onStarted={(m) => toast(m)}
+          onClose={() => setSendOpen(false)}
+          onOpenSettings={() => {
+            setSendOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
       {crmOpen && snap && (
         <CrmDialog
           tableId={snap.table.id}

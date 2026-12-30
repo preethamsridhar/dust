@@ -1,4 +1,5 @@
 import type { DupPreview, MergeResult } from "./dedupe.ts";
+import type { Campaign, LeadField, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
 import type { FindCounts, FindProvider, FindRequest } from "./find.ts";
 import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
@@ -66,6 +67,8 @@ export interface Meta {
   signalWebhookSource: "settings" | "env" | null;
   /** The Postgres connection tables are exported to, without its password. */
   postgres?: { source: "settings" | "env" | null; target: string | null };
+  /** Sending tools rows can be added to as campaign leads, and whether a key is set (never the key). */
+  sending?: { id: string; name: string; description: string; keyEnv: string; signupUrl: string; keySource: "settings" | "env" | null }[];
   /** The Google service account Sheets exports use: its address, never its key. */
   google?: { source: "settings" | "env" | null; email: string | null };
   auth: boolean;
@@ -162,6 +165,11 @@ export const api = {
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
   importSheet: (body: { url: string; tab?: string; name?: string }) => request<Table>("POST", "/tables/import/sheets", body),
   findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
+  sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
+  campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),
+  sendFields: (id: string) => request<Partial<Record<LeadField, string>>>("GET", `/tables/${id}/send/fields`),
+  lastSend: (id: string) => request<SendState | null>("GET", `/tables/${id}/send`),
+  send: (id: string, body: SendRequest) => request<SendState>("POST", `/tables/${id}/send`, body),
   find: (body: FindRequest) => request<FindCounts & { table: Table | null }>("POST", "/tables/find", body),
   sheetsInfo: (id: string) => request<SheetsInfo>("GET", `/tables/${id}/sheets`),
   exportToSheets: (id: string, body: { url?: string; tab?: string }) => request<SheetExportResult>("POST", `/tables/${id}/sheets/export`, body),

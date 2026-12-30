@@ -146,6 +146,8 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
               </div>,
             ),
       )}
+      <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Sending tools</h3>
+      {(meta.sending ?? []).map((t) => keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description} Send → Add to a campaign.`))}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Export</h3>
       {keyRow(
         "postgres",

@@ -69,6 +69,20 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     case "/_mx":
       // Every .example company in the demos takes mail, except Globex.
       return domain.includes("globex") ? json(res, 404, []) : json(res, 200, [{ exchange: `mx1.${q.get("domain")}`, priority: 10 }]);
+    // Smartlead: two campaigns; anyone at globex.example is already in one of them.
+    case "/server.smartlead.ai/api/v1/campaigns":
+      if (!q.get("api_key")) return json(res, 401, { error: "no key" });
+      return json(res, 200, [
+        { id: 42, name: "Q1 VP outreach", status: "ACTIVE" },
+        { id: 7, name: "Founders follow-up", status: "PAUSED" },
+      ]);
+    case "/server.smartlead.ai/api/v1/campaigns/42/leads":
+    case "/server.smartlead.ai/api/v1/campaigns/7/leads": {
+      if (!q.get("api_key")) return json(res, 401, { error: "no key" });
+      const leads = (JSON.parse(body || "{}") as { lead_list?: { email: string }[] }).lead_list ?? [];
+      const already = leads.filter((l) => l.email.endsWith("@globex.example")).length;
+      return json(res, 200, { ok: true, upload_count: leads.length - already, total_leads: leads.length, already_added_to_campaign: already });
+    }
     case "/api.hunter.io/v2/email-finder":
       return HUNTER[first]
         ? json(res, 200, { data: { email: `${first}@${domain}`, score: HUNTER[first], verification: { status: "valid" } } })

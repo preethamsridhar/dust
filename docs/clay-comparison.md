@@ -62,7 +62,7 @@ on **30 December 2026**.
 | --- | --- | --- | --- |
 | **Clay Sequencer** | Cold email sequences, inbox and domain buying, AI copy, reply routing | Flex (1,000 leads) and up | ⛔ Dust stops at clean data. Export to your sending tool |
 | **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | ❌ |
-| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 The AI column writes personalised copy, but getting leads into a sending tool takes a CSV export or an HTTP column that posts each row to its API. Built-in pushes are on the roadmap |
+| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 Send → Add to a campaign pushes rows to Smartlead, Instantly or Lemlist, matched by email, with AI-written copy as custom variables. Outreach and the other tools take a CSV export or an HTTP column |
 
 ## Platform
 
@@ -86,9 +86,9 @@ The gaps that matter most now are the ones behind Clay's most common uses, in th
 
 1. ~~**Find people and companies.**~~ Done: search Apollo or People Data Labs by title, industry, location,
    headcount and domains into a new table, with your own key; Dust still never resells data.
-2. **Push leads to sending tools.** Writing a personalised opener per lead and sending it to a campaign is one of
-   the most common Clay plays. Dust's AI column writes the copy; a Send menu push to Smartlead, Instantly, Lemlist
-   and Outreach (matched by email, like the CRM pushes) would close the loop. Sequencing itself stays out of scope.
+2. ~~**Push leads to sending tools.**~~ Done for Smartlead, Instantly and Lemlist: Send → Add to a campaign, matched
+   by email, with the AI column's copy as custom variables. Outreach (an OAuth app, not a key) is still to come;
+   sequencing itself stays out of scope.
 3. **Champion tracking.** When a job-change signal fires, add the person at their new company as a new row (or in
    a chosen table), with the new company's details enriched, so past buyers can be reached where they went.
 4. **Automatic CRM sync.** Keep a table and a HubSpot or Salesforce list in step on a schedule, instead of importing

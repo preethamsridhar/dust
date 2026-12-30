@@ -9,13 +9,15 @@ import (
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
 
-// Event is a server -> browser live update for one table. Type is signal, push, cell, run or reload.
+// Event is a server -> browser live update for one table. Type is signal, push, send, cell, run or reload.
 type Event struct {
 	Type string
 	// signal
 	Signal *core.SignalItem
 	// push
 	Push *core.CrmPushSummary
+	// send
+	Send *SendState
 	// cell
 	RowID string
 	Cell  *core.Cell
@@ -48,6 +50,11 @@ func (e Event) MarshalJSON() ([]byte, error) {
 			Type string               `json:"type"`
 			Push *core.CrmPushSummary `json:"push"`
 		}{e.Type, e.Push})
+	case "send":
+		return json.Marshal(struct {
+			Type string     `json:"type"`
+			Send *SendState `json:"send"`
+		}{e.Type, e.Send})
 	case "cell":
 		return json.Marshal(struct {
 			Type     string     `json:"type"`

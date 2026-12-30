@@ -40,6 +40,8 @@ type AppDeps struct {
 	DisableMCP bool
 	// AllowedHosts are extra host names /mcp answers without a token (besides localhost).
 	AllowedHosts []string
+	// Sender pushes rows to sending tools; nil makes one (main passes its own, to wait on at shutdown).
+	Sender *SendPusher
 	// Hooks takes rows POSTed to each table's webhook URL; nil turns webhooks off.
 	Hooks *InboundHooks
 	// CRM pushes rows to HubSpot or Salesforce; nil turns CRM push off.
@@ -176,7 +178,10 @@ func (a *app) reload(tableID, reason string) { a.Bus.Emit(tableID, Reload(reason
 
 // NewApp builds the HTTP server.
 func NewApp(d AppDeps) http.Handler {
-	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler}}
+	if d.Sender == nil {
+		d.Sender = &SendPusher{Store: d.Store, Settings: d.Settings, Bus: d.Bus, Runner: d.Runner}
+	}
+	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender}}
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -880,6 +885,7 @@ func NewApp(d AppDeps) http.Handler {
 	})
 
 	a.crmRoutes(api)
+	a.sendRoutes(api)
 	if !d.DisableMCP {
 		// Same token as /api; see mcp.go for the no-token rules.
 		mux.Handle("/mcp", MCPHandler(a.ops, d.Settings, d.Token, d.AllowedHosts))
