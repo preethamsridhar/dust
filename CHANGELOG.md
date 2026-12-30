@@ -63,6 +63,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The formula helper and Google Sheets from the command line and MCP:** `dust formula <table> "<description>"
+  [--add <name> | --column <formula column>]` shows Claude's formula and its first values and can add it;
+  `dust import-sheet <link>` and `dust export-sheet <table> [--url] [--tab]` move tables in and out of Google Sheets.
+  MCP gains `suggest_formula` (read-only; returns the formula as `add_column` takes it), `import_google_sheet` and
+  `export_to_google_sheet` (marked destructive, since it replaces the tab). The API, the CLI and MCP share one
+  implementation, and a cancelled MCP call now cancels its request to Claude or Google.
 - **Recorded demos in the README** of the AI formula helper and Google Sheets import and export: GIFs, and the
   full Playwright videos in `docs/videos`. `pnpm demo:record` re-records them against the built app and the
   browser tests' stand-ins for Claude and Google (now able to write domain, full-name and lead-score formulas

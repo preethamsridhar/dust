@@ -1,0 +1,98 @@
+package server
+
+// MCP tools for the formula helper and Google Sheets.
+
+import (
+	"context"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+)
+
+// formulaForMCP is a formula as add_column takes it: columns by name.
+func formulaForMCP(cfg core.ColumnConfig, columns []core.Column) map[string]any {
+	name := func(id string) string {
+		for _, c := range columns {
+			if c.ID == id {
+				return c.Name
+			}
+		}
+		return id
+	}
+	out := map[string]any{"op": cfg.Op}
+	if cfg.Source != "" {
+		out["source"] = name(cfg.Source)
+	}
+	if cfg.Template != "" {
+		out["template"] = cfg.Template
+	}
+	if cfg.Op == "score" {
+		rules := make([]map[string]any, len(cfg.ScoreRules))
+		for i, r := range cfg.ScoreRules {
+			rules[i] = map[string]any{"column": name(r.ColumnID), "test": r.Op, "points": r.Points}
+			if r.Value != "" {
+				rules[i]["value"] = r.Value
+			}
+		}
+		out["rules"] = rules
+	}
+	return out
+}
+
+func (m *mcpTools) suggestFormula(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	self := ""
+	if a.str("column") != "" {
+		col, _, err := m.column(t, a.str("column"))
+		if err != nil {
+			return nil, err
+		}
+		if col.Config.Type != "formula" {
+			return nil, toolErr("%s isn't a formula column: add a new column with add_column instead", col.Name)
+		}
+		self = col.ID
+	}
+	s, columns, err := m.ops.SuggestFormula(ctx, m.settings, t.ID, a.str("description"), self)
+	if err != nil {
+		return nil, err
+	}
+	preview := make([]map[string]any, len(s.Preview))
+	for i, p := range s.Preview {
+		preview[i] = map[string]any{"row": p.RowID, "value": p.Value}
+	}
+	return map[string]any{"formula": formulaForMCP(s.Config, columns), "explanation": s.Explanation, "preview": preview, "tries": s.Tries}, nil
+}
+
+func (m *mcpTools) importGoogleSheet(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.ops.ImportSheet(ctx, m.settings, a.str("url"), a.str("tab"), a.str("name"))
+	if err != nil {
+		return nil, err
+	}
+	columns, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(columns))
+	for i, c := range columns {
+		names[i] = c.Name
+	}
+	rows := 0
+	if t.RowCount != nil {
+		rows = *t.RowCount
+	}
+	return map[string]any{"table_id": t.ID, "table": t.Name, "rows": rows, "columns": names}, nil
+}
+
+func (m *mcpTools) exportToGoogleSheet(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	res, err := m.ops.ExportSheet(ctx, m.settings, t, a.str("url"), a.str("tab"))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"tab": res.Tab, "rows": res.Rows, "created": res.Created, "shared_with": res.SharedWith}, nil
+}

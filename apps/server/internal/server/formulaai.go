@@ -60,39 +60,49 @@ func (a *app) suggestFormula(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	description, _ := body["description"].(string)
-	description = strings.TrimSpace(description)
-	if description == "" {
-		return httpErr(400, "describe the formula, e.g. \"the domain of the Website column\"")
+	self, _ := body["columnId"].(string)
+	if self != "" {
+		if c, _ := a.Store.GetColumn(self); c == nil || c.TableID != t.ID {
+			return httpErr(400, "columnId: no such column in this table")
+		}
 	}
-	if len([]rune(description)) > maxFormulaDescription {
-		return httpErr(400, "a description has 1,000 characters at most")
-	}
-	all, err := a.Store.ListColumns(t.ID)
+	s, _, err := a.ops.SuggestFormula(r.Context(), a.Settings, t.ID, description, self)
 	if err != nil {
 		return err
 	}
-	// When a formula column is being edited, the formula can't read that column.
-	self, _ := body["columnId"].(string)
-	columns := make([]core.Column, 0, len(all))
-	found := self == ""
-	for _, c := range all {
-		if c.ID == self {
-			found = true
-			continue
-		}
-		columns = append(columns, c)
+	return WriteJSON(w, 200, s)
+}
+
+// SuggestFormula asks Claude for a formula described in words and checks it like a saved one:
+// once more with the problem when it doesn't check out, then an error (422). self is the column
+// whose formula is being rewritten, left out of the columns the formula may read. It returns the
+// columns the formula was checked against, so callers can name them.
+func (d *Ops) SuggestFormula(ctx context.Context, settings *Settings, tableID, description, self string) (FormulaSuggestion, []core.Column, error) {
+	description = strings.TrimSpace(description)
+	if description == "" {
+		return FormulaSuggestion{}, nil, httpErr(400, "describe the formula, e.g. \"the domain of the Website column\"")
 	}
-	if !found {
-		return httpErr(400, "columnId: no such column in this table")
+	if len([]rune(description)) > maxFormulaDescription {
+		return FormulaSuggestion{}, nil, httpErr(400, "a description has 1,000 characters at most")
 	}
-	if a.Runner.o.MakeResearcher == nil {
-		return httpErr(503, "AI is off on this server")
-	}
-	researcher, err := a.Runner.o.MakeResearcher(a.Settings.AnthropicKey())
+	all, err := d.Store.ListColumns(tableID)
 	if err != nil {
-		return httpErr(502, "%s (%s)", NoKeyMessage, err.Error())
+		return FormulaSuggestion{}, nil, err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	columns := make([]core.Column, 0, len(all))
+	for _, c := range all {
+		if c.ID != self {
+			columns = append(columns, c)
+		}
+	}
+	if d.Runner.o.MakeResearcher == nil {
+		return FormulaSuggestion{}, nil, httpErr(503, "AI is off on this server")
+	}
+	researcher, err := d.Runner.o.MakeResearcher(settings.AnthropicKey())
+	if err != nil {
+		return FormulaSuggestion{}, nil, httpErr(502, "%s (%s)", NoKeyMessage, err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
 	names := make([]string, len(columns))
@@ -107,18 +117,18 @@ func (a *app) suggestFormula(w http.ResponseWriter, r *http.Request) error {
 		if problem != "" {
 			ask += "\n\nYour last answer didn't work: " + problem + ". Answer again with a formula that fixes it."
 		}
-		res, err := researcher.Research(ctx, ResearchRequest{Prompt: ask, System: formulaGuide, Model: a.Settings.AIModel()})
+		res, err := researcher.Research(ctx, ResearchRequest{Prompt: ask, System: formulaGuide, Model: settings.AIModel()})
 		if err != nil {
-			return httpErr(502, "%s", err.Error())
+			return FormulaSuggestion{}, nil, httpErr(502, "%s", err.Error())
 		}
 		cfg, explanation, err := readFormula(res.Text, columns)
 		if err != nil {
 			problem = err.Error()
 			continue
 		}
-		rows, err := a.Store.ListRows(t.ID)
+		rows, err := d.Store.ListRows(tableID)
 		if err != nil {
-			return err
+			return FormulaSuggestion{}, nil, err
 		}
 		preview := []FormulaPreview{}
 		for _, row := range rows[:min(len(rows), formulaPreviewRows)] {
@@ -129,9 +139,9 @@ func (a *app) suggestFormula(w http.ResponseWriter, r *http.Request) error {
 			}
 			preview = append(preview, FormulaPreview{RowID: row.ID, Value: value})
 		}
-		return WriteJSON(w, 200, FormulaSuggestion{Config: cfg, Explanation: explanation, Preview: preview, Tries: try})
+		return FormulaSuggestion{Config: cfg, Explanation: explanation, Preview: preview, Tries: try}, columns, nil
 	}
-	return httpErr(422, "Couldn't turn that into a formula (%s). Try describing it differently, naming the columns to use.", problem)
+	return FormulaSuggestion{}, nil, httpErr(422, "Couldn't turn that into a formula (%s). Try describing it differently, naming the columns to use.", problem)
 }
 
 // readFormula reads Claude's answer: the JSON object in it, with columns named by name (any

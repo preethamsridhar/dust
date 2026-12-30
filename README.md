@@ -165,7 +165,8 @@ In the column dialog, pick *Formula* and type what you want (*full name*, *the d
 at companies over 500 people higher*) and press *Write it*. Claude writes the formula with your Anthropic key,
 then Dust checks it exactly as it would a formula you wrote (every column it names must exist; anything wrong goes
 back to Claude once, with what was wrong) and shows what it gives on your first rows. *Use this formula* fills the
-form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`.
+form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`; also
+`dust formula Leads "their full name" --add "Full name"` and the MCP tool `suggest_formula`.
 
 <p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="docs/images/demo-formula-helper.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-formula-helper.webm">Full-quality video</a></sub></p>
@@ -177,7 +178,9 @@ add a Google service account: create one in Google Cloud, enable the Google Shee
 and paste the file in Settings (or set `DUST_GOOGLE_SERVICE_ACCOUNT`). Share the sheet with the service account's
 address, and *Send → Export to Google Sheets* writes the table into a tab: created if it doesn't exist, replaced if it
 does, values kept as text so nothing turns into a formula. Dust remembers the sheet and tab for the next export.
-API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{id}/sheets/export {url?, tab?}`.
+API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{id}/sheets/export {url?, tab?}`; also
+`dust import-sheet <link>`, `dust export-sheet <table> --url <link>` and the MCP tools `import_google_sheet` and
+`export_to_google_sheet`.
 
 <p align="center"><img alt="A sheet of leads imported from its link, then the scored table exported into a new tab of the sheet, Domain and Score columns included" src="docs/images/demo-google-sheets.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins for Claude and Google, with fictional people (<code>pnpm demo:record</code>). <a href="docs/videos/demo-google-sheets.webm">Full-quality video</a></sub></p>
@@ -359,6 +362,9 @@ dust run "Q3 leads" "Work email"                 # runs the column and waits for
 dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
+dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
+dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
+dust export-sheet Leads --url "https://docs.google.com/spreadsheets/d/…/edit" --tab Scored
 dust tables                                      # id, name, rows
 ```
 
@@ -386,6 +392,9 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `create_table`, `write_rows`, `update_cell` | Make a table, add rows or update them by a key column (blanks never clear a value), fix one cell |
 | `list_enrichments`, `add_column` | What can run, which providers have keys and the AI prompt presets; add a formula, enrichment, AI or HTTP column |
 | `run_column`, `run_status` | Run a column on empty, all or failed cells, wait for it, and report filled / empty / failed |
+| `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
+| `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
+| `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or

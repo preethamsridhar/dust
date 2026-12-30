@@ -48,7 +48,9 @@ with web search) and http (calls an API per row).
 
 Typical flow: list_tables -> describe_table -> read_rows. To fill a table, use write_rows (upsert with
 match_on). To enrich, list_enrichments shows what can run and which providers have keys, add_column
-creates the column, run_column runs it and waits for the result.
+creates the column, run_column runs it and waits for the result. suggest_formula writes a formula
+from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
+tables in and out of Google Sheets.
 
 Running enrichment, AI or HTTP columns calls outside services and can spend the user's provider
 credits: check with the user before running a column on many rows. Tables and columns are referred
@@ -161,7 +163,8 @@ const tableProp = `"table": {"type": "string", "description": "Table name (case-
 func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "dust", Version: mcpVersion}, &mcp.ServerOptions{Instructions: mcpInstructions})
 	m := &mcpTools{ops, settings}
-	add := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(a args, raw *core.JNode) (any, error)) {
+	// addCtx adds a tool whose work takes the call's context (cancelled when the client gives up).
+	addCtx := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(ctx context.Context, a args, raw *core.JNode) (any, error)) {
 		var s jsonschema.Schema
 		if err := json.Unmarshal([]byte(`{"type": "object", "properties": {`+schema+`}}`), &s); err != nil {
 			panic(fmt.Errorf("%s: schema: %w", name, err))
@@ -190,7 +193,7 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			}
 			// The arguments as sent, keeping key order (rows' fields become columns in that order).
 			tree, _ := core.ParseJSON(rawArgs)
-			out, err := run(a, tree)
+			out, err := run(ctx, a, tree)
 			if err != nil {
 				return fail(err.Error())
 			}
@@ -202,6 +205,10 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			_ = json.Unmarshal(text, &structured)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: structured}, nil
 		})
+	}
+
+	add := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(a args, raw *core.JNode) (any, error)) {
+		addCtx(name, title, desc, ann, schema, func(_ context.Context, a args, raw *core.JNode) (any, error) { return run(a, raw) })
 	}
 
 	// ------------------------------------------------------------------ read
@@ -296,6 +303,22 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"Merges the duplicates find_duplicates found by the same columns: in each group the first row is kept, its empty cells are filled from the others, and the others are deleted. Values in conflict are dropped from the deleted rows. This deletes rows and can't be undone: show the user find_duplicates' result and confirm first.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(false)},
 		tableProp+`, "columns": {"type": "array", "minItems": 1, "items": {"type": "string"}}`, m.mergeDuplicates)
+	addCtx("suggest_formula", "Write a formula from a description",
+		"Asks Claude (the server's Anthropic key) for a formula column described in plain words, such as \"full name\", \"the domain of their email\" or \"score VPs at big companies higher\", and checks it like a saved formula: if it doesn't check out, Claude gets one more try with the problem. Returns the formula in the shape add_column takes (columns by name), what it does in a sentence, and its values on the first 5 rows. Changes nothing: show the user the explanation and preview, then pass formula to add_column with type formula. With column, it rewrites that formula column's formula, which then can't read the column itself.",
+		&mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "description": {"type": "string", "minLength": 1, "maxLength": 1000, "description": "What the formula should give, in plain words"},
+		"column": {"type": "string", "description": "A formula column whose formula this rewrites (left out of what the formula may read)"}`, m.suggestFormula)
+	addCtx("import_google_sheet", "Import a Google Sheet",
+		"Makes a new table from a Google Sheet's tab, its first row becoming the column names. The url is the sheet's link (the tab open in it is the one read) or its id. A sheet shared with anyone with the link needs no setup; a private one must be shared with the server's Google service account (Settings). With a service account, tab picks a tab by name. Returns the new table's id and name, its rows and columns.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		`"url": {"type": "string", "description": "The Google Sheet's link, e.g. https://docs.google.com/spreadsheets/d/.../edit#gid=0"},
+		"tab": {"type": "string", "description": "A tab by name (needs a service account); default: the link's tab"},
+		"name": {"type": "string", "description": "The new table's name; default: the tab's name"}`, m.importGoogleSheet)
+	addCtx("export_to_google_sheet", "Export a table to a Google Sheet",
+		"Writes every row of a table into a tab of a Google Sheet, column names first, as plain values (a value starting with = stays text). The tab is created if it doesn't exist; if it does, what it held is replaced, which can't be undone: confirm with the user first. Needs the server's Google service account (Settings), and the sheet shared with its address as an editor. url and tab default to the table's last export, the tab to the table's name.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "url": {"type": "string", "description": "The Google Sheet's link; default: where the table was last exported"},
+		"tab": {"type": "string", "maxLength": 100, "description": "The tab to write; default: the last export's, else the table's name"}`, m.exportToGoogleSheet)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},

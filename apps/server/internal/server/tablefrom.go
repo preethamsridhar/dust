@@ -8,11 +8,11 @@ import (
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
-// tableFromRows creates a table of text columns from a header and rows, in one transaction (a
+// TableFromRows creates a table of text columns from a header and rows, in one transaction (a
 // CSV file or a Google Sheet). Blank headers become "Column N" and repeated ones get " (2)".
-func (a *app) tableFromRows(name string, header []string, data [][]string) (core.Table, error) {
+func (d *Ops) TableFromRows(name string, header []string, data [][]string) (core.Table, error) {
 	var t core.Table
-	err := a.Store.Tx(func(tx *store.Store) error {
+	err := d.Store.Tx(func(tx *store.Store) error {
 		var err error
 		if t, err = tx.CreateTable(name); err != nil {
 			return err

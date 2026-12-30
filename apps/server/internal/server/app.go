@@ -291,7 +291,7 @@ func NewApp(d AppDeps) http.Handler {
 		if name == "" {
 			name = "Imported table"
 		}
-		t, err := a.tableFromRows(name, header, data)
+		t, err := a.ops.TableFromRows(name, header, data)
 		if err != nil {
 			return err
 		}

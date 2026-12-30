@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -27,12 +28,15 @@ type mcpEnv struct {
 	store   *store.Store
 	mu      sync.Mutex
 	prompts []string
+	// aiReply, when set, is what the stub Claude answers (the formula helper's tests).
+	aiReply func(ResearchRequest) (string, error)
 }
 
 type mcpOpts struct {
 	token        string
 	allowedHosts []string
 	off          bool
+	env          map[string]string // more server settings, e.g. a stand-in Google
 }
 
 type stubResearcher struct{ e *mcpEnv }
@@ -40,14 +44,21 @@ type stubResearcher struct{ e *mcpEnv }
 func (s stubResearcher) Research(_ context.Context, req ResearchRequest) (ResearchResult, error) {
 	s.e.mu.Lock()
 	s.e.prompts = append(s.e.prompts, req.Prompt)
+	reply := s.e.aiReply
 	s.e.mu.Unlock()
+	if reply != nil {
+		text, err := reply(req)
+		return ResearchResult{Text: text}, err
+	}
 	words := strings.Fields(req.Prompt)
 	return ResearchResult{Text: "About " + words[len(words)-1], Sources: []string{"https://news.example/a"}}, nil
 }
 
 func newMCPEnv(t *testing.T, o mcpOpts) *mcpEnv {
 	s := memStore(t)
-	settings := NewSettings(s, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"})
+	env := map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"}
+	maps.Copy(env, o.env)
+	settings := NewSettings(s, env)
 	bus := NewEventBus()
 	e := &mcpEnv{t: t, store: s}
 	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, MakeResearcher: func(string) (Researcher, error) { return stubResearcher{e}, nil }})
@@ -192,7 +203,7 @@ func mustMatch(t *testing.T, what, got, pattern string) {
 	expectMatch(t, what, got, re(pattern))
 }
 
-var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates"}
+var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "export_to_google_sheet"}
 
 func TestMCP(t *testing.T) {
 	t.Run("MCP server > lists every tool, marks the read-only ones, and answers fast", func(t *testing.T) {
@@ -216,12 +227,12 @@ func TestMCP(t *testing.T) {
 		if !slices.Equal(names, want) {
 			t.Fatal(names)
 		}
-		for _, n := range []string{"list_tables", "describe_table", "read_rows", "get_cell", "list_enrichments", "run_status", "find_duplicates"} {
+		for _, n := range []string{"list_tables", "describe_table", "read_rows", "get_cell", "list_enrichments", "run_status", "find_duplicates", "suggest_formula"} {
 			if !byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should be read-only")
 			}
 		}
-		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column"} {
+		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "export_to_google_sheet"} {
 			if byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should not be read-only")
 			}
@@ -229,6 +240,16 @@ func TestMCP(t *testing.T) {
 		// Merging deletes rows: clients should confirm first.
 		if d := byName["merge_duplicates"].Annotations.DestructiveHint; byName["merge_duplicates"].Annotations.ReadOnlyHint || d == nil || !*d {
 			t.Fatal("merge_duplicates should be marked destructive")
+		}
+		// Exporting replaces what the tab held.
+		if d := byName["export_to_google_sheet"].Annotations.DestructiveHint; d == nil || !*d {
+			t.Fatal("export_to_google_sheet should be marked destructive")
+		}
+		// These reach Claude or Google.
+		for _, n := range []string{"suggest_formula", "import_google_sheet", "export_to_google_sheet"} {
+			if ow := byName[n].Annotations.OpenWorldHint; ow == nil || !*ow {
+				t.Fatal(n, "should be open-world")
+			}
 		}
 		// Running enrichments can spend provider credits: clients should ask before calling it.
 		if ow := byName["run_column"].Annotations.OpenWorldHint; ow == nil || !*ow {
