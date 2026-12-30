@@ -47,11 +47,48 @@ export function answer(body: Body) {
     return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: JSON.stringify(formula) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
   }
   const content: object[] = [];
+  const demo = process.env.FAKE_DEMO ? demoAnswer(prompt) : null;
+  if (demo) {
+    if (body.thinking?.display === "summarized") content.push({ type: "thinking", thinking: demo.thinking, signature: "fake" });
+    const citations = demo.source ? [{ type: "web_search_result_location", url: demo.source, title: "About", cited_text: demo.text, encrypted_index: "fake" }] : null;
+    content.push({ type: "text", text: demo.text, citations });
+    return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+  }
   if (body.thinking?.display === "summarized") {
     content.push({ type: "thinking", thinking: `The request: ${prompt}\n\nThe company's About page gives the year it was founded.`, signature: "fake" });
   }
   content.push({ type: "text", text: `Answer: ${prompt}` });
   return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+}
+
+// FAKE_DEMO=1: plausible answers about the demos' fictional companies, with web sources and a short
+// reasoning summary, so recorded AI columns read like real ones. The browser tests leave it off.
+const COMPANIES: Record<string, { name: string; does: string; recent: string; category: string; fit: string }> = {
+  acme: { name: "Acme", does: "Acme makes warehouse robots and sells them to mid-size retailers.", recent: "opening its Rotterdam fulfilment centre last month", category: "E-commerce", fit: "8 - mid-size B2B, sells to operations teams" },
+  globex: { name: "Globex", does: "Globex builds billing software for small energy and water utilities.", recent: "its new usage-based billing module", category: "SaaS", fit: "6 - B2B software, but under 50 employees" },
+  initech: { name: "Initech", does: "Initech sells expense-report software to finance teams at mid-size companies.", recent: "the expense-policy assistant it shipped in March", category: "Fintech", fit: "9 - B2B software, 800 staff, sells to finance teams" },
+  umbrella: { name: "Umbrella", does: "Umbrella runs clinical-trial logistics for biotech companies.", recent: "its cold-chain partnership announced this week", category: "Healthcare", fit: "4 - services, not software" },
+  hooli: { name: "Hooli", does: "Hooli makes search and cloud storage products for large enterprises.", recent: "moving its storage pricing to per-seat plans", category: "SaaS", fit: "5 - B2B software, but 2,500 employees" },
+};
+
+export function demoAnswer(prompt: string): { text: string; source?: string; thinking: string } | null {
+  const key = Object.keys(COMPANIES).find((k) => prompt.toLowerCase().includes(k));
+  const c = key ? COMPANIES[key]! : null;
+  const source = key ? `https://${key}.example/about` : undefined;
+  const title = /Classify the job title "([^"]+)"/.exec(prompt)?.[1];
+  if (title) {
+    const level = /^(CEO|CTO|CFO|COO|Chief)/i.test(title) ? "C-level" : /\bVP\b|Vice/i.test(title) ? "VP" : /Head|Director/i.test(title) ? "Director" : "Individual contributor";
+    return { text: level, thinking: `"${title}" is a ${level} title.` };
+  }
+  if (!c) return null;
+  if (/what .* does and who it sells to/i.test(prompt)) return { text: c.does, source, thinking: `${c.name}'s About page and recent news describe its product and customers.` };
+  if (/opening line of a cold email to (\w+)/i.test(prompt)) {
+    const who = /cold email to (\w+)/i.exec(prompt)![1];
+    return { text: `Congratulations on ${c.recent}, ${who}: I'd love to hear how it changes things for your team.`, source, thinking: `Searched ${c.name}'s news for something recent and specific: ${c.recent}.` };
+  }
+  if (/into exactly one of these categories/i.test(prompt)) return { text: c.category, source, thinking: `${c.does} That fits ${c.category} best.` };
+  if (/Score from 1 to 10/i.test(prompt)) return { text: c.fit, source, thinking: `Compared ${c.name}'s size and customers with the ideal customer described.` };
+  return { text: c.does, source, thinking: `Read ${c.name}'s About page.` };
 }
 
 if (import.meta.main) {

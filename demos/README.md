@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -59,7 +59,11 @@ see which provider found it, how confident it is, and what the run cost.
 ## 3. AI research columns
 
 An AI column from a ready-made prompt, filled with Claude and web search; open a cell to see the model's
-reasoning and its sources, and bring back an earlier prompt. *Recording coming next.*
+reasoning and its sources, and bring back an earlier prompt.
+
+<img alt="Two AI columns added from presets (a company summary and a personalised opener); every row fills, a cell shows its source and the model's reasoning, and a changed prompt is restored from its history" src="gifs/ai-columns.gif" width="860">
+
+[Full-quality video](videos/ai-columns.webm)
 
 ## 4. Call any API
 

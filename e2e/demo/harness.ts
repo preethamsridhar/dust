@@ -83,7 +83,7 @@ export async function columnIds(tableId: string): Promise<Record<string, string>
 /** Starts the stand-ins and Dust on a throwaway database, with demo keys for every provider. */
 export async function startStack() {
   writeFileSync(join(work, "sheet.json"), JSON.stringify({ "Prospects Q1": LEADS }));
-  start("node", ["fakes/fakeAnthropic.ts", String(ANTHROPIC)], { FAKE_DELAY_MS: "900" });
+  start("node", ["fakes/fakeAnthropic.ts", String(ANTHROPIC)], { FAKE_DELAY_MS: "900", FAKE_DEMO: "1" });
   start("node", ["fakes/fakeGoogle.ts", String(GOOGLE), join(work, "sheet.json")], { FAKE_DELAY_MS: "250" });
   start("node", ["fakes/fakeProviders.ts", String(PROVIDERS)], { FAKE_DELAY_MS: "350" });
   start("node", ["fakes/fakeHubspot.ts", String(HUBSPOT)]);

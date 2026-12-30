@@ -316,6 +316,58 @@ const waterfall: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, formulaHelper, googleSheets, cli, mcp];
+const aiColumns: Scene = {
+  name: "ai-columns",
+  async play(page) {
+    const table = await importTable("Accounts");
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+    await caption(page, "AI research columns: a Claude prompt per row, with web search");
+    await pause(page, 1000);
+    for (const preset of ["Summarise a company", "Personalised opener"]) {
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^AI research/ }));
+      if (preset === "Summarise a company") await caption(page, "Start from a ready-made prompt, filled in with this table's columns");
+      await click(page, dialog.getByRole("group", { name: "Presets" }).getByRole("button", { name: preset }));
+      await expect(dialog.getByLabel("Prompt")).toHaveValue(/\{\{/);
+      await moveTo(page, dialog.getByLabel("Prompt"));
+      await pause(page, 1800);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(dialog).toBeHidden();
+    }
+    await caption(page, "Every row researched in parallel");
+    await expect(cell(page, 1, 6)).toHaveText(/warehouse robots/);
+    await expect(cell(page, 1, 7)).toHaveText(/Ada/);
+    await pause(page, 1600);
+
+    await caption(page, "Open a cell: the answer, the sources it used, and the model's reasoning");
+    await click(page, cell(page, 3, 7));
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByLabel("Reasoning")).toBeVisible();
+    await expect(panel).toContainText("initech.example/about");
+    await pause(page, 3200);
+
+    await caption(page, "Change a prompt, and every earlier version is kept: restore one in a click");
+    await click(page, page.getByRole("button", { name: "Opener column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Edit column" }));
+    const edit = page.getByRole("dialog");
+    await edit.getByLabel("Prompt").fill("Write a two-line opener for {{First name}} at {{Website}}.");
+    await pause(page, 900);
+    await click(page, edit.getByRole("button", { name: "Save" }));
+    await expect(panel.getByText(/the column is on v2 now/)).toBeVisible();
+    await pause(page, 1000);
+    await click(page, panel.getByRole("button", { name: "Prompt history" }));
+    const history = page.getByRole("dialog", { name: "Prompt history for Opener" });
+    const versions = history.getByRole("list", { name: "Prompt versions" }).getByRole("listitem");
+    await expect(versions).toHaveCount(2);
+    await pause(page, 1800);
+    await click(page, versions.nth(1).getByRole("button", { name: "Restore v1" }));
+    await expect(page.getByText("Opener: prompt v1 restored as v3.")).toBeVisible();
+    await pause(page, 2200);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, formulaHelper, googleSheets, cli, mcp];
 
 
