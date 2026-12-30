@@ -28,6 +28,8 @@ describe("lead scores", () => {
     expect(checkScore([{ columnId: "e", op: "less_than", value: "many", points: "5" }])).toEqual({ error: "Rule 1 of the score: “many” isn't a number." });
     for (const points of ["", "0", "ten", "20000"])
       expect(checkScore([{ columnId: "t", op: "not_empty", value: "", points }])).toEqual({ error: "Rule 1 of the score: points are a number from -10,000 to 10,000, not 0." });
+    expect(checkScore([{ columnId: "t", op: "not_empty", value: "", points: "0.001" }])).toEqual({ error: "Rule 1 of the score: points have 2 decimals at most, like 2.5 or -0.25." });
+    expect(checkScore([{ columnId: "t", op: "not_empty", value: "", points: "-0.25" }])).toEqual({ rules: [{ columnId: "t", op: "not_empty", points: -0.25 }] });
   });
 
   it("sums the rules up in one line", () => {

@@ -22,6 +22,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Export to Google Sheets writes first and only then clears what's left of the tab's old content, so a failed
+  write never leaves the tab empty. A cell over Google's 50,000-character limit is reported (row and column)
+  before anything is sent.
+- Google Sheets errors are more precise: a Sheets API that's off on the key's project says to turn it on instead
+  of asking to share the sheet, a token Google revoked is replaced at once, and a link to a tab that no longer
+  exists says so instead of importing the first tab.
+- Importing a sheet or a CSV keeps values past the last header cell, in columns named "Column N"; they were
+  dropped before.
+- A lead score that reads a formula column to its right updates in the same edit; it showed the old value before.
+  Points have 2 decimals at most, and a score never reads "-0".
+- If saving recomputed formula cells together fails, they're saved one by one, so one bad cell doesn't lose them
+  all and dependent columns only run for cells that were saved.
+- The formula helper uses its own instructions for Claude (not the cell-filling ones, which could make it answer
+  "Not found"), and when editing a formula column it leaves that column out.
+- Pressing Enter twice in the Google Sheets, Postgres and formula helper dialogs sends one request, not two.
 - Deleting a table now also removes where it was last exported (Postgres and Google Sheets); those settings stayed
   behind before.
 - **Credit budgets hold with rows running in parallel:** paid provider calls of a column with a budget now go

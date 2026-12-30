@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import { checkSheetLink, sheetExportToast, type SheetsInfo } from "../lib/sheets.ts";
 import { timeAgo } from "../lib/signals.ts";
@@ -21,6 +21,7 @@ export function SheetsExportDialog({
   const [tab, setTab] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false); // Enter pressed twice sends one request
 
   useEffect(() => {
     let live = true;
@@ -41,7 +42,9 @@ export function SheetsExportDialog({
   const submit = async () => {
     const bad = checkSheetLink(link);
     if (bad) return setError(bad);
+    if (inFlight.current) return;
     if (!tab.trim()) return setError("Name the tab to write to.");
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -49,6 +52,7 @@ export function SheetsExportDialog({
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      inFlight.current = false;
       setBusy(false);
     }
   };

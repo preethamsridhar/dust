@@ -32,10 +32,14 @@ func TestFormulaHelper(t *testing.T) {
 			"preview":     []any{map[string]any{"value": "Ada Lovelace"}, map[string]any{"value": "Nobody Here"}, map[string]any{"value": "Grace"}},
 			"tries":       1,
 		})
-		// Claude was told the columns and the formulas Dust has, and the description.
+		// Claude was told the formulas Dust has (as its own instructions, not the cell-filling ones),
+		// the columns and the description.
 		p := e.prompts[0]
+		if !strings.HasPrefix(p.System, "You write formula columns") || strings.Contains(p.System, "Not found") {
+			t.Fatalf("system prompt:\n%s", p.System)
+		}
 		for _, want := range []string{`"First name"`, `"Website"`, "domain", "template", "score", "full name"} {
-			if !strings.Contains(p.Prompt, want) {
+			if !strings.Contains(p.System+p.Prompt, want) {
 				t.Fatalf("the prompt doesn't mention %s:\n%s", want, p.Prompt)
 			}
 		}
@@ -99,4 +103,28 @@ func TestFormulaHelper(t *testing.T) {
 			t.Fatal(res.status, res.text)
 		}
 	})
+}
+
+// Editing a formula column: the helper leaves that column out, so a formula can't read itself.
+func TestFormulaHelperLeavesOutTheColumnBeingEdited(t *testing.T) {
+	e := newAppEnv(t, "", map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"})
+	tb := e.importTable()
+	score := e.addColumn(tb.id, "Score", map[string]any{"type": "formula", "op": "score", "rules": []any{
+		map[string]any{"columnId": tb.col("Website"), "op": "not_empty", "points": 1},
+	}})
+	var prompts []string
+	e.aiReply = func(req ResearchRequest) (string, error) {
+		prompts = append(prompts, req.Prompt)
+		return `{"formula": {"op": "score", "rules": [{"column": "Score", "test": "not_empty", "points": 10}]}, "explanation": "x"}`, nil
+	}
+	res := e.call("POST", "/tables/"+tb.id+"/formula/suggest", map[string]any{"description": "10 if Score is filled", "columnId": score})
+	if res.status != 422 || !strings.Contains(res.text, `no column \"Score\"`) {
+		t.Fatal(res.status, res.text)
+	}
+	if strings.Contains(prompts[0], `"Score"`) {
+		t.Fatalf("the column being edited was offered:\n%s", prompts[0])
+	}
+	if res := e.call("POST", "/tables/"+tb.id+"/formula/suggest", map[string]any{"description": "x", "columnId": "col_nope"}); res.status != 400 {
+		t.Fatal(res.status, res.text)
+	}
 }

@@ -2,6 +2,7 @@ package gsheets
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -142,7 +143,7 @@ func TestSheets(t *testing.T) {
 		if got := f.Tab("Dust export"); len(got) != 3 || got[1][1] != rows[0][1] {
 			t.Fatal(got)
 		}
-		// Again, smaller: the tab is cleared first, so no old row is left below.
+		// Again, smaller: what is left of the old content is cleared after the write.
 		res, err = c.Write(ctx, SheetRef{ID: "sheet123"}, "Dust export", header, rows[:1])
 		if err != nil || res.Created || len(f.Tab("Dust export")) != 2 {
 			t.Fatal(res, err, f.Tab("Dust export"))
@@ -152,6 +153,84 @@ func TestSheets(t *testing.T) {
 			t.Fatal(err, f.Tab("Ada's leads"))
 		}
 		if _, err := (&Client{SheetsURL: c.SheetsURL}).Write(ctx, SheetRef{ID: "sheet123"}, "x", header, rows); err == nil || !strings.Contains(err.Error(), "needs a Google service account") {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestSheetsFailures(t *testing.T) {
+	ctx := context.Background()
+	header := []string{"Name", "Note"}
+
+	t.Run("a failed write leaves the tab as it was", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		c := client(t, f, true)
+		before := f.Tab("Leads")
+		f.Mu.Lock()
+		f.FailWrites = true
+		f.Mu.Unlock()
+		if _, err := c.Write(ctx, SheetRef{ID: "sheet123"}, "Leads", header, [][]string{{"x", "y"}}); err == nil || !strings.Contains(err.Error(), "50000 characters") {
+			t.Fatal(err)
+		}
+		if got := f.Tab("Leads"); len(got) != len(before) || got[1][0] != "Ada" {
+			t.Fatal("the tab was changed:", got)
+		}
+	})
+
+	t.Run("writing over a bigger tab leaves nothing of the old one", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		f.AddTab("Big", [][]string{{"a", "b", "c"}, {"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}})
+		c := client(t, f, true)
+		if _, err := c.Write(ctx, SheetRef{ID: "sheet123"}, "Big", header, [][]string{{"Ada", "hi"}}); err != nil {
+			t.Fatal(err)
+		}
+		got := f.Tab("Big")
+		if len(got) != 2 || len(got[0]) != 2 || got[1][1] != "hi" {
+			t.Fatal(got)
+		}
+	})
+
+	t.Run("a cell over Google's limit is refused before anything is sent", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		c := client(t, f, true)
+		start := time.Now()
+		_, err := c.Write(ctx, SheetRef{ID: "sheet123"}, "Leads", header, [][]string{{"Ada", "ok"}, {"Grace", strings.Repeat("é", 50_001)}})
+		testutil.Within(t, "checking a big cell", time.Since(start), 50*time.Millisecond)
+		var input *InputError
+		if !errors.As(err, &input) || !strings.Contains(err.Error(), `row 2, column "Note" has 50,001 characters`) {
+			t.Fatal(err)
+		}
+		if len(f.Calls) != 0 {
+			t.Fatal("called Google:", f.Calls)
+		}
+	})
+
+	t.Run("a Sheets API that's off says to turn it on", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		f.DisabledAPI = true
+		if _, _, err := client(t, f, true).Read(ctx, SheetRef{ID: "sheet123"}, ""); err == nil || !strings.Contains(err.Error(), "enable the Google Sheets API") {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("a revoked token is replaced once, at once", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		c := client(t, f, true)
+		if _, _, err := c.Read(ctx, SheetRef{ID: "sheet123"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.Revoke()
+		if _, _, err := c.Read(ctx, SheetRef{ID: "sheet123"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		if f.Tokens != 2 {
+			t.Fatal("tokens:", f.Tokens)
+		}
+	})
+
+	t.Run("a link to a tab that's gone says so", func(t *testing.T) {
+		f := gsheetsfake.New(t)
+		if _, _, err := client(t, f, true).Read(ctx, SheetRef{ID: "sheet123", Gid: "99"}, ""); err == nil || !strings.Contains(err.Error(), "the tab in that link isn't there anymore (tabs: Leads, Notes)") {
 			t.Fatal(err)
 		}
 	})

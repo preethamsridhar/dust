@@ -51,7 +51,11 @@ func DescribeRule(r CondRule, name string) string {
 
 // FormatPoints writes a score as people read it: 50, -15.5, never 1e+06.
 func FormatPoints(n float64) string {
-	return strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64)
+	v := math.Round(n*100) / 100
+	if v == 0 {
+		v = 0 // never "-0"
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
 // Score adds up the points of the rules the row passes, with every rule's part in order.

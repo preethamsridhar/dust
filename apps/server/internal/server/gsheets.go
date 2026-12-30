@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -170,6 +171,10 @@ func (a *app) exportSheet(w http.ResponseWriter, r *http.Request) error {
 	defer cancel()
 	res, err := c.Write(ctx, ref, tab, header, values)
 	if err != nil {
+		var input *gsheets.InputError
+		if errors.As(err, &input) {
+			return httpErr(400, "%s", err.Error())
+		}
 		return httpErr(502, "%s", err.Error())
 	}
 	saved, _ := json.Marshal(lastSheetExport{URL: strings.TrimSpace(link), Tab: res.Tab, Rows: res.Rows, At: time.Now().UTC().Format(time.RFC3339)})

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -22,6 +23,8 @@ type ResearchRequest struct {
 	Effort    string // low, medium, high or ""
 	// Reasoning asks for the model's summarized thinking, kept with the cell.
 	Reasoning bool
+	// System replaces the cell-filling instructions (the formula helper brings its own).
+	System string
 }
 
 // ResearchResult is the model's answer, the pages it cited and, when asked for, how it got there.
@@ -93,7 +96,7 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 	params := anthropic.BetaMessageNewParams{
 		Model:     anthropic.Model(req.Model),
 		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: researchSystem}},
+		System:    []anthropic.BetaTextBlockParam{{Text: cmp.Or(req.System, researchSystem)}},
 		// Retry a safety decline on another model instead of failing the cell.
 		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
 		Fallbacks: anthropic.BetaFallbacksParamUnion{OfDefault: constant.ValueOf[constant.Default]()},

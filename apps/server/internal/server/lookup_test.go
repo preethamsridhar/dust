@@ -235,3 +235,14 @@ func TestLookupKeyIgnoresSpaces(t *testing.T) {
 	})
 	testutil.Within(t, "100,000 lookup keys", took, 150*time.Millisecond)
 }
+
+// rowOf is the id of the row with that first name.
+func (e *appEnv) rowOf(tb imported, first string) string {
+	for _, r := range must(e.store.ListRows(tb.id)) {
+		if c := r.Cells[tb.col("First name")]; c.Str() == first {
+			return r.ID
+		}
+	}
+	e.t.Fatal("no row", first)
+	return ""
+}

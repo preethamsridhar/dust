@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type PgExportInfo } from "../lib/api.ts";
 import { exportSummary, parseTarget, targetText } from "../lib/pgexport.ts";
 import { timeAgo } from "../lib/signals.ts";
@@ -20,6 +20,7 @@ export function PostgresDialog({
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false); // Enter pressed twice sends one export
 
   useEffect(() => {
     let live = true;
@@ -39,6 +40,8 @@ export function PostgresDialog({
   const submit = async () => {
     const t = parseTarget(target);
     if ("error" in t) return setError(t.error);
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -46,6 +49,7 @@ export function PostgresDialog({
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      inFlight.current = false;
       setBusy(false);
     }
   };

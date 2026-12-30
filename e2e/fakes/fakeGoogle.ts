@@ -38,6 +38,21 @@ createServer(async (req, res) => {
     tabs.set((JSON.parse(body) as { requests: { addSheet: { properties: { title: string } } }[] }).requests[0]!.addSheet.properties.title, []);
     return json(res, 200, {});
   }
+  if (rest === "/values:batchClear") {
+    // 'Tab'!A<n>:ZZZ clears rows from n down; 'Tab'!<col>1:ZZZ clears columns from col on.
+    for (const range of (JSON.parse(body) as { ranges: string[] }).ranges) {
+      const [name, cells] = range.split("!") as [string, string];
+      const grid = tabs.get(tabOf(name)) ?? [];
+      const rows = /^A(\d+):ZZZ$/.exec(cells);
+      const cols = /^([A-Z]+)1:ZZZ$/.exec(cells);
+      if (rows) grid.length = Math.min(grid.length, Number(rows[1]) - 1);
+      if (cols) {
+        const col = [...cols[1]!].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+        for (const row of grid) row.length = Math.min(row.length, col - 1);
+      }
+    }
+    return json(res, 200, {});
+  }
   if (rest.startsWith("/values/")) {
     const a1 = rest.slice("/values/".length);
     const tab = tabOf(a1.replace(/:clear$/, ""));
@@ -45,7 +60,9 @@ createServer(async (req, res) => {
     if (a1.endsWith(":clear")) return tabs.set(tab, []), json(res, 200, {});
     if (req.method === "GET") return json(res, 200, { values: tabs.get(tab) });
     if (req.method === "PUT" && url.searchParams.get("valueInputOption") === "RAW") {
-      tabs.set(tab, (JSON.parse(body) as { values: string[][] }).values);
+      // Written over the tab from A1, keeping what lies outside, as Google does.
+      const grid = tabs.get(tab)!;
+      (JSON.parse(body) as { values: string[][] }).values.forEach((row, i) => row.forEach((v, j) => ((grid[i] ??= [])[j] = v)));
       return json(res, 200, {});
     }
   }

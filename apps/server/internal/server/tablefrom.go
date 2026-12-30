@@ -17,6 +17,13 @@ func (a *app) tableFromRows(name string, header []string, data [][]string) (core
 		if t, err = tx.CreateTable(name); err != nil {
 			return err
 		}
+		// Rows can be wider than the header (Google drops a header's empty cells at its end): every
+		// column with data gets one, named "Column N" when its header is empty.
+		for _, row := range data {
+			for len(header) < len(row) {
+				header = append(header, "")
+			}
+		}
 		seen := map[string]int{}
 		cols := make([]core.Column, len(header))
 		for i, h := range header {

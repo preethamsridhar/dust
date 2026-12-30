@@ -512,37 +512,56 @@ func (r *Runner) RecomputeFormulas(tableID string, rowIDs []string) map[string]b
 	}
 	var writes []formulaWrite
 	for _, row := range r.rows(tableID, rowIDs) {
-		for _, col := range formulas {
-			if col.Config.Op == "score" {
-				// A score always has a value, and its cell says which rules counted.
-				total, parts := core.Score(col.Config.ScoreRules, columns, row)
-				value := core.FormatPoints(total)
-				if prev, had := row.Cells[col.ID]; had && prev.Str() == value && prev.Meta != nil && slices.Equal(prev.Meta.Score, parts) {
-					continue
+		// A formula can read another formula (a score often does), to its left or right: go over
+		// the row again until nothing changes, so the order of the columns doesn't matter. Values
+		// that feed each other in a loop stop after one pass per formula.
+		final := map[string]core.Cell{}
+		for pass := 0; pass <= len(formulas); pass++ {
+			moved := false
+			for _, col := range formulas {
+				if cell, ok := formulaCell(col, columns, row); ok {
+					row.Cells[col.ID] = cell // later formulas in this row read it
+					final[col.ID] = cell
+					moved = true
 				}
-				cell := core.Cell{Value: &value, Status: "done", Meta: &core.CellMeta{Provider: "score", Score: parts}}
-				row.Cells[col.ID] = cell
+			}
+			if !moved {
+				break
+			}
+		}
+		for _, col := range formulas {
+			if cell, ok := final[col.ID]; ok {
 				writes = append(writes, formulaWrite{row.ID, col.ID, cell})
-				changed[col.ID] = true
-				continue
 			}
-			value := core.EvaluateFormula(col.Config, columns, row)
-			// Unchanged: skip. A missing cell is always written, as the TypeScript server did.
-			if prev, had := row.Cells[col.ID]; had && (value == "" && prev.Value == nil || value != "" && prev.Str() == value) {
-				continue
-			}
-			cell := core.Cell{Status: "empty"}
-			if value != "" {
-				v := value
-				cell = core.Cell{Value: &v, Status: "done"}
-			}
-			row.Cells[col.ID] = cell // later formulas in this row can read it
-			writes = append(writes, formulaWrite{row.ID, col.ID, cell})
-			changed[col.ID] = true
 		}
 	}
-	r.saveFormulas(tableID, writes)
+	for _, w := range r.saveFormulas(tableID, writes) {
+		changed[w.columnID] = true
+	}
 	return changed
+}
+
+// formulaCell is a formula column's new cell in the row, and false when it hasn't changed.
+func formulaCell(col core.Column, columns []core.Column, row core.Row) (core.Cell, bool) {
+	prev, had := row.Cells[col.ID]
+	if col.Config.Op == "score" {
+		// A score always has a value, and its cell says which rules counted.
+		total, parts := core.Score(col.Config.ScoreRules, columns, row)
+		value := core.FormatPoints(total)
+		if had && prev.Str() == value && prev.Meta != nil && slices.Equal(prev.Meta.Score, parts) {
+			return core.Cell{}, false
+		}
+		return core.Cell{Value: &value, Status: "done", Meta: &core.CellMeta{Provider: "score", Score: parts}}, true
+	}
+	value := core.EvaluateFormula(col.Config, columns, row)
+	// Unchanged: skip. A missing cell is always written, as the TypeScript server did.
+	if had && (value == "" && prev.Value == nil || value != "" && prev.Str() == value) {
+		return core.Cell{}, false
+	}
+	if value == "" {
+		return core.Cell{Status: "empty"}, true
+	}
+	return core.Cell{Value: &value, Status: "done"}, true
 }
 
 // ErrColumnBusy is returned when a column is already running.
@@ -1134,11 +1153,13 @@ type formulaWrite struct {
 	cell            core.Cell
 }
 
-// saveFormulas saves recomputed formula cells in one transaction, then tells open tabs.
-func (r *Runner) saveFormulas(tableID string, writes []formulaWrite) {
+// saveFormulas saves recomputed formula cells in one transaction, then tells open tabs. It returns
+// the writes that were saved.
+func (r *Runner) saveFormulas(tableID string, writes []formulaWrite) []formulaWrite {
 	if len(writes) == 0 {
-		return
+		return nil
 	}
+	saved := writes
 	err := r.o.Store.Tx(func(tx *store.Store) error {
 		for _, w := range writes {
 			if err := tx.SetCell(w.rowID, w.columnID, w.cell); err != nil {
@@ -1148,11 +1169,20 @@ func (r *Runner) saveFormulas(tableID string, writes []formulaWrite) {
 		return nil
 	})
 	if err != nil {
-		log.Printf("saving formula cells in %s: %v", tableID, err)
-		return
+		// One bad write mustn't lose them all: save them one by one, keeping those that work.
+		log.Printf("saving formula cells in %s: %v; saving them one by one", tableID, err)
+		saved = nil
+		for _, w := range writes {
+			if err := r.o.Store.SetCell(w.rowID, w.columnID, w.cell); err != nil {
+				log.Printf("saving formula cell %s/%s: %v", w.rowID, w.columnID, err)
+				continue
+			}
+			saved = append(saved, w)
+		}
 	}
-	for _, w := range writes {
+	for _, w := range saved {
 		c := w.cell
 		r.emit(tableID, Event{Type: "cell", RowID: w.rowID, ColumnID: w.columnID, Cell: &c})
 	}
+	return saved
 }

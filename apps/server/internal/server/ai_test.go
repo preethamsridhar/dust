@@ -119,6 +119,20 @@ func TestClaudeResearcher(t *testing.T) {
 		t.Fatal(bodies[1])
 	}
 
+	// The cell-filling instructions, unless the request brings its own.
+	if !strings.Contains(path(first, "system", 0, "text").(string), "one cell") {
+		t.Fatal(first["system"])
+	}
+	mu.Lock()
+	bodies = nil
+	mu.Unlock()
+	if _, err := r.Research(context.Background(), ResearchRequest{Prompt: "x", System: "You write formulas.", Model: "claude-opus-5-5"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := path(bodies[0], "system", 0, "text"); got != "You write formulas." {
+		t.Fatal(got)
+	}
+
 	status = 401
 	if _, err := r.Research(context.Background(), ResearchRequest{Prompt: "x", Model: "claude-opus-5-5"}); err == nil || !strings.Contains(err.Error(), "rejected the API key") {
 		t.Fatal(err)

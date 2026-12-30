@@ -1,26 +1,30 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import { previewLine, type FormulaSuggestion } from "../lib/formulaHelper.ts";
 import { Loader2, Wand2 } from "./icons.tsx";
 import { Button, cx, ErrorText, inputClass } from "./ui.tsx";
 
 /** "Describe it": Claude writes the formula, the server checks it, and it shows what it gives before it's used. */
-export function FormulaHelper({ tableId, onUse }: { tableId: string; onUse: (s: FormulaSuggestion) => void }) {
+export function FormulaHelper({ tableId, columnId, onUse }: { tableId: string; columnId?: string; onUse: (s: FormulaSuggestion) => void }) {
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<FormulaSuggestion | null>(null);
+  const inFlight = useRef(false); // Enter pressed twice sends one request
 
   const write = async () => {
     if (!description.trim()) return setError("Describe the formula first, e.g. “the domain of the Website column”.");
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     setSuggestion(null);
     try {
-      setSuggestion(await api.suggestFormula(tableId, description));
+      setSuggestion(await api.suggestFormula(tableId, description, columnId));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };

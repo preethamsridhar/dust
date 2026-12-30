@@ -495,6 +495,9 @@ func scoreOf(v any, ids map[string]bool, self string) ([]core.ScoreRule, error) 
 		if math.Abs(points) > core.MaxScorePoints {
 			return nil, errors.New("points are between -10,000 and 10,000")
 		}
+		if cents := points * 100; math.Abs(cents-math.Round(cents)) > 1e-6 {
+			return nil, errors.New("points have 2 decimals at most, like 2.5 or -0.25")
+		}
 		out = append(out, core.ScoreRule{CondRule: rule, Points: points})
 	}
 	return out, nil

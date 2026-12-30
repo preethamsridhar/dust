@@ -3,13 +3,14 @@
 // a summarized-thinking block, as Claude does with display "summarized".
 import { createServer } from "node:http";
 
-type Body = { messages?: { content?: { type: string; text?: string }[] | string }[]; thinking?: { type: string; display?: string } };
+type Body = { system?: { text?: string }[] | string; messages?: { content?: { type: string; text?: string }[] | string }[]; thinking?: { type: string; display?: string } };
 
 export function answer(body: Body) {
   const first = body.messages?.[0]?.content;
   const prompt = typeof first === "string" ? first : (first?.find((b) => b.type === "text")?.text ?? "");
   // The formula helper: a formula as JSON, for the few descriptions the tests use.
-  if (prompt.startsWith("You write formula columns for Dust")) {
+  const system = typeof body.system === "string" ? body.system : (body.system?.map((b) => b.text ?? "").join("") ?? "");
+  if (system.startsWith("You write formula columns for Dust")) {
     const wanted = prompt.split("The formula wanted: ")[1] ?? "";
     const formula = /full name/i.test(wanted)
       ? { formula: { op: "template", template: "{{First name}} {{Last name}}" }, explanation: "Joins the first and last name." }

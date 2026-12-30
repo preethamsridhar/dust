@@ -67,9 +67,23 @@ func (a *app) suggestFormula(w http.ResponseWriter, r *http.Request) error {
 	if len([]rune(description)) > maxFormulaDescription {
 		return httpErr(400, "a description has 1,000 characters at most")
 	}
-	columns, err := a.Store.ListColumns(t.ID)
+	all, err := a.Store.ListColumns(t.ID)
 	if err != nil {
 		return err
+	}
+	// When a formula column is being edited, the formula can't read that column.
+	self, _ := body["columnId"].(string)
+	columns := make([]core.Column, 0, len(all))
+	found := self == ""
+	for _, c := range all {
+		if c.ID == self {
+			found = true
+			continue
+		}
+		columns = append(columns, c)
+	}
+	if !found {
+		return httpErr(400, "columnId: no such column in this table")
 	}
 	if a.Runner.o.MakeResearcher == nil {
 		return httpErr(503, "AI is off on this server")
@@ -86,14 +100,14 @@ func (a *app) suggestFormula(w http.ResponseWriter, r *http.Request) error {
 		quoted, _ := json.Marshal(c.Name) // a string always marshals
 		names[i] = string(quoted)
 	}
-	prompt := formulaGuide + "\n\nThe table's columns: " + strings.Join(names, ", ") + "\n\nThe formula wanted: " + description
+	prompt := "The table's columns: " + strings.Join(names, ", ") + "\n\nThe formula wanted: " + description
 	var problem string
 	for try := 1; try <= formulaTries; try++ {
 		ask := prompt
 		if problem != "" {
 			ask += "\n\nYour last answer didn't work: " + problem + ". Answer again with a formula that fixes it."
 		}
-		res, err := researcher.Research(ctx, ResearchRequest{Prompt: ask, Model: a.Settings.AIModel()})
+		res, err := researcher.Research(ctx, ResearchRequest{Prompt: ask, System: formulaGuide, Model: a.Settings.AIModel()})
 		if err != nil {
 			return httpErr(502, "%s", err.Error())
 		}

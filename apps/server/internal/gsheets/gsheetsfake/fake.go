@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -53,11 +55,22 @@ type Google struct {
 	Shared bool // the service account can open it
 	Tokens int
 	Calls  []string
+
+	FailWrites  bool // writing values fails (as for a cell over Google's limit)
+	DisabledAPI bool // the Sheets API is off on the key's project
+	valid       map[string]bool
+}
+
+// Revoke makes every access token given so far invalid, as when Google revokes them early.
+func (f *Google) Revoke() {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	f.valid = map[string]bool{}
 }
 
 // New starts a fake with two tabs: Leads (gid 1) and Notes (gid 2).
 func New(t testing.TB) *Google {
-	f := &Google{Tabs: map[string][][]string{}, Public: true, Shared: true}
+	f := &Google{Tabs: map[string][][]string{}, Public: true, Shared: true, valid: map[string]bool{}}
 	f.AddTab("Leads", [][]string{{"Name", "Email"}, {"Ada", "ada@acme.example"}, {"Grace", ""}})
 	f.AddTab("Notes", [][]string{{"Note"}, {"hello"}})
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
@@ -105,7 +118,9 @@ func (f *Google) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.Tokens++
-		_, _ = io.WriteString(w, `{"access_token":"ya29.fake","expires_in":3600,"token_type":"Bearer"}`)
+		token := fmt.Sprintf("ya29.fake-%d", f.Tokens)
+		f.valid[token] = true
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": token, "expires_in": 3600, "token_type": "Bearer"})
 	case strings.HasPrefix(r.URL.Path, "/docs/spreadsheets/d/sheet123/export"):
 		if !f.Public {
 			w.Header().Set("Content-Type", "text/html")
@@ -123,8 +138,14 @@ func (f *Google) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = io.WriteString(w, b.String())
 	case strings.HasPrefix(r.URL.Path, "/sheets/v4/spreadsheets/"):
-		if r.Header.Get("Authorization") != "Bearer ya29.fake" {
+		if !f.valid[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")] {
 			w.WriteHeader(401)
+			_, _ = io.WriteString(w, `{"error":{"code":401,"message":"Request had invalid authentication credentials.","status":"UNAUTHENTICATED"}}`)
+			return
+		}
+		if f.DisabledAPI {
+			w.WriteHeader(403)
+			_, _ = io.WriteString(w, `{"error":{"code":403,"message":"Google Sheets API has not been used in project 123 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/sheets.googleapis.com/overview?project=123 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, "/sheets/v4/spreadsheets/sheet123") {
@@ -167,6 +188,13 @@ func (f *Google) sheetsAPI(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.AddTab(body.Requests[0].AddSheet.Properties.Title, nil)
 		_, _ = io.WriteString(w, `{}`)
+	case rest == "/values:batchClear" && r.Method == "POST":
+		var body struct{ Ranges []string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		for _, rng := range body.Ranges {
+			f.clearRange(rng)
+		}
+		_, _ = io.WriteString(w, `{}`)
 	case strings.HasPrefix(rest, "/values/"):
 		a1, _ := url.PathUnescape(strings.TrimPrefix(rest, "/values/"))
 		clear := strings.HasSuffix(a1, ":clear")
@@ -188,9 +216,14 @@ func (f *Google) sheetsAPI(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(400)
 				return
 			}
+			if f.FailWrites {
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"error":{"code":400,"message":"Your input contains more than the maximum of 50000 characters in a single cell."}}`)
+				return
+			}
 			var body struct{ Values [][]string }
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			f.Tabs[tab] = body.Values
+			f.Tabs[tab] = overlay(f.Tabs[tab], body.Values)
 			_ = json.NewEncoder(w).Encode(map[string]any{"updatedRows": len(body.Values)})
 		}
 	default:
@@ -216,4 +249,49 @@ func (f *Google) validJWT(token string) bool {
 	var claims map[string]any
 	_ = json.Unmarshal(raw, &claims)
 	return claims["iss"] == Email && claims["scope"] == Scope && claims["aud"] == f.URL+"/token"
+}
+
+// overlay writes values over a tab from A1, keeping whatever lies outside them, as Google does.
+func overlay(grid, values [][]string) [][]string {
+	for i, row := range values {
+		for len(grid) <= i {
+			grid = append(grid, nil)
+		}
+		for j, v := range row {
+			for len(grid[i]) <= j {
+				grid[i] = append(grid[i], "")
+			}
+			grid[i][j] = v
+		}
+	}
+	return grid
+}
+
+var (
+	rowsBelow = regexp.MustCompile(`^A(\d+):ZZZ$`)
+	colsRight = regexp.MustCompile(`^([A-Z]+)1:ZZZ$`)
+)
+
+// clearRange clears 'Tab'!A<n>:ZZZ (rows from n down) or 'Tab'!<col>1:ZZZ (columns from col on).
+func (f *Google) clearRange(rng string) {
+	parts := strings.SplitN(rng, "!", 2)
+	tab := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(parts[0], "'"), "'"), "''", "'")
+	grid := f.Tabs[tab]
+	if m := rowsBelow.FindStringSubmatch(parts[1]); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		if len(grid) > n-1 {
+			grid = grid[:n-1]
+		}
+	} else if m := colsRight.FindStringSubmatch(parts[1]); m != nil {
+		col := 0
+		for _, c := range m[1] {
+			col = col*26 + int(c-'A'+1)
+		}
+		for i := range grid {
+			if len(grid[i]) > col-1 {
+				grid[i] = grid[i][:col-1]
+			}
+		}
+	}
+	f.Tabs[tab] = grid
 }

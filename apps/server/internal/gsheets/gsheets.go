@@ -26,6 +26,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Scope is the OAuth scope a service account asks for: read and write spreadsheets.
@@ -33,6 +34,14 @@ const Scope = "https://www.googleapis.com/auth/spreadsheets"
 
 // MaxBytes bounds what one read takes in (a CSV export or a values response).
 const MaxBytes = 64 << 20
+
+// MaxCell is Google Sheets' limit on one cell's characters.
+const MaxCell = 50_000
+
+// InputError is a problem with what was asked, not with Google: nothing was sent.
+type InputError struct{ msg string }
+
+func (e *InputError) Error() string { return e.msg }
 
 // SheetRef is a spreadsheet and, from its link, the tab that was open (gid), if any.
 type SheetRef struct {
@@ -191,65 +200,101 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 	return c.token, nil
 }
 
-// api calls the Sheets API and decodes its JSON answer into out (when not nil).
+// api calls the Sheets API and decodes its JSON answer into out (when not nil). A token Google no
+// longer accepts (401) is dropped and the call made once more with a new one.
 func (c *Client) api(ctx context.Context, method, path string, query url.Values, in, out any) error {
-	token, err := c.accessToken(ctx)
-	if err != nil {
-		return err
-	}
 	u := c.sheetsURL() + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	var body io.Reader
+	var payload []byte
 	if in != nil {
-		b, err := json.Marshal(in)
+		var err error
+		if payload, err = json.Marshal(in); err != nil {
+			return err
+		}
+	}
+	for try := 0; ; try++ {
+		token, err := c.accessToken(ctx)
 		if err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
+		var body io.Reader
+		if in != nil {
+			body = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u, body)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		if in != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := c.http().Do(req)
+		if err != nil {
+			return fmt.Errorf("couldn't reach Google Sheets: %w", err)
+		}
+		raw, err := io.ReadAll(io.LimitReader(res.Body, MaxBytes+1))
+		res.Body.Close()
+		if err != nil {
+			return fmt.Errorf("reading Google Sheets' answer: %w", err)
+		}
+		if res.StatusCode == 401 && try == 0 {
+			c.mu.Lock()
+			if c.token == token {
+				c.token = ""
+			}
+			c.mu.Unlock()
+			continue
+		}
+		if len(raw) > MaxBytes {
+			return errors.New("the sheet is too big to read (64 MB at most)")
+		}
+		if err := c.apiError(res.StatusCode, res.Status, raw); err != nil {
+			return err
+		}
+		if out != nil {
+			return json.Unmarshal(raw, out)
+		}
+		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, body)
-	if err != nil {
-		return err
+}
+
+// apiError is what a Sheets API status means, in words; nil for success.
+func (c *Client) apiError(status int, statusText string, raw []byte) error {
+	if status < 300 {
+		return nil
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+			Details []struct {
+				Reason string `json:"reason"`
+			} `json:"details"`
+		} `json:"error"`
 	}
-	res, err := c.http().Do(req)
-	if err != nil {
-		return fmt.Errorf("couldn't reach Google Sheets: %w", err)
-	}
-	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, MaxBytes+1))
-	if err != nil {
-		return fmt.Errorf("reading Google Sheets' answer: %w", err)
-	}
-	if len(raw) > MaxBytes {
-		return errors.New("the sheet is too big to read (64 MB at most)")
+	_ = json.Unmarshal(raw, &e)
+	disabled := strings.Contains(e.Error.Message, "has not been used in project") || strings.Contains(e.Error.Message, "it is disabled")
+	for _, d := range e.Error.Details {
+		disabled = disabled || d.Reason == "SERVICE_DISABLED" || d.Reason == "ACCESS_NOT_CONFIGURED"
 	}
 	switch {
-	case res.StatusCode == 403:
+	case status == 403 && disabled:
+		return errors.New("the Google Sheets API is off on the service account's Google Cloud project: enable the Google Sheets API there (APIs & Services → Library), wait a minute, then try again")
+	case status == 403:
 		return fmt.Errorf("Google Sheets refused: share the sheet with %s (Share → add that address as an editor), then try again", c.Key.Email)
-	case res.StatusCode == 404:
+	case status == 401:
+		return errors.New("Google no longer accepts the service account key: check it hasn't been deleted or disabled, or add a new one in Settings")
+	case status == 404:
 		return errors.New("there's no Google Sheet at that link: check the link")
-	case res.StatusCode == 429:
+	case status == 429:
 		return errors.New("Google Sheets is limiting requests right now: try again in a minute")
-	case res.StatusCode >= 300:
-		var e struct {
-			Error struct{ Message string } `json:"error"`
-		}
-		_ = json.Unmarshal(raw, &e)
-		if e.Error.Message == "" {
-			e.Error.Message = res.Status
-		}
-		return fmt.Errorf("Google Sheets: %s", e.Error.Message)
 	}
-	if out != nil {
-		return json.Unmarshal(raw, out)
+	if e.Error.Message == "" {
+		e.Error.Message = statusText
 	}
-	return nil
+	return fmt.Errorf("Google Sheets: %s", e.Error.Message)
 }
 
 type tab struct {
@@ -274,6 +319,14 @@ func (c *Client) tabs(ctx context.Context, id string) ([]tab, error) {
 		out[i] = tab{Title: s.Properties.Title, ID: s.Properties.SheetID}
 	}
 	return out, nil
+}
+
+func tabTitles(tabs []tab) string {
+	names := make([]string, len(tabs))
+	for i, t := range tabs {
+		names[i] = t.Title
+	}
+	return strings.Join(names, ", ")
 }
 
 // a1 is a whole tab in A1 notation: its title, quoted.
@@ -306,21 +359,23 @@ func (c *Client) Read(ctx context.Context, ref SheetRef, tabName string) ([][]st
 	switch {
 	case strings.TrimSpace(tabName) != "":
 		found := false
-		names := make([]string, len(tabs))
-		for i, t := range tabs {
-			names[i] = t.Title
+		for _, t := range tabs {
 			if !found && strings.EqualFold(strings.TrimSpace(t.Title), strings.TrimSpace(tabName)) {
 				chosen, found = t, true
 			}
 		}
 		if !found {
-			return nil, "", fmt.Errorf("the spreadsheet has no tab named %q (tabs: %s)", tabName, strings.Join(names, ", "))
+			return nil, "", fmt.Errorf("the spreadsheet has no tab named %q (tabs: %s)", tabName, tabTitles(tabs))
 		}
 	case ref.Gid != "":
+		found := false
 		for _, t := range tabs {
 			if strconv.FormatInt(t.ID, 10) == ref.Gid {
-				chosen = t
+				chosen, found = t, true
 			}
+		}
+		if !found {
+			return nil, "", fmt.Errorf("the tab in that link isn't there anymore (tabs: %s): open the tab you want and copy its link", tabTitles(tabs))
 		}
 	}
 	var vr struct {
@@ -393,16 +448,29 @@ type WriteResult struct {
 	Created bool   `json:"created"`
 }
 
-// Write puts a header and rows into a tab, creating the tab when it doesn't exist and replacing
-// what was in it when it does. Values are written as they are (RAW): a "=" value stays text, so a
-// cell can never become a formula.
+// Write puts a header and rows into a tab, creating the tab when it doesn't exist. Over an existing
+// tab it writes first and then clears what's left of the old content below and to the right, so a
+// failed write never leaves the tab empty. Values are written as they are (RAW): a "=" value stays
+// text, so a cell can never become a formula. A problem with the input is an *InputError, found
+// before anything is sent.
 func (c *Client) Write(ctx context.Context, ref SheetRef, tabName string, header []string, rows [][]string) (WriteResult, error) {
 	if c.Key == nil {
-		return WriteResult{}, errors.New("writing to Google Sheets needs a Google service account: add its JSON key in Settings")
+		return WriteResult{}, &InputError{"writing to Google Sheets needs a Google service account: add its JSON key in Settings"}
 	}
 	tabName = strings.TrimSpace(tabName)
 	if tabName == "" {
-		return WriteResult{}, errors.New("name the tab to write to")
+		return WriteResult{}, &InputError{"name the tab to write to"}
+	}
+	for i, row := range rows {
+		for j, v := range row {
+			if n := utf8.RuneCountInString(v); n > MaxCell {
+				col := fmt.Sprintf("%d", j+1)
+				if j < len(header) {
+					col = header[j]
+				}
+				return WriteResult{}, &InputError{fmt.Sprintf("row %d, column %q has %s characters, over Google Sheets' limit of 50,000 a cell: shorten it, or export to CSV instead", i+1, col, thousands(n))}
+			}
+		}
 	}
 	tabs, err := c.tabs(ctx, ref.ID)
 	if err != nil {
@@ -419,15 +487,43 @@ func (c *Client) Write(ctx context.Context, ref SheetRef, tabName string, header
 		if err := c.api(ctx, "POST", "/v4/spreadsheets/"+url.PathEscape(ref.ID)+":batchUpdate", nil, add, nil); err != nil {
 			return WriteResult{}, err
 		}
-	} else if err := c.api(ctx, "POST", valuesPath(ref.ID, a1(res.Tab))+":clear", nil, struct{}{}, nil); err != nil {
-		return WriteResult{}, err
 	}
 	values := make([][]string, 0, len(rows)+1)
 	values = append(values, header)
 	values = append(values, rows...)
+	width := 0
+	for _, row := range values {
+		width = max(width, len(row))
+	}
 	body := map[string]any{"range": a1(res.Tab) + "!A1", "majorDimension": "ROWS", "values": values}
 	if err := c.api(ctx, "PUT", valuesPath(ref.ID, a1(res.Tab)+"!A1"), url.Values{"valueInputOption": {"RAW"}}, body, nil); err != nil {
 		return WriteResult{}, err
 	}
+	if !res.Created {
+		leftovers := map[string]any{"ranges": []string{
+			fmt.Sprintf("%s!A%d:ZZZ", a1(res.Tab), len(values)+1),
+			fmt.Sprintf("%s!%s1:ZZZ", a1(res.Tab), columnLetters(width+1)),
+		}}
+		if err := c.api(ctx, "POST", "/v4/spreadsheets/"+url.PathEscape(ref.ID)+"/values:batchClear", nil, leftovers, nil); err != nil {
+			return WriteResult{}, fmt.Errorf("the table was written, but the tab's old rows below it may still be there: %w", err)
+		}
+	}
 	return res, nil
+}
+
+// columnLetters is a column's letters in A1 notation: 1 is A, 27 is AA.
+func columnLetters(n int) string {
+	s := ""
+	for ; n > 0; n = (n - 1) / 26 {
+		s = string(rune('A'+(n-1)%26)) + s
+	}
+	return s
+}
+
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

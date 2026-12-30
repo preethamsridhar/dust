@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import { checkSheetLink } from "../lib/sheets.ts";
 import type { Table } from "@dust/core";
@@ -11,16 +11,20 @@ export function SheetsImportDialog({ hasKey, onClose, onImported }: { hasKey: bo
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false); // Enter pressed twice sends one request
 
   const submit = async () => {
     const bad = checkSheetLink(link);
     if (bad) return setError(bad);
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       onImported(await api.importSheet({ url: link.trim(), tab: tab.trim() || undefined, name: name.trim() || undefined }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      inFlight.current = false;
       setBusy(false);
     }
   };

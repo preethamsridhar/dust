@@ -110,3 +110,28 @@ func TestGoogleSheets(t *testing.T) {
 		}
 	})
 }
+
+func TestGoogleSheetsReviewFixes(t *testing.T) {
+	t.Run("data past the last header is kept, as a CSV import keeps it", func(t *testing.T) {
+		e, g := newSheetsEnv(t)
+		e.call("PUT", "/settings", map[string]any{"keys": map[string]any{"google": g.KeyJSON()}})
+		g.Mu.Lock()
+		g.AddTab("Wide", [][]string{{"Name", "Email"}, {"Ada", "ada@acme.example", "a note"}})
+		g.Mu.Unlock()
+		res := e.call("POST", "/tables/import/sheets", map[string]any{"url": sheetLink, "tab": "Wide"})
+		cols := e.call("GET", "/tables/"+res.obj()["id"].(string), nil).obj()["columns"].([]any)
+		if len(cols) != 3 || cols[2].(map[string]any)["name"] != "Column 3" {
+			t.Fatal(cols)
+		}
+	})
+
+	t.Run("a cell too big for Google is the user's to fix: 400, and nothing is sent", func(t *testing.T) {
+		e, g := newSheetsEnv(t)
+		e.call("PUT", "/settings", map[string]any{"keys": map[string]any{"google": g.KeyJSON()}})
+		tb := e.importCSV("Big", "Name,Note\nAda,"+strings.Repeat("x", 50_001)+"\n")
+		res := e.call("POST", "/tables/"+tb.id+"/sheets/export", map[string]any{"url": sheetLink})
+		if res.status != 400 || !strings.Contains(res.text, "over Google Sheets' limit") {
+			t.Fatal(res.status, res.text)
+		}
+	})
+}

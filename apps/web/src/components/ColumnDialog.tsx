@@ -345,6 +345,7 @@ export function ColumnDialog({
         <>
           <FormulaHelper
             tableId={tableId}
+            columnId={existing?.id}
             onUse={(s) => {
               const f = formFromSuggestion(s.config);
               setOp(f.op);

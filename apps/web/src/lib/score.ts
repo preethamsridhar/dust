@@ -34,6 +34,7 @@ export function checkScore(draft: ScoreRuleDraft[]): { rules: ScoreRule[] } | { 
     if (needsValue && (r.op === "greater_than" || r.op === "less_than") && !isNumber(value)) return { error: `${where}: “${value}” isn't a number.` };
     if (!Number.isFinite(points) || points === 0 || Math.abs(points) > MAX_POINTS)
       return { error: `${where}: points are a number from -10,000 to 10,000, not 0.` };
+    if (Math.abs(points * 100 - Math.round(points * 100)) > 1e-6) return { error: `${where}: points have 2 decimals at most, like 2.5 or -0.25.` };
     rules.push(needsValue ? { columnId: r.columnId, op: r.op, value, points } : { columnId: r.columnId, op: r.op, points });
   }
   return { rules };
