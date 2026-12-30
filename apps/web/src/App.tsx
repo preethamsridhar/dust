@@ -41,6 +41,7 @@ import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
 import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
+import { PostgresImportDialog } from "./components/PostgresImportDialog.tsx";
 import { runStartToast } from "./lib/condition.ts";
 import { OUTREACH_RETURN_KEY, outreachReturn } from "./lib/outreach.ts";
 
@@ -79,6 +80,7 @@ export function App() {
   const [sendOpen, setSendOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [importSheetOpen, setImportSheetOpen] = useState(false);
+  const [importPgOpen, setImportPgOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
@@ -484,6 +486,7 @@ export function App() {
         onImport={importFile}
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
+        onImportPostgres={() => setImportPgOpen(true)}
         onFind={() => setFindOpen(true)}
         onAudience={() => setAudienceOpen("new")}
         onSettings={() => setSettingsOpen(true)}
@@ -860,6 +863,22 @@ export function App() {
             void loadTables();
             location.hash = `#/t/${t.id}`;
             toast(`Imported ${(t.rowCount ?? 0).toLocaleString("en")} rows from Google Sheets.`);
+          }}
+        />
+      )}
+      {importPgOpen && (
+        <PostgresImportDialog
+          target={meta?.postgres?.target ?? null}
+          onClose={() => setImportPgOpen(false)}
+          onSettings={() => {
+            setImportPgOpen(false);
+            setSettingsOpen(true);
+          }}
+          onImported={(t) => {
+            setImportPgOpen(false);
+            void loadTables();
+            location.hash = `#/t/${t.id}`;
+            toast(`Imported ${(t.rowCount ?? 0).toLocaleString("en")} rows from Postgres.`);
           }}
         />
       )}

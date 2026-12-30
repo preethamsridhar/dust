@@ -74,6 +74,13 @@ func TestNames(t *testing.T) {
 		if strings.Contains(err.Error(), "hunter2") {
 			t.Fatal(err)
 		}
+		// A short password is hidden where it stands alone, never cut out of other words.
+		start := time.Now()
+		err = Explain(errors.New(`s.orders already exists; tried dust:x@db with x`), "postgres://dust:x@db.example:5432/crm")
+		testutil.Within(t, "scrubbing an error", time.Since(start), time.Millisecond)
+		if err.Error() != `s.orders already exists; tried dust:***@db with ***` {
+			t.Fatal(err)
+		}
 		if _, err := Export(context.Background(), "not a url", Target{Table: "x"}, nil, nil); err == nil || !strings.Contains(err.Error(), "the Postgres connection URL is not valid") {
 			t.Fatal(err)
 		}

@@ -72,6 +72,11 @@ func (m *mcpTools) importGoogleSheet(ctx context.Context, a args, _ *core.JNode)
 	if err != nil {
 		return nil, err
 	}
+	return m.importedTable(t)
+}
+
+// importedTable is a new table as the import tools return it: its id and name, rows and columns.
+func (m *mcpTools) importedTable(t core.Table) (any, error) {
 	columns, err := m.ops.Store.ListColumns(t.ID)
 	if err != nil {
 		return nil, err
@@ -133,4 +138,12 @@ func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (an
 	return map[string]any{"table_id": res.Table.ID, "table": res.Table.Name, "rows": res.Rows, "total": res.Total, "skipped": res.Skipped,
 		"credits": res.Credits, "columns": names, "partial": orNil(res.Partial),
 		"summary": prospect.Summary(req.Kind, prospect.ProviderName(res.Provider), res.Rows, res.Total, res.Skipped, res.Credits)}, nil
+}
+
+func (m *mcpTools) importFromPostgres(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.ops.ImportPostgres(ctx, m.settings, a.str("query"), a.str("name"))
+	if err != nil {
+		return nil, err
+	}
+	return m.importedTable(t)
 }

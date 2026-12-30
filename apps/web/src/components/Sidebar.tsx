@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch, Users } from "./icons.tsx";
+import { Bell, Database, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch, Users } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -11,6 +11,7 @@ export function Sidebar({
   onImport,
   onImportCrm,
   onImportSheet,
+  onImportPostgres,
   onFind,
   onAudience,
   onSettings,
@@ -29,6 +30,7 @@ export function Sidebar({
   onImport: (file: File) => void;
   onImportCrm: () => void;
   onImportSheet: () => void;
+  onImportPostgres: () => void;
   onFind: () => void;
   onAudience: () => void;
   onSettings: () => void;
@@ -142,6 +144,17 @@ export function Sidebar({
         >
           <Table2 size={collapsed ? 16 : 13} />
           {!collapsed && "Import from Google Sheets"}
+        </button>
+        <button
+          onClick={onImportPostgres}
+          {...named("Import from Postgres")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <Database size={collapsed ? 16 : 13} />
+          {!collapsed && "Import from Postgres"}
         </button>
         <button
           onClick={onAudience}

@@ -33,6 +33,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
   dust export-pg <table> [--to schema.table] copy a table into Postgres (DUST_POSTGRES_URL or Settings);
                                            again to the same place by default
+  dust import-pg <query> [--name N]        make a new table from one read-only SELECT against that
+                                           Postgres; prints its id
   dust export-bq <table> [--to dataset.table] copy a table into BigQuery with the Google service
                                            account; again to the same place by default
   dust export-snowflake <table> [--to schema.table] copy a table into Snowflake (DUST_SNOWFLAKE_URL
@@ -68,7 +70,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "export-bq", "export-snowflake", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "export-snowflake", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -106,6 +108,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.run(rest, stdout)
 	case "export":
 		err = c.export(rest, stdout)
+	case "import-pg":
+		err = c.importPostgres(rest, stdout, stderr)
 	case "export-pg":
 		err = c.exportPostgres(rest, stdout)
 	case "export-bq":

@@ -269,6 +269,12 @@ func TestCLIPostgres(t *testing.T) {
 		if r := dust(env, "", "export-pg"); r.code != 2 || !strings.Contains(r.err, "usage: dust export-pg <table>") {
 			t.Fatal(r.code, r.err)
 		}
+		if r := dust(env, "", "import-pg", "SELECT 1"); r.code != 1 || !strings.Contains(r.err, "No Postgres connection") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "import-pg"); r.code != 2 || !strings.Contains(r.err, "usage: dust import-pg <query>") {
+			t.Fatal(r.code, r.err)
+		}
 	})
 
 	t.Run("export-pg mirrors a table into Postgres, and again to the same place", func(t *testing.T) {
@@ -295,6 +301,16 @@ func TestCLIPostgres(t *testing.T) {
 			t.Fatalf("%d %q %q", r.code, r.out, r.err)
 		}
 		if r := dust(env, "", "export-pg", "Leads", "--to", "a.b.c"); r.code != 2 || !strings.Contains(r.err, "--to is a table or schema.table") {
+			t.Fatal(r.code, r.err)
+		}
+
+		// And back: a query becomes a new table.
+		r = dust(env, "", "import-pg", "SELECT * FROM "+sc+".prospects", "--name", "Back from Postgres")
+		testutil.Within(t, "dust import-pg of 3 rows", r.took, time.Second)
+		if r.code != 0 || !strings.HasPrefix(r.out, "tbl_") || strings.TrimSpace(r.err) != "Imported 3 rows into Back from Postgres." {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "import-pg", "DELETE FROM "+sc+".prospects"); r.code != 1 || !strings.Contains(r.err, "an import only reads") {
 			t.Fatal(r.code, r.err)
 		}
 	})

@@ -39,7 +39,7 @@ on **30 December 2026**.
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ✅ Saved columns: save an enrichment, AI prompt, HTTP call, formula or lookup once and add it to any table, its inputs matched by name or picked (also over the API and MCP). No multi-step functions: one column each |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
-| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 27 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, audiences, approvals) |
+| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 28 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, Postgres import, audiences, approvals) |
 
 ## Data sync and segments
 
@@ -47,7 +47,7 @@ on **30 December 2026**.
 | --- | --- | --- | --- |
 | **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ✅ Audiences: a table that follows the rows of other tables (CRM imports, signals, enriched lists, Sheets), each narrowed by a saved view, merged on Email or Domain and refreshed on its own when a source changes. It can be pushed to a CRM, a campaign or a warehouse like any table. No ad-platform audience sync |
 | **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
-| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres, BigQuery and Snowflake (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Databricks, and no import from a warehouse |
+| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres, BigQuery and Snowflake (re-exporting updates rows in place), import from Postgres with a read-only SQL query, and Google Sheets in and out. On demand or from cron; no Databricks, and no import from BigQuery or Snowflake yet |
 
 ## Signals
 

@@ -869,6 +869,23 @@ test("export a table to Postgres, then again to the same table", async ({ page }
   await expect(dialog.getByText("3 rows.")).toBeVisible();
   await dialog.getByRole("button", { name: "Export" }).click();
   await expect(page.getByText(/: 3 updated\./)).toBeVisible();
+
+  // And back: a query's rows become a new table.
+  await page.getByRole("button", { name: "Import from Postgres" }).click();
+  const back = page.getByRole("dialog", { name: "Import from Postgres" });
+  await back.getByLabel("Query").fill(`SELECT * FROM ${target} WHERE dust_row_id IS NOT NULL;`);
+  await back.getByLabel("Table name").fill("Back from Postgres");
+  const importing = Date.now();
+  await back.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByText("Imported 3 rows from Postgres.")).toBeVisible();
+  expect(Date.now() - importing, "import 3 rows -> confirmed").toBeLessThan(2000);
+  await expect(page.getByRole("heading", { name: "Back from Postgres" })).toBeVisible();
+
+  // A write is refused, in the dialog.
+  await page.getByRole("button", { name: "Import from Postgres" }).click();
+  await back.getByLabel("Query").fill(`DELETE FROM ${target}`);
+  await back.getByRole("button", { name: "Import" }).click();
+  await expect(back.getByText("an import only reads")).toBeVisible();
 });
 
 test("a run condition limits a column to matching rows, and editing the column keeps its budget", async ({ page }) => {

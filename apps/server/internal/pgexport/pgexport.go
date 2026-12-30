@@ -156,13 +156,38 @@ func Explain(err error, url string) error {
 
 var passwordField = regexp.MustCompile(`password=\S+`)
 
-// scrub takes the connection's password out of a message.
+// scrub takes the connection's password out of a message: wherever it stands alone, so a short
+// password never cuts letters out of other words.
 func scrub(msg, url string) string {
 	msg = passwordField.ReplaceAllString(msg, "password=***")
-	if cfg, err := pgx.ParseConfig(url); err == nil && cfg.Password != "" {
-		msg = strings.ReplaceAll(msg, cfg.Password, "***")
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil || cfg.Password == "" {
+		return msg
 	}
-	return msg
+	alnum := func(s string, i int) bool {
+		if i < 0 || i >= len(s) {
+			return false
+		}
+		c := s[i]
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	}
+	pw := cfg.Password
+	var b strings.Builder
+	for {
+		i := strings.Index(msg, pw)
+		if i < 0 {
+			break
+		}
+		end := i + len(pw)
+		if alnum(msg, i-1) && alnum(pw, 0) || alnum(msg, end) && alnum(pw, len(pw)-1) {
+			b.WriteString(msg[:i+1]) // part of a longer word: keep it
+			msg = msg[i+1:]
+			continue
+		}
+		b.WriteString(msg[:i] + "***")
+		msg = msg[end:]
+	}
+	return b.String() + msg
 }
 
 // Export writes rows into target, creating or updating the table. header names the columns in

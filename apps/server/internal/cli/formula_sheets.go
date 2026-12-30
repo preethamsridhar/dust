@@ -187,3 +187,26 @@ func (c *client) exportSheet(args []string, out io.Writer) error {
 	}
 	return nil
 }
+
+func (c *client) importPostgres(args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("import-pg", flag.ContinueOnError)
+	name := fs.String("name", "", "the new table's name")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
+		return usageError{`usage: dust import-pg <query> [--name N], e.g. dust import-pg "SELECT name, domain FROM accounts"`}
+	}
+	var t table
+	if err := c.postJSON("/tables/import/postgres", map[string]any{"query": pos[0], "name": *name}, &t); err != nil {
+		return err
+	}
+	n := 0
+	if t.RowCount != nil {
+		n = *t.RowCount
+	}
+	fmt.Fprintln(out, t.ID)
+	fmt.Fprintf(errOut, "Imported %s into %s.\n", rowsWord(n), t.Name)
+	return nil
+}

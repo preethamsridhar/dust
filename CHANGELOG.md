@@ -33,6 +33,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A short Postgres password no longer cuts letters out of error messages (an "exists" read "e***ists"): the
+  password is now hidden only where it stands alone.
 - demos/README.md's title line had stray table cells since the BigQuery demo was added.
 - Deleting a table again removes all of its own settings: since the BigQuery export, the settings query had
   one value more than it had placeholders, so the table's CRM field mapping was left behind.
@@ -107,6 +109,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Saving a column from its edit dialog no longer drops the credit budget set from its menu.
 
 ### Added
+
+- **Import from Postgres**: one read-only SQL query against the Postgres connection in Settings becomes a new table
+  (sidebar, `POST /api/tables/import/postgres {query, name?}`, `dust import-pg <query>`, MCP tool
+  `import_from_postgres`, 28 tools). Writes, a second statement, more than 50,000 rows and queries over 60 seconds
+  are refused with a message saying what to change.
 
 - **Person from hashed email**: a new enrichment that asks People Data Labs, then Apollo, who is behind an MD5 or
   SHA-256 email hash, and keeps their name, title, company, work email and LinkedIn with the cell (shown under *Also
