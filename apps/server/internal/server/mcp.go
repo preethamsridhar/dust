@@ -247,13 +247,18 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)},
 		tableProp+`, "row": {"type": "string", "description": "Row id"}, "column": {"type": "string"}, "value": {"type": ["string", "null"]}`, m.updateCell)
 	add("add_column", "Add a column",
-		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"}); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). lookup ({table, key, match, return, output}): for each row, the rows of another table whose match column equals this row's key; free, and runs like an enrichment. Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
+		`Adds a column. Kinds: text; formula ({op: domain|first_name|last_name|lower|trim, source: column} or {op: template, template: "{{First name}} {{Last name}}"} or a lead score {op: score, rules: [{column, test, value, points}]}, which adds up the points of the rules each row passes and recomputes whenever a cell changes); enrichment ({recipe, output, inputs: {recipe input: column}}, see list_enrichments; providers default to the recipe's ready ones, free first); ai ({prompt with {{Column}} placeholders, web_search}, or {preset} from list_enrichments' ai_presets, filled with this table's columns. Some presets have <angle bracket> parts only the user can decide, such as their categories: for those, pass the preset's prompt with them filled in as prompt instead); http ({url with {{Column}} placeholders, method, headers, body, extract: path into the JSON answer}). lookup ({table, key, match, return, output}): for each row, the rows of another table whose match column equals this row's key; free, and runs like an enrichment. Columns are referred to by name. auto_run fills new and changed rows by itself; schedule re-runs it hourly, daily or weekly. Adding a column doesn't run it: use run_column.`,
 		writes, tableProp+`,
 		"name": {"type": "string", "minLength": 1},
 		"type": {"type": "string", "enum": ["text", "formula", "enrichment", "ai", "http", "lookup"]},
 		"formula": {"type": "object", "required": ["op"], "properties": {
-			"op": {"type": "string", "enum": ["template", "domain", "first_name", "last_name", "lower", "trim"]},
-			"source": {"type": "string"}, "template": {"type": "string"}}},
+			"op": {"type": "string", "enum": ["template", "domain", "first_name", "last_name", "lower", "trim", "score"]},
+			"source": {"type": "string"}, "template": {"type": "string"},
+			"rules": {"type": "array", "maxItems": 30, "description": "For op score (a lead score): points added when a row passes each rule", "items": {"type": "object", "required": ["column", "test", "points"], "properties": {
+				"column": {"type": "string"},
+				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
+				"value": {"type": "string"},
+				"points": {"type": "number", "description": "Non-zero, between -10000 and 10000; negative to count against"}}}}}},
 		"enrichment": {"type": "object", "required": ["recipe", "output", "inputs"], "properties": {
 			"recipe": {"type": "string"}, "output": {"type": "string"},
 			"inputs": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Recipe input name -> column name"},
@@ -427,6 +432,17 @@ func (m *mcpTools) describeColumn(col *core.Column, columns []core.Column, rows 
 		out["op"] = cfg.Op
 		if cfg.Source != "" {
 			out["source"] = name(cfg.Source)
+		}
+		if cfg.Op == "score" {
+			parts := make([]string, len(cfg.ScoreRules))
+			for i, r := range cfg.ScoreRules {
+				sign := ""
+				if r.Points > 0 {
+					sign = "+"
+				}
+				parts[i] = sign + core.FormatPoints(r.Points) + " if " + core.DescribeRule(r.CondRule, name(r.ColumnID))
+			}
+			out["scores"] = strings.Join(parts, "; ")
 		}
 		set("template", cfg.Template)
 	case "enrich":
@@ -912,6 +928,18 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 			return nil, need("formula", `{"op": "domain", "source": "Website"}`)
 		}
 		config = map[string]any{"type": "formula", "op": f.str("op")}
+		if list, ok := f["rules"].([]any); ok {
+			rules := []any{}
+			for _, item := range list {
+				r, _ := item.(map[string]any)
+				id, err := ref(args(r).str("column"))
+				if err != nil {
+					return nil, err
+				}
+				rules = append(rules, map[string]any{"columnId": id, "op": args(r).str("test"), "value": r["value"], "points": r["points"]})
+			}
+			config["rules"] = rules
+		}
 		if f.has("template") {
 			config["template"] = f.str("template")
 		}

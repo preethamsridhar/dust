@@ -152,6 +152,16 @@ func ValidateColumnConfig(raw any, columns []core.Column, self ...string) (core.
 				return core.ColumnConfig{}, errors.New("template is empty")
 			}
 			return core.ColumnConfig{Type: "formula", Op: op, Template: t}, nil
+		case "score":
+			selfID := ""
+			if len(self) > 0 {
+				selfID = self[0]
+			}
+			rules, err := scoreOf(c["rules"], ids, selfID)
+			if err != nil {
+				return core.ColumnConfig{}, err
+			}
+			return core.ColumnConfig{Type: "formula", Op: op, ScoreRules: rules}, nil
 		case "domain", "first_name", "last_name", "lower", "trim":
 			src, err := colRef(c["source"], "source")
 			if err != nil {
@@ -394,45 +404,98 @@ func conditionOf(v any, ids map[string]bool, self string) (*core.RunCondition, e
 		return nil, fmt.Errorf("a run condition has %d rules at most", core.MaxCondRules)
 	}
 	for _, item := range list {
-		r, ok := item.(map[string]any)
-		if !ok {
-			return nil, errors.New("each rule of a run condition must be an object")
-		}
-		col, _ := r["columnId"].(string)
-		if self != "" && col == self {
-			return nil, errors.New("a run condition can't use the column's own value: use Run → empty rows for that")
-		}
-		if !ids[col] {
-			return nil, errors.New("a run condition's rule: pick a column")
-		}
-		op, _ := r["op"].(string)
-		needsValue, known := core.CondOps[op]
-		if !known {
-			return nil, fmt.Errorf("unknown run condition test: %v", r["op"])
-		}
-		rule := core.CondRule{ColumnID: col, Op: op}
-		if needsValue {
-			s, ok := r["value"].(string)
-			if !ok {
-				if n, isNum := r["value"].(float64); isNum {
-					s, ok = strconv.FormatFloat(n, 'f', -1, 64), true
-				}
-			}
-			s = strings.TrimSpace(s)
-			if !ok || s == "" {
-				return nil, fmt.Errorf("%s needs a value", op)
-			}
-			if len(s) > 500 {
-				return nil, errors.New("a rule's value is too long (500 characters at most)")
-			}
-			if op == "greater_than" || op == "less_than" {
-				if _, ok := core.CondNumber(s); !ok {
-					return nil, fmt.Errorf("%s needs a number, not %q", op, s)
-				}
-			}
-			rule.Value = s
+		rule, err := ruleOf(item, ids, self, condWords)
+		if err != nil {
+			return nil, err
 		}
 		cond.Rules = append(cond.Rules, rule)
 	}
 	return cond, nil
+}
+
+// ruleWords are how errors name a rule's parts, for run conditions and lead scores.
+type ruleWords struct{ notObject, self, column, test string }
+
+var condWords = ruleWords{
+	notObject: "each rule of a run condition must be an object",
+	self:      "a run condition can't use the column's own value: use Run → empty rows for that",
+	column:    "a run condition's rule: pick a column",
+	test:      "unknown run condition test",
+}
+
+var scoreWords = ruleWords{
+	notObject: "each rule of a lead score must be an object",
+	self:      "a score can't use its own value",
+	column:    "a score rule: pick a column",
+	test:      "unknown score rule test",
+}
+
+// ruleOf reads one {columnId, op, value} rule.
+func ruleOf(item any, ids map[string]bool, self string, w ruleWords) (core.CondRule, error) {
+	r, ok := item.(map[string]any)
+	if !ok {
+		return core.CondRule{}, errors.New(w.notObject)
+	}
+	col, _ := r["columnId"].(string)
+	if self != "" && col == self {
+		return core.CondRule{}, errors.New(w.self)
+	}
+	if !ids[col] {
+		return core.CondRule{}, errors.New(w.column)
+	}
+	op, _ := r["op"].(string)
+	needsValue, known := core.CondOps[op]
+	if !known {
+		return core.CondRule{}, fmt.Errorf("%s: %v", w.test, r["op"])
+	}
+	rule := core.CondRule{ColumnID: col, Op: op}
+	if needsValue {
+		s, ok := r["value"].(string)
+		if !ok {
+			if n, isNum := r["value"].(float64); isNum {
+				s, ok = strconv.FormatFloat(n, 'f', -1, 64), true
+			}
+		}
+		s = strings.TrimSpace(s)
+		if !ok || s == "" {
+			return core.CondRule{}, fmt.Errorf("%s needs a value", op)
+		}
+		if len(s) > 500 {
+			return core.CondRule{}, errors.New("a rule's value is too long (500 characters at most)")
+		}
+		if op == "greater_than" || op == "less_than" {
+			if _, ok := core.CondNumber(s); !ok {
+				return core.CondRule{}, fmt.Errorf("%s needs a number, not %q", op, s)
+			}
+		}
+		rule.Value = s
+	}
+	return rule, nil
+}
+
+// scoreOf reads a lead score's rules: each a rule with points.
+func scoreOf(v any, ids map[string]bool, self string) ([]core.ScoreRule, error) {
+	list, _ := v.([]any)
+	if len(list) == 0 {
+		return nil, errors.New("a lead score needs at least one rule")
+	}
+	if len(list) > core.MaxScoreRules {
+		return nil, fmt.Errorf("a lead score has %d rules at most", core.MaxScoreRules)
+	}
+	out := make([]core.ScoreRule, 0, len(list))
+	for _, item := range list {
+		rule, err := ruleOf(item, ids, self, scoreWords)
+		if err != nil {
+			return nil, err
+		}
+		points, ok := item.(map[string]any)["points"].(float64)
+		if !ok || points == 0 || math.IsNaN(points) {
+			return nil, errors.New("each rule needs points: a number other than 0")
+		}
+		if math.Abs(points) > core.MaxScorePoints {
+			return nil, errors.New("points are between -10,000 and 10,000")
+		}
+		out = append(out, core.ScoreRule{CondRule: rule, Points: points})
+	}
+	return out, nil
 }

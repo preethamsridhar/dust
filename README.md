@@ -153,6 +153,13 @@ merge: the kept row is filled in, the others are deleted, all in one transaction
 Email [--merge]` and the MCP tools `find_duplicates` and `merge_duplicates`. 1,000 groups among 10,000 rows are
 found in well under a second and merged in under one.
 
+### 🏆 Lead scores, explained cell by cell
+A lead score is a formula column made of rules: *Employees > 1000* is worth 30 points, *Title contains VP* 20,
+*Email is empty* -10. Each row's score is the sum of the rules it passes, and clicking a cell shows which ones
+counted. Scores update the moment a cell they read changes, sort as numbers, can drive a run condition (enrich
+only the leads that score 40 or more), and cost nothing. Up to 30 rules a score; 10,000 rows score in about
+0.3 s. Over MCP, `add_column` takes `{type: formula, formula: {op: score, rules: [{column, test, value, points}]}}`.
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -479,7 +486,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows
-- [ ] Lead score columns: weighted rules over other columns, explained per cell
+- [x] Lead score columns: weighted rules over other columns, explained per cell
 - [ ] AI formula helper: describe a formula in plain words and check it before saving
 - [ ] Google Sheets import and export
 

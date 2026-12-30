@@ -6,6 +6,7 @@ const BUILT_IN: Record<string, string> = {
   mcp: "Written by an agent (MCP)",
   webhook: "Inbound webhook",
   lookup: "Another table (lookup)",
+  score: "Lead score rules",
 };
 
 export function sourceName(id: string, providers: { id: string; name: string }[]): string {

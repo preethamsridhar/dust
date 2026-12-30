@@ -4,6 +4,8 @@ import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
 import { checkCondition, toDraft, type ConditionDraft } from "../lib/condition.ts";
+import { checkScore, toScoreDraft, type ScoreRuleDraft } from "../lib/score.ts";
+import { ScoreFields } from "./ScoreFields.tsx";
 import { ConditionFields } from "./ConditionFields.tsx";
 import { guessColumn } from "../lib/state.ts";
 import { EMPTY_HTTP, HttpFields, type HttpDraft } from "./HttpFields.tsx";
@@ -27,6 +29,7 @@ const FORMULAS: { value: FormulaConfig["op"]; label: string }[] = [
   { value: "template", label: "Combine columns (template)" },
   { value: "lower", label: "Lowercase" },
   { value: "trim", label: "Trim spaces" },
+  { value: "score", label: "Lead score: points per rule" },
 ];
 
 interface ProviderRow {
@@ -71,6 +74,7 @@ export function ColumnDialog({
   const [op, setOp] = useState<FormulaConfig["op"]>(cfg?.type === "formula" ? cfg.op : "domain");
   const [source, setSource] = useState(cfg?.type === "formula" ? (cfg.source ?? "") : (guessColumn("domain", others) ?? ""));
   const [template, setTemplate] = useState(cfg?.type === "formula" ? (cfg.template ?? "") : "");
+  const [scoreRules, setScoreRules] = useState<ScoreRuleDraft[]>(() => toScoreDraft(cfg?.type === "formula" ? cfg.rules : undefined));
 
   // enrich
   const [recipeId, setRecipeId] = useState<RecipeId>(cfg?.type === "enrich" ? cfg.recipe : "work_email");
@@ -146,7 +150,7 @@ export function ColumnDialog({
 
   const suggestedName = useMemo(() => {
     if (kind === "enrich") return recipe.outputs.find((o) => o.name === output)?.label ?? "Enriched";
-    if (kind === "formula") return op === "domain" ? "Domain" : op === "first_name" ? "First name" : op === "last_name" ? "Last name" : "Combined";
+    if (kind === "formula") return op === "score" ? "Score" : op === "domain" ? "Domain" : op === "first_name" ? "First name" : op === "last_name" ? "Last name" : "Combined";
     if (kind === "ai") return "AI research";
     if (kind === "lookup") return "Lookup";
     if (kind === "http") return http.extract?.split(/[.[]]/).filter(Boolean).pop()?.replace(/^./, (c) => c.toUpperCase()) || "API result";
@@ -201,6 +205,10 @@ export function ColumnDialog({
       case "text":
         return { type: "text" };
       case "formula":
+        if (op === "score") {
+          const s = checkScore(scoreRules);
+          return { type: "formula", op, rules: "rules" in s ? s.rules : [] };
+        }
         return op === "template" ? { type: "formula", op, template } : { type: "formula", op, source };
       case "enrich": {
         const min = minConfidence.trim() === "" ? undefined : Number(minConfidence);
@@ -241,6 +249,10 @@ export function ColumnDialog({
     setError("");
     if (kind === "enrich" && !providers.some((p) => p.enabled)) return setError("Turn on at least one provider.");
     if (isRunnable(kind) && "error" in checked) return setError(checked.error);
+    if (kind === "formula" && op === "score") {
+      const s = checkScore(scoreRules);
+      if ("error" in s) return setError(s.error);
+    }
     if (kind === "lookup" && (!lookup.table || !lookup.key || !lookup.match || (lookup.output !== "count" && !lookup.return)))
       return setError("Pick the table to look in, the columns to match and the column to show.");
     setSaving(true);
@@ -332,7 +344,9 @@ export function ColumnDialog({
           <Field label="Formula">
             <Select value={op} onChange={(v) => setOp(v as FormulaConfig["op"])} options={FORMULAS} />
           </Field>
-          {op === "template" ? (
+          {op === "score" ? (
+            <ScoreFields columns={others} value={scoreRules} onChange={setScoreRules} />
+          ) : op === "template" ? (
             <Field label="Template" hint="Use {{Column name}} to insert a value from the same row.">
               <input className={inputClass} value={template} placeholder="{{First name}} {{Last name}}" onChange={(e) => setTemplate(e.target.value)} />
             </Field>

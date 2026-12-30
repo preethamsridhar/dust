@@ -32,6 +32,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RefreshInfo, RunStatus } from "../lib/api.ts";
 import { changedRecently } from "../lib/view.ts";
 import { describeCondition } from "../lib/condition.ts";
+import { scoreSummary } from "../lib/score.ts";
 import { cx } from "./ui.tsx";
 import { budgetLine, formatCredits } from "../lib/credits.ts";
 
@@ -336,7 +337,9 @@ export function Grid({
             return (
               <div role="columnheader" aria-sort={sort?.columnId === c.id ? (sort.dir === "asc" ? "ascending" : "descending") : undefined} key={c.id} style={{ width: width(c), minWidth: width(c) }} className="relative flex h-9 items-center gap-1.5 border-r border-b border-stone-200 px-2 text-xs font-medium text-stone-700">
                 <Icon size={13} className={cx("shrink-0", c.type === "text" ? "text-stone-400" : "text-accent")} />
-                <span className="truncate" title={c.name}>{c.name}</span>
+                <span className="truncate" title={c.config.type === "formula" && c.config.op === "score" && c.config.rules ? `${c.name}: ${scoreSummary(c.config.rules, allColumns ?? columns)}` : c.name}>
+                  {c.name}
+                </span>
                 {isRunnable(c.config.type) && "autoRun" in c.config && c.config.autoRun && (
                   <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent" title="Runs automatically on new and changed rows" />
                 )}

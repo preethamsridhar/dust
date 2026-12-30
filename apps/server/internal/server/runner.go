@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -509,8 +510,22 @@ func (r *Runner) RecomputeFormulas(tableID string, rowIDs []string) map[string]b
 	if len(formulas) == 0 {
 		return changed
 	}
+	var writes []formulaWrite
 	for _, row := range r.rows(tableID, rowIDs) {
 		for _, col := range formulas {
+			if col.Config.Op == "score" {
+				// A score always has a value, and its cell says which rules counted.
+				total, parts := core.Score(col.Config.ScoreRules, columns, row)
+				value := core.FormatPoints(total)
+				if prev, had := row.Cells[col.ID]; had && prev.Str() == value && prev.Meta != nil && slices.Equal(prev.Meta.Score, parts) {
+					continue
+				}
+				cell := core.Cell{Value: &value, Status: "done", Meta: &core.CellMeta{Provider: "score", Score: parts}}
+				row.Cells[col.ID] = cell
+				writes = append(writes, formulaWrite{row.ID, col.ID, cell})
+				changed[col.ID] = true
+				continue
+			}
 			value := core.EvaluateFormula(col.Config, columns, row)
 			// Unchanged: skip. A missing cell is always written, as the TypeScript server did.
 			if prev, had := row.Cells[col.ID]; had && (value == "" && prev.Value == nil || value != "" && prev.Str() == value) {
@@ -522,10 +537,11 @@ func (r *Runner) RecomputeFormulas(tableID string, rowIDs []string) map[string]b
 				cell = core.Cell{Value: &v, Status: "done"}
 			}
 			row.Cells[col.ID] = cell // later formulas in this row can read it
-			r.setCell(tableID, row.ID, col.ID, cell)
+			writes = append(writes, formulaWrite{row.ID, col.ID, cell})
 			changed[col.ID] = true
 		}
 	}
+	r.saveFormulas(tableID, writes)
 	return changed
 }
 
@@ -1111,4 +1127,32 @@ func (r *Runner) PreviewHTTP(ctx context.Context, tableID string, cfg core.Colum
 		return PreviewResult{Value: res.Value, Status: res.Status, URL: res.URL, Missing: res.Missing, Raw: res.Raw, RowLabel: label}
 	}
 	return PreviewResult{Error: "No row has all the columns this request uses yet."}
+}
+
+type formulaWrite struct {
+	rowID, columnID string
+	cell            core.Cell
+}
+
+// saveFormulas saves recomputed formula cells in one transaction, then tells open tabs.
+func (r *Runner) saveFormulas(tableID string, writes []formulaWrite) {
+	if len(writes) == 0 {
+		return
+	}
+	err := r.o.Store.Tx(func(tx *store.Store) error {
+		for _, w := range writes {
+			if err := tx.SetCell(w.rowID, w.columnID, w.cell); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("saving formula cells in %s: %v", tableID, err)
+		return
+	}
+	for _, w := range writes {
+		c := w.cell
+		r.emit(tableID, Event{Type: "cell", RowID: w.rowID, ColumnID: w.columnID, Cell: &c})
+	}
 }

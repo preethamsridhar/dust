@@ -55,5 +55,7 @@ export function evaluateFormula(config: FormulaConfig, columns: Column[], row: R
       return src.toLowerCase();
     case "trim":
       return src.trim();
+    case "score":
+      return ""; // worked out by the server, with its breakdown
   }
 }

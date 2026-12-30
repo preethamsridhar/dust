@@ -35,6 +35,8 @@ type ColumnConfig struct {
 	Op       string
 	Template string
 	Source   string
+	// ScoreRules are a lead score's rules (op "score").
+	ScoreRules []ScoreRule
 
 	// enrich
 	Recipe        string
@@ -80,6 +82,7 @@ type rawConfig struct {
 	Op            string            `json:"op,omitempty"`
 	Template      *string           `json:"template,omitempty"`
 	Source        *string           `json:"source,omitempty"`
+	Rules         []ScoreRule       `json:"rules,omitempty"`
 	Recipe        string            `json:"recipe,omitempty"`
 	Output        *string           `json:"output,omitempty"`
 	Inputs        map[string]string `json:"inputs,omitempty"`
@@ -122,11 +125,12 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 		return []byte(`{"type":"text"}`), nil
 	case "formula":
 		return json.Marshal(struct {
-			Type     string  `json:"type"`
-			Op       string  `json:"op"`
-			Template *string `json:"template,omitempty"`
-			Source   *string `json:"source,omitempty"`
-		}{"formula", c.Op, optp(c.Template), optp(c.Source)})
+			Type     string      `json:"type"`
+			Op       string      `json:"op"`
+			Template *string     `json:"template,omitempty"`
+			Source   *string     `json:"source,omitempty"`
+			Rules    []ScoreRule `json:"rules,omitempty"`
+		}{"formula", c.Op, optp(c.Template), optp(c.Source), c.ScoreRules})
 	case "enrich":
 		inputs, providers := c.Inputs, c.Providers
 		if inputs == nil {
@@ -211,7 +215,7 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		return *p
 	}
 	*c = ColumnConfig{
-		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source),
+		Type: r.Type, Op: r.Op, Template: deref(r.Template), Source: deref(r.Source), ScoreRules: r.Rules,
 		Recipe: r.Recipe, Output: deref(r.Output), Inputs: r.Inputs, Providers: r.Providers, MinConfidence: r.MinConfidence,
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
 		NoReasoning: r.Reasoning != nil && !*r.Reasoning,
@@ -266,6 +270,8 @@ type CellMeta struct {
 	// version that filled it.
 	Reasoning     string `json:"reasoning,omitempty"`
 	PromptVersion int    `json:"promptVersion,omitempty"`
+	// Score is a lead score's rules and which of them this row passed.
+	Score []ScorePart `json:"score,omitempty"`
 }
 
 // Cell is one value in a row. Value is nil when empty.

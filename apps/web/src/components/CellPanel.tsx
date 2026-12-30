@@ -7,7 +7,7 @@ import { describeRun } from "../lib/history.ts";
 import { cellPromptNote } from "../lib/prompts.ts";
 import { timeAgo } from "../lib/signals.ts";
 import { sourceName } from "../lib/source.ts";
-import { Badge, Button } from "./ui.tsx";
+import { Badge, Button, cx } from "./ui.tsx";
 
 const OUTCOME: Record<string, { label: string; tone: "green" | "amber" | "red" | "stone" }> = {
   hit: { label: "found", tone: "green" },
@@ -145,6 +145,26 @@ export function CellPanel({
             </span>
             {m.confidence !== undefined && <Badge>confidence {m.confidence}</Badge>}
             {m.credits ? <Badge tone="amber">{m.credits} credit{m.credits === 1 ? "" : "s"}</Badge> : null}
+          </section>
+        )}
+
+        {m?.score && m.score.length > 0 && (
+          <section>
+            <div className="mb-1.5 text-xs font-medium text-stone-500">How the score adds up</div>
+            <ol className="space-y-1" aria-label="Score breakdown">
+              {m.score.map((p, i) => (
+                <li key={i} className={cx("flex items-center gap-2 rounded-md border px-2 py-1 text-xs", p.hit ? "border-stone-200" : "border-transparent text-stone-400")}>
+                  {p.hit ? <Check size={12} className="shrink-0 text-emerald-600" /> : <X size={12} className="shrink-0" />}
+                  <span className="min-w-0 flex-1 truncate" title={p.rule}>
+                    {p.rule}
+                  </span>
+                  <span className={cx("tabular-nums", p.hit && (p.points > 0 ? "font-medium text-emerald-700" : "font-medium text-red-700"))}>
+                    {p.points > 0 ? `+${p.points}` : p.points}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-1 text-[11px] text-stone-500">Only the ticked rules count. It changes as soon as one of their cells does.</p>
           </section>
         )}
 

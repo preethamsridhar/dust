@@ -14,10 +14,23 @@ export function isRunnable(type: ColumnType): type is "enrich" | "ai" | "http" |
 export type RecipeId = "work_email" | "person_profile" | "company_profile" | "verify_email" | "phone_number" | "tech_stack";
 
 export interface FormulaConfig {
-  /** template: "{{First name}} {{Last name}}"; others read `source`. */
-  op: "template" | "domain" | "first_name" | "last_name" | "lower" | "trim";
+  /** template: "{{First name}} {{Last name}}"; score adds up `rules`; others read `source`. */
+  op: "template" | "domain" | "first_name" | "last_name" | "lower" | "trim" | "score";
   template?: string;
   source?: string; // column id
+  rules?: ScoreRule[];
+}
+
+/** A lead score's rule: points added when a row passes the test. */
+export interface ScoreRule extends CondRule {
+  points: number;
+}
+
+/** One rule of a lead score as a cell explains it. */
+export interface ScorePart {
+  rule: string;
+  points: number;
+  hit?: boolean;
 }
 
 /** A test on one column's value. `value` is unused by is_empty and not_empty. */
@@ -149,6 +162,8 @@ export interface CellMeta {
   signalAt?: string;
   /** AI cells: how the model got to its answer (its summarized thinking). */
   reasoning?: string;
+  /** A lead score's rules and which of them this row passed. */
+  score?: ScorePart[];
   /** AI cells: the column's prompt version that filled the cell. */
   promptVersion?: number;
 }

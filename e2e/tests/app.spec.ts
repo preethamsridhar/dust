@@ -890,3 +890,42 @@ test("finds duplicate rows, shows what a merge keeps and drops, and merges them"
   await expect(page.getByRole("gridcell", { name: "Ada L.", exact: true })).toHaveCount(0);
   await expect(page.getByRole("gridcell", { name: "Alan", exact: true })).toHaveCount(1);
 });
+
+test("a lead score adds up points per rule, explains each cell, and updates when a cell changes", async ({ page }) => {
+  await importCsv(page, "Prospects", 'First name,Employees,Title\nAda,"1,200",VP Sales\nGrace,40,Engineer\n');
+  const dialog = await addColumn(page, "Formula", "Fit");
+  await dialog.getByLabel("Formula").selectOption({ label: "Lead score: points per rule" });
+  const rules = dialog.getByRole("group", { name: "Score rules" });
+  // Saving with no rules says what's missing.
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(dialog).toContainText("Add at least one rule to score rows by.");
+  await rules.getByRole("button", { name: "Add a rule" }).click();
+  await rules.getByLabel("Rule 1 column").selectOption({ label: "Employees" });
+  await rules.getByLabel("Rule 1 test").selectOption({ label: ">" });
+  await rules.getByLabel("Rule 1 value").fill("1000");
+  await rules.getByLabel("Rule 1 points").fill("30");
+  await rules.getByRole("button", { name: "Add a rule" }).click();
+  await rules.getByLabel("Rule 2 column").selectOption({ label: "Title" });
+  await rules.getByLabel("Rule 2 test").selectOption({ label: "contains" });
+  await rules.getByLabel("Rule 2 value").fill("vp");
+  await rules.getByLabel("Rule 2 points").fill("20");
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(cell(page, 1, 3)).toHaveText("50");
+  await expect(cell(page, 2, 3)).toHaveText("0");
+  expect(Date.now() - started, "save -> scores on screen").toBeLessThan(1500);
+
+  await cell(page, 1, 3).click();
+  const panel = page.getByRole("complementary", { name: "Cell details" });
+  await expect(panel.getByRole("list", { name: "Score breakdown" })).toContainText('Employees > 1000+30Title contains "vp"+20');
+  await expect(panel).toContainText("Lead score rules");
+
+  // Grace grows: her score follows at once.
+  await cell(page, 2, 1).dblclick();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("5000");
+  const edited = Date.now();
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 2, 3)).toHaveText("30");
+  expect(Date.now() - edited, "edit -> new score on screen").toBeLessThan(1000);
+});

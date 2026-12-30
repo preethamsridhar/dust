@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Formula columns save faster:** recomputed cells are written in one transaction instead of one at a time.
 - **Runs are faster for every column type:** a run queues its cells in one transaction, reads its rows in one
   query, and the statements that save cells and their history are prepared once instead of parsed per row.
 - **The server is now written in Go.** One static binary (`apps/server/bin/dust`) replaces the Node server: same
@@ -42,6 +43,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Lead score columns:** a formula (`op: score`) that adds up points for the rules a row passes (the same tests as
+  run conditions, up to 30 rules, points from -10,000 to 10,000). Each cell keeps its breakdown, shown in the cell
+  panel as the rules that counted, and the header's tooltip lists the rules. Scores recompute when a cell they read
+  changes; columns a score reads can't be deleted from under it. MCP `add_column` and `describe_table` support it.
 - **Find and merge duplicate rows:** a toolbar button opens a preview of the rows that match on the chosen columns
   (case, spaces, `www.` and URL paths ignored), what a merge fills and which values in conflict it drops; merging
   keeps each group's first row, fills its empty cells from the others and deletes them in one transaction. Groups can
