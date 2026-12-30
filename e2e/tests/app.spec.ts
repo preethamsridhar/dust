@@ -1227,3 +1227,40 @@ test("the sidebar sits on the page with no divider; the table is a rounded panel
   expect(style.inset.right).toBeGreaterThan(0);
   expect(style.inset.bottom).toBeGreaterThan(0);
 });
+
+test("menus and popovers fit inside the rounded panel, scrolling when they're long", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await importCsv(page, "Fit", CSV);
+  const tableId = page.url().match(/tbl_\w+/)![0];
+  for (let i = 1; i <= 14; i++) {
+    const res = await page.request.post(`/api/tables/${tableId}/views`, { data: { name: `View ${i}`, state: {} } });
+    expect(res.ok(), await res.text()).toBe(true);
+  }
+  await page.reload();
+  const main = await page.locator("main").boundingBox();
+  const inside = async (name: string, box: { x: number; y: number; width: number; height: number } | null) => {
+    expect(box, name).not.toBeNull();
+    expect(box!.x + box!.width, `${name}: right edge`).toBeLessThanOrEqual(main!.x + main!.width);
+    expect(box!.y + box!.height, `${name}: bottom edge`).toBeLessThanOrEqual(main!.y + main!.height);
+  };
+
+  // 14 saved views: the menu scrolls, and its last action can be reached.
+  let opened = Date.now();
+  await page.getByRole("button", { name: "Views", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Saved views" });
+  await expect(menu).toBeVisible();
+  expect(Date.now() - opened, "click -> views menu").toBeLessThan(500);
+  await inside("views menu", await menu.boundingBox());
+  const last = menu.getByRole("menuitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await inside("its last item", await last.boundingBox());
+  await page.keyboard.press("Escape");
+
+  // A narrow window: the Filters popover narrows to the panel rather than being cut off.
+  opened = Date.now();
+  await page.getByRole("button", { name: /^Filter/ }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await expect(filters).toBeVisible();
+  expect(Date.now() - opened, "click -> filters").toBeLessThan(500);
+  await inside("filters", await filters.boundingBox());
+});

@@ -1,3 +1,4 @@
+import { useFitInPanel } from "../lib/fit.ts";
 import { ChevronDown, X, type Icon } from "./icons.tsx";
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
@@ -141,6 +142,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function MenuButton({ label, icon: Icon, items }: { label: string; icon?: Icon; items: { label: string; icon: Icon; onSelect: () => void }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useFitInPanel<HTMLDivElement>(open);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -158,7 +160,7 @@ export function MenuButton({ label, icon: Icon, items }: { label: string; icon?:
         {Icon && <Icon size={13} />} {label} <ChevronDown size={12} className="text-stone-400" />
       </Button>
       {open && (
-        <div role="menu" aria-label={label} className="absolute top-8 right-0 z-30 w-52 overflow-hidden rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+        <div ref={menuRef} role="menu" aria-label={label} className="absolute top-8 right-0 z-30 w-52 overflow-y-auto rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
           {items.map((it) => (
             <button
               key={it.label}

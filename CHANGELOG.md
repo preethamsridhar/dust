@@ -8,7 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - A calmer layout: the sidebar sits on the page background with no dividing line, and the table sits beside it
-  in a rounded, lightly bordered panel (in the light and dark themes).
+  in a rounded, lightly bordered panel (in the light and dark themes). Menus and popovers in it (saved views, filters,
+  the header menus) fit inside the panel: they narrow to it and scroll when long, so nothing is cut off.
 - The browser tests never reach a real provider, website or DNS server any more: every outside call goes to the
   providers stand-in (`DUST_STANDIN_URL`), so they give the same answer on every machine.
 - The Clay comparison (`docs/clay-comparison.md`) is up to date with everything shipped since it was written (CLI,

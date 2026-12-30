@@ -1,5 +1,6 @@
 import type { Column, SavedView } from "@dust/core";
 import { useEffect, useRef, useState } from "react";
+import { useFitInPanel } from "../lib/fit.ts";
 import { normalizeView, viewSummary } from "../lib/view.ts";
 import { Check, ChevronDown, Copy, Eye, Plus, Trash2 } from "./icons.tsx";
 import { Button, cx, ErrorText, inputClass } from "./ui.tsx";
@@ -31,6 +32,7 @@ export function SavedViews({
   onCopyLink: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const menuRef = useFitInPanel<HTMLDivElement>(open);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +90,7 @@ export function SavedViews({
         <ChevronDown size={12} className="text-stone-500" />
       </Button>
       {open && (
-        <div role="menu" aria-label="Saved views" className="absolute top-8 left-0 z-30 w-80 rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+        <div ref={menuRef} role="menu" aria-label="Saved views" className="absolute top-8 left-0 z-30 w-80 overflow-y-auto rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
           {views.length === 0 && <p className="px-3 py-1.5 text-xs text-stone-500">No saved views yet. Set up search, filters, sort and hidden columns, then save them here.</p>}
           {views.map((v) => (
             <button

@@ -1,6 +1,7 @@
 import type { Column } from "@dust/core";
 import { ArrowDownAZ, ArrowUpZA, EyeOff, Filter as FilterIcon, Plus, Search, X } from "./icons.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useFitInPanel } from "../lib/fit.ts";
 import { EMPTY_VIEW, FILTER_OPS, type Filter, type FilterOp, type View } from "../lib/view.ts";
 import { Button, cx, inputClass } from "./ui.tsx";
 
@@ -24,6 +25,7 @@ export function ViewBar({
   views?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const filtersRef = useFitInPanel<HTMLDivElement>(open);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -77,7 +79,7 @@ export function ViewBar({
           <FilterIcon size={13} /> Filter{view.filters.length > 0 && ` · ${view.filters.length}`}
         </Button>
         {open && (
-          <div role="dialog" aria-label="Filters" className="absolute top-8 left-0 z-30 w-[34rem] rounded-lg border border-stone-200 bg-white p-3 shadow-lg">
+          <div ref={filtersRef} role="dialog" aria-label="Filters" className="absolute top-8 left-0 z-30 w-[34rem] overflow-y-auto rounded-lg border border-stone-200 bg-white p-3 shadow-lg">
             {view.filters.length === 0 && <p className="mb-2 text-xs text-stone-500">No filters. Rows that match every filter are shown.</p>}
             <ul className="space-y-2">
               {view.filters.map((f, i) => {

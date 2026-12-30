@@ -133,18 +133,18 @@ const cli: Scene = {
     const term = await Terminal.open(page, "Terminal: the dust command line");
     await caption(page, "The same dust binary is a command line, for scripts and cron");
     await term.note("a CSV of prospects, into a new table");
-    const out = await term.dust(["import", "prospects.csv", "--name", "Prospects"]);
+    const out = await term.dust(["import", "prospects.csv", "--name", "Outbound"]);
     const id = out.trim().split("\n")[0]!;
     await term.show(`/#/t/${id}`);
     await expect(cell(term.app, 1, 0)).toHaveText("Ada");
 
     await caption(page, "Claude writes formulas from plain words, checked before they're added");
-    await term.dust(["formula", "Prospects", "the company domain from their website", "--add", "Domain"]);
+    await term.dust(["formula", "Outbound", "the company domain from their website", "--add", "Domain"]);
     await expect(cell(term.app, 1, 5)).toHaveText("acme.example");
 
     await caption(page, "Find and merge duplicate rows");
-    await term.dust(["dedupe", "Prospects", "--by", "Domain"]);
-    await term.dust(["dedupe", "Prospects", "--by", "Domain", "--merge"]);
+    await term.dust(["dedupe", "Outbound", "--by", "Domain"]);
+    await term.dust(["dedupe", "Outbound", "--by", "Domain", "--merge"]);
     await expect(term.app.getByRole("row")).toHaveCount(6);
 
     // A waterfall column set up in the app: Hunter first, then Apollo.
@@ -157,14 +157,14 @@ const cli: Scene = {
     await term.note("a Work email column (Hunter, then Apollo), set up in the app");
     await expect(term.app.getByRole("columnheader", { name: /Work email/ })).toBeVisible();
     await term.scrollRight();
-    await term.dust(["run", "Prospects", "Work email"]);
+    await term.dust(["run", "Outbound", "Work email"]);
     await expect(cell(term.app, 4, 6)).toHaveText("katherine@umbrella.example");
 
     await caption(page, "A lead score in one line, then out to a Google Sheet and a CSV");
-    await term.dust(["formula", "Prospects", "score VPs at big companies higher", "--add", "Score"]);
+    await term.dust(["formula", "Outbound", "score VPs at big companies higher", "--add", "Score"]);
     await expect(cell(term.app, 1, 7)).toHaveText("50");
-    await term.dust(["export-sheet", "Prospects", "--url", SHEET, "--tab", "Scored prospects"]);
-    await term.dust(["export", "Prospects", "-o", "prospects-scored.csv"]);
+    await term.dust(["export-sheet", "Outbound", "--url", SHEET, "--tab", "Scored prospects"]);
+    await term.dust(["export", "Outbound", "-o", "prospects-scored.csv"]);
     await term.dust(["tables"]);
     await pause(page, 2500);
   },
@@ -501,7 +501,9 @@ const runConditions: Scene = {
     await expect(page.getByText(/skipped by the run condition/).first()).toBeVisible();
     await expect(cell(page, 2, 6)).toHaveText("—");
     await expect(cell(page, 4, 6)).toHaveText("—");
-    await pause(page, 2500);
+    // The run ends (its toast says so) before the menu is opened, however slow the machine.
+    await expect(page.getByText(/Work email(: this run used| stopped at its)/)).toBeVisible({ timeout: 15000 });
+    await pause(page, 1500);
     await click(page, menu);
     await expect(page.getByRole("menu")).toContainText("2 of 2 credits spent");
     await pause(page, 2600);
