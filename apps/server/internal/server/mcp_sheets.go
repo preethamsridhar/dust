@@ -4,8 +4,10 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
 )
 
 // formulaForMCP is a formula as add_column takes it: columns by name.
@@ -95,4 +97,49 @@ func (m *mcpTools) exportToGoogleSheet(ctx context.Context, a args, _ *core.JNod
 		return nil, err
 	}
 	return map[string]any{"tab": res.Tab, "rows": res.Rows, "created": res.Created, "shared_with": res.SharedWith}, nil
+}
+
+// findProspects searches a provider for people or companies into a new table.
+func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	provider := a.str("provider")
+	if provider == "" {
+		provider = "apollo"
+		keys := m.settings.ProviderKeys()
+		for _, p := range prospect.Providers {
+			if keys[p.ID] != "" {
+				provider = p.ID
+				break
+			}
+		}
+	}
+	limit := DefaultFindLimit
+	if a.has("limit") {
+		limit = int(a.num("limit"))
+	}
+	req := FindRequest{Name: a.str("name"), Query: prospect.Query{Provider: provider, Kind: prospect.Kind(a.str("kind")), Limit: limit, Filters: prospect.Filters{
+		Titles: a.strs("titles"), Keywords: a.strs("keywords"), Locations: a.strs("locations"), Domains: a.strs("domains"),
+		MinEmployees: int(a.num("min_employees")), MaxEmployees: int(a.num("max_employees")),
+	}}}
+	res, err := m.ops.FindProspects(ctx, req)
+	if err != nil {
+		var he *HTTPError
+		if errors.As(err, &he) {
+			return nil, toolErr("%s", he.Message)
+		}
+		return nil, err
+	}
+	if res.Table == nil {
+		return map[string]any{"table_id": nil, "rows": 0, "total": res.Total, "credits": res.Credits, "summary": "Nothing matched: try fewer or broader filters."}, nil
+	}
+	columns, err := m.ops.Store.ListColumns(res.Table.ID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(columns))
+	for i, c := range columns {
+		names[i] = c.Name
+	}
+	return map[string]any{"table_id": res.Table.ID, "table": res.Table.Name, "rows": res.Rows, "total": res.Total, "skipped": res.Skipped,
+		"credits": res.Credits, "columns": names, "partial": orNil(res.Partial),
+		"summary": prospect.Summary(req.Kind, prospect.ProviderName(provider), res.Rows, res.Total, res.Skipped, res.Credits)}, nil
 }

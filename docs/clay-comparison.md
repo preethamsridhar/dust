@@ -12,7 +12,7 @@ on **30 December 2026**.
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Tables** | Spreadsheet where columns enrich rows | All | ✅ Same core idea: import, edit, formula, enrichment, AI and HTTP columns, sort, filter, search, saved views |
-| **Find people and companies** | Build a list from scratch: search companies and people by filters (industry, size, location, title) | All | ❌ Dust starts from a list you already have (CSV, Google Sheet, CRM, webhook). The biggest gap: see the roadmap below |
+| **Find people and companies** | Build a list from scratch: search companies and people by filters (industry, size, location, title) | All | 🟡 *Find people or companies* searches Apollo or People Data Labs with your own key (title, industry or keywords, location, headcount, domains) into a new table ready for the waterfalls, also from the CLI and MCP. Two sources, not Clay's dozens, and no lookalike or intent filters |
 | **Lookups and deduplication** | Pull values from another table; keep rows unique | All | ✅ Lookup columns by a matching key; find and merge duplicates with a preview of what each merge keeps |
 | **Lead scoring** | Score rows from other columns | All | ✅ Weighted rules over any column, explained per cell, updated live |
 | **Waterfall enrichment** | Ask providers in order until one answers; pay only for hits | All | ✅ Waterfalls with per-column order, minimum confidence, retries, 30-day cache, per-cell provenance |
@@ -84,9 +84,8 @@ prompt history; credit tracking and budgets; export to Postgres and Google Sheet
 
 The gaps that matter most now are the ones behind Clay's most common uses, in this order:
 
-1. **Find people and companies.** Many Clay users start with no list at all. Dust should build one: search
-   companies and people by industry, size, location and title through the search APIs of providers you already
-   have keys for (Apollo, People Data Labs), into a new table. Dust still never resells data.
+1. ~~**Find people and companies.**~~ Done: search Apollo or People Data Labs by title, industry, location,
+   headcount and domains into a new table, with your own key; Dust still never resells data.
 2. **Push leads to sending tools.** Writing a personalised opener per lead and sending it to a campaign is one of
    the most common Clay plays. Dust's AI column writes the copy; a Send menu push to Smartlead, Instantly, Lemlist
    and Outreach (matched by email, like the CRM pushes) would close the loop. Sequencing itself stays out of scope.

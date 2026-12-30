@@ -800,6 +800,41 @@ const settingsAndTheme: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme];
+const find: Scene = {
+  name: "find",
+  async play(page) {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "New table" })).toBeVisible();
+    await caption(page, "No list yet? Build one: search a data provider with your own key");
+    await pause(page, 900);
+    await click(page, page.getByRole("button", { name: "Find people or companies" }));
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    await expect(dialog.getByLabel("Search with")).toHaveValue("apollo");
+    await type(page, dialog.getByLabel("Job titles"), "VP Sales, Head of Sales");
+    await type(page, dialog.getByLabel("Locations"), "Texas");
+    await type(page, dialog.getByLabel("Fewest employees"), "50");
+    await caption(page, "It says what a search costs before you run it");
+    await moveTo(page, dialog.getByText("Searching is free; each person revealed"));
+    await pause(page, 2200);
+    await click(page, dialog.getByRole("button", { name: "Find people" }));
+    await expect(page.getByRole("heading", { level: 1, name: "People: VP Sales +1, Texas" })).toBeVisible();
+    await caption(page, "A new table, with the names and company domains the email waterfall takes");
+    await expect(cell(page, 1, 0)).toHaveText("Jordan");
+    await pause(page, 3200);
+
+    await caption(page, "Companies too: by industry or keywords, location and headcount");
+    await click(page, page.getByRole("button", { name: "Find people or companies" }));
+    await click(page, dialog.getByRole("radio", { name: "Companies" }));
+    await type(page, dialog.getByLabel("Industry or keywords"), "software");
+    await type(page, dialog.getByLabel("Locations"), "Texas");
+    await pause(page, 900);
+    await click(page, dialog.getByRole("button", { name: "Find companies" }));
+    await expect(page.getByRole("heading", { level: 1, name: "Companies: software, Texas" })).toBeVisible();
+    await expect(cell(page, 2, 1)).toHaveText("initech.example");
+    await pause(page, 3200);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find];
 
 

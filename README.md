@@ -173,6 +173,22 @@ form; nothing is saved until you add the column. API: `POST /api/tables/{id}/for
 <p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="demos/gifs/formula-helper.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/formula-helper.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
+### 🔭 Find people and companies
+
+No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
+location, headcount or company domain, and Dust asks a data provider you have a key for (Apollo or People Data
+Labs) and puts what it finds in a new table. People come with first and last name, title, company, company domain,
+email, LinkedIn URL and location, which are exactly the inputs the email and person waterfalls take, so the next
+step is just adding a column. The dialog says what a search costs before you run it: Apollo's people search is
+free and each person revealed costs 1 credit, its company search costs 1 credit per 100 companies, and People Data
+Labs charges 1 credit per record. Rate limits are retried, and if a provider fails part-way the rows already paid
+for are kept. Dust never resells data: you search with your own account.
+API: `POST /api/tables/find {provider, kind, filters, limit, name?}`; also `dust find people --title "VP Sales"
+--location Texas` and the MCP tool `find_prospects`.
+
+<p align="center"><img alt="The Find people or companies dialog searching Apollo for VP Sales in Texas; the new table of people appears, and a work email column fills in" src="demos/gifs/find.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/find.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
 ### 📗 Google Sheets in and out
 *Import from Google Sheets* (sidebar) turns a tab into a table: paste the sheet's link, and its first row becomes the
 column names. A sheet shared with *anyone with the link* needs no setup at all. For private sheets and for writing,
@@ -364,6 +380,7 @@ dust run "Q3 leads" "Work email"                 # runs the column and waits for
 dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
+dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
 dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
 dust export-sheet Leads --url "https://docs.google.com/spreadsheets/d/…/edit" --tab Scored
@@ -400,6 +417,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
+| `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or
@@ -530,7 +548,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Lead score columns: weighted rules over other columns, explained per cell
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
-- [ ] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
+- [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
 - [ ] Push leads to sending tools (Smartlead, Instantly, Lemlist, Outreach), matched by email
 - [ ] Champion tracking: when someone changes jobs, add them at their new company
 - [ ] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule

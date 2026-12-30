@@ -1,4 +1,5 @@
 import type { DupPreview, MergeResult } from "./dedupe.ts";
+import type { FindCounts, FindProvider, FindRequest } from "./find.ts";
 import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
 import type { HookDeliveryInfo } from "./hook.ts";
@@ -160,6 +161,8 @@ export const api = {
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
   importSheet: (body: { url: string; tab?: string; name?: string }) => request<Table>("POST", "/tables/import/sheets", body),
+  findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
+  find: (body: FindRequest) => request<FindCounts & { table: Table | null }>("POST", "/tables/find", body),
   sheetsInfo: (id: string) => request<SheetsInfo>("GET", `/tables/${id}/sheets`),
   exportToSheets: (id: string, body: { url?: string; tab?: string }) => request<SheetExportResult>("POST", `/tables/${id}/sheets/export`, body),
   pgExportInfo: (id: string) => request<PgExportInfo>("GET", `/tables/${id}/export/postgres`),

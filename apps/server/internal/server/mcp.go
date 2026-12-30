@@ -50,10 +50,11 @@ Typical flow: list_tables -> describe_table -> read_rows. To fill a table, use w
 match_on). To enrich, list_enrichments shows what can run and which providers have keys, add_column
 creates the column, run_column runs it and waits for the result. suggest_formula writes a formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
-tables in and out of Google Sheets.
+tables in and out of Google Sheets. find_prospects builds a new table of people or companies from
+scratch by searching a data provider.
 
-Running enrichment, AI or HTTP columns calls outside services and can spend the user's provider
-credits: check with the user before running a column on many rows. Tables and columns are referred
+Running enrichment, AI or HTTP columns, and find_prospects, call outside services and can spend the
+user's provider credits: check with the user before running a column on many rows or searching. Tables and columns are referred
 to by name (case-insensitive) or id; rows by id (from read_rows).`
 
 // toolErr is a mistake the agent can fix: returned as a tool error with this text.
@@ -314,6 +315,19 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		`"url": {"type": "string", "description": "The Google Sheet's link, e.g. https://docs.google.com/spreadsheets/d/.../edit#gid=0"},
 		"tab": {"type": "string", "description": "A tab by name (needs a service account); default: the link's tab"},
 		"name": {"type": "string", "description": "The new table's name; default: the tab's name"}`, m.importGoogleSheet)
+	addCtx("find_prospects", "Find people or companies",
+		"Builds a list from scratch: searches a data provider (Apollo or People Data Labs, with the user's own key) for people or companies matching the filters, and puts what it finds in a new table. People rows have first and last name, title, company, company domain, email, LinkedIn URL and location, ready for enrichment columns; company rows have name, domain, industry, employees, location, founded year and LinkedIn URL. Give at least one filter; values within a filter are alternatives, and every filter given must match. This spends provider credits (Apollo: 1 per person revealed or per 100 companies; People Data Labs: 1 per record): confirm the search and its limit with the user first. Returns the new table, its columns, how many rows, the total that matched and the credits spent.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		`"kind": {"type": "string", "enum": ["people", "companies"], "description": "What to find"},
+		"titles": {"type": "array", "items": {"type": "string"}, "description": "Job titles (people only), e.g. VP Sales; similar titles match too"},
+		"keywords": {"type": "array", "items": {"type": "string"}, "description": "Industries or keywords of the company, e.g. fintech"},
+		"locations": {"type": "array", "items": {"type": "string"}, "description": "Cities, regions or countries (for people, where they are)"},
+		"domains": {"type": "array", "items": {"type": "string"}, "description": "Only these companies, by domain"},
+		"min_employees": {"type": "integer", "minimum": 0, "description": "Fewest employees at the company"},
+		"max_employees": {"type": "integer", "minimum": 0, "description": "Most employees at the company"},
+		"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Most records to find (default 100); each can cost a credit"},
+		"provider": {"type": "string", "enum": ["apollo", "pdl"], "description": "Default: the first with a key"},
+		"name": {"type": "string", "description": "The new table's name; default: named after the filters"}`, m.findProspects)
 	addCtx("export_to_google_sheet", "Export a table to a Google Sheet",
 		"Writes every row of a table into a tab of a Google Sheet, column names first, as plain values (a value starting with = stays text). The tab is created if it doesn't exist; if it does, what it held is replaced, which can't be undone: confirm with the user first. Needs the server's Google service account (Settings), and the sheet shared with its address as an editor. url and tab default to the table's last export, the tab to the table's name.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},

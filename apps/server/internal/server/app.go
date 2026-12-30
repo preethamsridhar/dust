@@ -690,6 +690,10 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, updated)
 	})
 
+	// Find people and companies: search a provider into a new table.
+	api("POST /tables/find", a.findProspects)
+	api("GET /find/providers", a.findProviders)
+
 	// Google Sheets: import a tab as a table, write a table into a tab.
 	api("POST /tables/import/sheets", a.importSheet)
 	api("GET /tables/{id}/sheets", a.sheetsInfo)

@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The browser tests never reach a real provider, website or DNS server any more: every outside call goes to the
+  providers stand-in (`DUST_STANDIN_URL`), so they give the same answer on every machine.
 - The Clay comparison (`docs/clay-comparison.md`) is up to date with everything shipped since it was written (CLI,
   CRM import, AI reasoning and prompt history, Postgres and Google Sheets, lookups, duplicates, scoring, formulas),
   and the roadmap now leads with the gaps behind Clay's most common uses: finding people and companies, pushing
@@ -66,6 +68,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Saving a column from its edit dialog no longer drops the credit budget set from its menu.
 
 ### Added
+
+- **Find people and companies**: build a list from scratch. *Find people or companies* (sidebar) searches Apollo or
+  People Data Labs, with your own key, by job title, industry or keywords, location, headcount and company domains,
+  and puts what it finds in a new table whose columns the email and person waterfalls take as they are. The dialog
+  says what a search costs before it runs (Apollo's people search is free and each person revealed costs a credit;
+  its company search costs a credit per 100; People Data Labs a credit per record), rate limits and server errors
+  are retried, and rows already paid for are kept when a provider fails part-way or the browser is closed. Also
+  `POST /api/tables/find`, `GET /api/find/providers`, `dust find people|companies` and the MCP tool
+  `find_prospects`.
 
 - **A demos page, [`demos/README.md`](demos/README.md):** all 17 user scenarios recorded, each with a GIF that plays on
   GitHub and a full-quality video: from a first table, enrichment waterfalls, AI and HTTP columns, signals, run

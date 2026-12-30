@@ -1,0 +1,123 @@
+// Find people and companies: turning the dialog's fields into a search, and saying what it found.
+
+export type FindKind = "people" | "companies";
+
+/** GET /api/find/providers */
+export interface FindProvider {
+  id: string;
+  name: string;
+  configured: boolean;
+  /** What a search costs, per kind. */
+  cost: Record<FindKind, string>;
+}
+
+export interface FindFilters {
+  titles?: string[];
+  keywords?: string[];
+  locations?: string[];
+  domains?: string[];
+  minEmployees?: number;
+  maxEmployees?: number;
+}
+
+/** The body of POST /api/tables/find. */
+export interface FindRequest {
+  provider: string;
+  kind: FindKind;
+  filters: FindFilters;
+  limit: number;
+  name?: string;
+}
+
+/** What a search found and spent (the table is null when nothing matched). */
+export interface FindCounts {
+  rows: number;
+  total: number;
+  skipped: number;
+  credits: number;
+  /** Why the search stopped early; the rows it found first are still in the table. */
+  partial?: string;
+}
+
+/** The dialog's fields, as typed. */
+export interface FindForm {
+  provider: string;
+  kind: FindKind;
+  titles: string;
+  keywords: string;
+  locations: string;
+  domains: string;
+  minEmployees: string;
+  maxEmployees: string;
+  limit: string;
+  name: string;
+}
+
+const MAX_VALUES = 50;
+const MAX_DOMAINS = 1000;
+
+/** Splits a filter on commas and new lines; blanks and repeats (any case) are dropped. */
+export function splitList(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of text.split(/[,\n]/)) {
+    const v = part.trim();
+    if (v && !seen.has(v.toLowerCase())) {
+      seen.add(v.toLowerCase());
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+/** A whole number from "1,000"; undefined when blank, NaN when not a whole number. */
+function whole(text: string): number | undefined {
+  const t = text.replace(/[,\s_]/g, "");
+  if (t === "") return undefined;
+  return /^\d+$/.test(t) ? Number(t) : NaN;
+}
+
+/** The search to send, or what to fix first. */
+export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
+  const people = f.kind === "people";
+  const filters: FindFilters = {};
+  const titles = people ? splitList(f.titles) : [];
+  const keywords = splitList(f.keywords);
+  const locations = splitList(f.locations);
+  const domains = splitList(f.domains);
+  if ([titles, keywords, locations].some((l) => l.length > MAX_VALUES)) return { error: `Up to ${MAX_VALUES} values per filter.` };
+  if (domains.length > MAX_DOMAINS) return { error: "Up to 1,000 domains." };
+  const min = whole(f.minEmployees);
+  const max = whole(f.maxEmployees);
+  if (Number.isNaN(min) || Number.isNaN(max)) return { error: "Employee counts must be whole numbers." };
+  if (min !== undefined && max !== undefined && max > 0 && max < min) return { error: "The most employees must be at least the fewest." };
+  if (titles.length) filters.titles = titles;
+  if (keywords.length) filters.keywords = keywords;
+  if (locations.length) filters.locations = locations;
+  if (domains.length) filters.domains = domains;
+  if (min) filters.minEmployees = min;
+  if (max) filters.maxEmployees = max;
+  if (Object.keys(filters).length === 0) {
+    return { error: `Add at least one filter, like ${people ? "a job title" : "an industry"} or a location.` };
+  }
+  const limit = whole(f.limit);
+  if (limit === undefined || Number.isNaN(limit) || limit < 1 || limit > 1000) return { error: "Find from 1 to 1,000 at a time." };
+  const req: FindRequest = { provider: f.provider, kind: f.kind, limit, filters };
+  if (f.name.trim()) req.name = f.name.trim();
+  return req;
+}
+
+function count(n: number, one: string, many: string): string {
+  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+}
+
+/** "Found 120 people with Apollo (of 4,200 matches) · 120 credits." */
+export function findToast(r: FindCounts, kind: FindKind, provider: string): string {
+  let s = `Found ${kind === "people" ? count(r.rows, "person", "people") : count(r.rows, "company", "companies")} with ${provider}`;
+  if (r.total > r.rows + r.skipped) s += ` (of ${r.total.toLocaleString("en")} matches)`;
+  if (r.credits > 0) s += ` · ${count(r.credits, "credit", "credits")}`;
+  if (r.skipped > 0) s += ` · ${r.skipped.toLocaleString("en")} that ${provider} couldn't reveal were left out`;
+  s += ".";
+  if (r.partial) s += ` Stopped early: ${r.partial}.`;
+  return s;
+}

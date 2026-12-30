@@ -38,6 +38,7 @@ import {
   Refresh01Icon,
   RepeatIcon,
   Search01Icon,
+  UserSearch01Icon,
   SentIcon,
   Settings02Icon,
   SidebarLeft01Icon,
@@ -131,6 +132,7 @@ export const Trash2 = make(Delete02Icon, "Trash2");
 export const TriangleAlert = make(Alert02Icon, "TriangleAlert");
 export const Type = make(TextFontIcon, "Type");
 export const Upload = make(Upload04Icon, "Upload");
+export const UserSearch = make(UserSearch01Icon, "UserSearch");
 export const Wand2 = make(MagicWand01Icon, "Wand2");
 export const Webhook = make(WebhookIcon, "Webhook");
 export const X = make(Cancel01Icon, "X");

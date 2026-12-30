@@ -41,6 +41,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 15 | [Script it from the command line](#15-the-command-line) | ✅ Recorded |
 | 16 | [Let an agent work in your tables over MCP](#16-agents-over-mcp) | ✅ Recorded |
 | 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | ✅ Recorded |
+| 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -190,3 +191,13 @@ Save provider and Claude keys in Settings (they are never shown again), and swit
 <img alt="Settings: provider keys set on the server are labelled, a key saved in Settings is masked and never shown again; then the dark theme picked from the header" src="gifs/settings.gif" width="860">
 
 [Full-quality video](videos/settings.webm)
+
+## 18. Find people and companies
+
+No list yet: search Apollo with your own key for VPs of Sales in Texas at companies of 50 or more, see what the
+search costs first, and get a table of people with their company domains, emails and LinkedIn URLs, ready for the
+waterfalls. Then the same for companies, by keyword and location.
+
+<img alt="The Find people or companies dialog: job titles, location and headcount typed, the cost shown, then a table of three people found with Apollo; then a company search for software companies in Texas" src="gifs/find.gif" width="860">
+
+[Full-quality video](videos/find.webm)

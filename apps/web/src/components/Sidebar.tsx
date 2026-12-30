@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2 } from "./icons.tsx";
+import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -11,6 +11,7 @@ export function Sidebar({
   onImport,
   onImportCrm,
   onImportSheet,
+  onFind,
   onSettings,
   onSignals,
   signalCount,
@@ -27,6 +28,7 @@ export function Sidebar({
   onImport: (file: File) => void;
   onImportCrm: () => void;
   onImportSheet: () => void;
+  onFind: () => void;
   onSettings: () => void;
   /** Shrunk to an icon rail, so the table gets the width. */
   collapsed: boolean;
@@ -106,6 +108,17 @@ export function Sidebar({
             e.target.value = "";
           }}
         />
+        <button
+          onClick={onFind}
+          {...named("Find people or companies")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <UserSearch size={collapsed ? 16 : 13} />
+          {!collapsed && "Find people or companies"}
+        </button>
         <button
           onClick={onImportCrm}
           {...named("Import from CRM")}

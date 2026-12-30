@@ -11,6 +11,7 @@ const hubspotPort = port - 1;
 const salesforcePort = port - 3;
 const anthropicPort = port - 5;
 const googlePort = port - 7;
+const providersPort = port + 2;
 const db = join(mkdtempSync(join(tmpdir(), "dust-e2e-")), "e2e.db");
 
 export default defineConfig({
@@ -55,6 +56,13 @@ export default defineConfig({
       timeout: 20_000,
     },
     {
+      // A stand-in for every enrichment provider and outside API: no test ever reaches a real one.
+      command: `node fakes/fakeProviders.ts ${providersPort}`,
+      url: `http://127.0.0.1:${providersPort}/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    },
+    {
       command: JSON.stringify(dustBin),
       url: `http://127.0.0.1:${port}/api/health`,
       reuseExistingServer: false,
@@ -73,6 +81,7 @@ export default defineConfig({
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicPort}`,
         DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${googlePort}/sheets`,
         DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${googlePort}/docs`,
+        DUST_STANDIN_URL: `http://127.0.0.1:${providersPort}`,
         // Export to Postgres is tested only where a test database is given (CI starts one).
         ...(process.env.DUST_TEST_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DUST_TEST_POSTGRES_URL } : {}),
       },

@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import { api } from "../lib/api.ts";
+import { buildFindRequest, findToast, type FindForm, type FindKind, type FindProvider } from "../lib/find.ts";
+import { Loader2 } from "./icons.tsx";
+import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
+
+const KINDS: { value: FindKind; label: string }[] = [
+  { value: "people", label: "People" },
+  { value: "companies", label: "Companies" },
+];
+
+/** Builds a list from scratch: searches a provider for people or companies into a new table. */
+export function FindDialog({
+  onFound,
+  onClose,
+  onOpenSettings,
+}: {
+  onFound: (tableId: string, message: string) => void;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
+  const [providers, setProviders] = useState<FindProvider[] | null>(null);
+  const [form, setForm] = useState<FindForm>({
+    provider: "apollo",
+    kind: "people",
+    titles: "",
+    keywords: "",
+    locations: "",
+    domains: "",
+    minEmployees: "",
+    maxEmployees: "",
+    limit: "100",
+    name: "",
+  });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<FindForm>) => setForm((f) => ({ ...f, ...patch }));
+
+  useEffect(() => {
+    let live = true;
+    api
+      .findProviders()
+      .then((list) => {
+        if (!live) return;
+        setProviders(list);
+        // Start on a provider that has a key.
+        const ready = list.find((p) => p.configured);
+        if (ready) setForm((f) => ({ ...f, provider: ready.id }));
+      })
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const provider = providers?.find((p) => p.id === form.provider);
+  const people = form.kind === "people";
+
+  const submit = async () => {
+    const req = buildFindRequest(form);
+    if ("error" in req) return setError(req.error);
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.find(req);
+      if (!res.table) {
+        setError("Nothing matched. Try fewer or broader filters.");
+        setBusy(false);
+        return;
+      }
+      onFound(res.table.id, findToast(res, form.kind, provider?.name ?? form.provider));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      wide
+      title="Find people or companies"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          {provider && !provider.configured ? (
+            <Button variant="primary" onClick={onOpenSettings}>
+              Open Settings
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => void submit()} disabled={busy || !providers}>
+              {busy && <Loader2 size={13} className="animate-spin" />}
+              {people ? "Find people" : "Find companies"}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <ErrorText>{error}</ErrorText>
+      <p className="mb-3 text-sm text-stone-600">
+        Build a list from scratch. Dust searches a data provider with your own key and puts what it finds in a new table, ready to enrich.
+      </p>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <div role="radiogroup" aria-label="What to find" className="inline-flex rounded-md border border-stone-200 p-0.5">
+          {KINDS.map((k) => (
+            <button
+              key={k.value}
+              role="radio"
+              aria-checked={form.kind === k.value}
+              onClick={() => set({ kind: k.value })}
+              className={`rounded px-2.5 py-1 text-xs ${form.kind === k.value ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <div className="w-56">
+          <Select
+            value={form.provider}
+            onChange={(v) => set({ provider: v })}
+            aria-label="Search with"
+            options={(providers ?? [{ id: "apollo", name: "Apollo", configured: false }]).map((p) => ({
+              value: p.id,
+              label: p.configured ? p.name : `${p.name} (no key yet)`,
+            }))}
+          />
+        </div>
+      </div>
+      {provider && !provider.configured && (
+        <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Add your {provider.name} API key in Settings first.</p>
+      )}
+      {people && (
+        <Field label="Job titles" hint="Separate with commas. Similar titles match too.">
+          <input className={inputClass} placeholder="VP Sales, Head of Sales" value={form.titles} onChange={(e) => set({ titles: e.target.value })} />
+        </Field>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={people ? "Company industry or keywords" : "Industry or keywords"}>
+          <input className={inputClass} placeholder="software, fintech" value={form.keywords} onChange={(e) => set({ keywords: e.target.value })} />
+        </Field>
+        <Field label="Locations">
+          <input className={inputClass} placeholder="Texas, United Kingdom" value={form.locations} onChange={(e) => set({ locations: e.target.value })} />
+        </Field>
+        <Field label="Fewest employees">
+          <input className={inputClass} inputMode="numeric" placeholder="50" value={form.minEmployees} onChange={(e) => set({ minEmployees: e.target.value })} />
+        </Field>
+        <Field label="Most employees">
+          <input className={inputClass} inputMode="numeric" placeholder="1,000" value={form.maxEmployees} onChange={(e) => set({ maxEmployees: e.target.value })} />
+        </Field>
+      </div>
+      <Field label={people ? "Only at these companies (domains)" : "Only these domains"} hint="Optional. Separate with commas.">
+        <input className={inputClass} placeholder="acme.example, globex.example" value={form.domains} onChange={(e) => set({ domains: e.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Table name" hint="Named after the filters when left blank.">
+          <input className={inputClass} value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label={people ? "Most people to find" : "Most companies to find"} hint={provider ? provider.cost[form.kind] : "Up to 1,000."}>
+          <input className={inputClass} inputMode="numeric" value={form.limit} onChange={(e) => set({ limit: e.target.value })} />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}

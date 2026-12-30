@@ -39,6 +39,10 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust formula <table> "<description>" [--add <name> | --column <formula column>]
                                            ask Claude for a formula column described in words; shows it
                                            and its first values, --add adds it, --column rewrites one
+  dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D]
+            [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl] [--name N]
+                                           search a provider for people or companies into a new table
+                                           (your own key; it spends provider credits); prints its id
   dust import-sheet <link> [--tab T] [--name N]
                                            import a Google Sheet's tab into a new table; prints its id
   dust export-sheet <table> [--url <link>] [--tab T]
@@ -51,7 +55,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "run", "export", "export-pg", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "run", "export", "export-pg", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -95,6 +99,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.dedupe(rest, stdout)
 	case "formula":
 		err = c.formula(rest, stdout)
+	case "find":
+		err = c.find(rest, stdout, stderr)
 	case "import-sheet":
 		err = c.importSheet(rest, stdout, stderr)
 	case "export-sheet":

@@ -1,0 +1,80 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
+)
+
+// dust find searches a provider (here a stand-in Apollo) into a new table and prints its id.
+func TestCLIFind(t *testing.T) {
+	var mu sync.Mutex
+	var queries []string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		queries = append(queries, r.URL.Path+"?"+r.URL.RawQuery)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/api.apollo.io/api/v1/mixed_companies/search" {
+			w.WriteHeader(404)
+			return
+		}
+		if strings.Contains(r.URL.RawQuery, "quantum") {
+			fmt.Fprint(w, `{"pagination":{"total_entries":0},"organizations":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"pagination":{"total_entries":2},"organizations":[
+			{"name":"Acme","primary_domain":"acme.example","industry":"computer software","estimated_num_employees":1200},
+			{"name":"Initech","primary_domain":"initech.example","industry":"information technology","estimated_num_employees":800}]}`)
+	}))
+	defer fake.Close()
+	env, url := serveDust(t, map[string]string{"DUST_STANDIN_URL": fake.URL, "APOLLO_API_KEY": "demo"})
+
+	r := dust(env, "", "find", "companies", "--keyword", "software,fintech", "--location", "Texas", "--min-employees", "100", "--limit", "50")
+	testutil.Within(t, "dust find against a local stand-in", r.took, 500*time.Millisecond)
+	if r.code != 0 || !strings.HasPrefix(r.out, "tbl_") || strings.TrimSpace(r.err) != "Found 2 companies with Apollo · 1 credit. Table: Companies: software +1, Texas." {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+	snap := apiJSON(t, "GET", url+"/api/tables/"+strings.TrimSpace(r.out), nil)
+	if len(snap["rows"].([]any)) != 2 || columnID(snap, "Domain") == "" {
+		t.Fatal(snap)
+	}
+	mu.Lock()
+	q := queries[0]
+	mu.Unlock()
+	for _, want := range []string{"q_organization_keyword_tags%5B%5D=software", "q_organization_keyword_tags%5B%5D=fintech", "organization_locations%5B%5D=Texas", "per_page=50"} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("%s not in %s", want, q)
+		}
+	}
+
+	// Nothing matched: no table, and a non-zero exit so a script notices.
+	r = dust(env, "", "find", "companies", "--keyword", "quantum", "--name", "Quantum")
+	if r.code != 1 || r.out != "" || strings.TrimSpace(r.err) != "dust: nothing matched; try fewer or broader filters" {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+
+	// Wrong usage is exit code 2, and the server's refusals come back as they are.
+	for _, c := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{[]string{"find"}, 2, "usage: dust find <people|companies>"},
+		{[]string{"find", "jobs", "--keyword", "x"}, 2, "usage: dust find <people|companies>"},
+		{[]string{"find", "companies", "--title", "CTO"}, 1, "job titles only apply to people"},
+		{[]string{"find", "people"}, 1, "add at least one filter"},
+		{[]string{"find", "people", "--title", "CTO", "--provider", "pdl"}, 1, "add a People Data Labs API key in Settings to search"},
+	} {
+		r := dust(env, "", c.args...)
+		if r.code != c.code || !strings.Contains(r.err, c.err) {
+			t.Fatalf("%v: %d %q", c.args, r.code, r.err)
+		}
+	}
+}

@@ -1,0 +1,193 @@
+package server
+
+// Find people and companies: search a data provider for records that match some filters, with the
+// user's own key, into a new table. See internal/prospect.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
+)
+
+// DefaultFindLimit is how many records a search returns when no limit is given.
+const DefaultFindLimit = 100
+
+// FindRequest is one search into a new table.
+type FindRequest struct {
+	prospect.Query
+	// Name is the new table's name; empty names it after the filters.
+	Name string
+}
+
+// FindResult is the new table (nil when nothing matched) and what the search found and spent.
+type FindResult struct {
+	Table   *core.Table `json:"table"`
+	Rows    int         `json:"rows"`
+	Total   int         `json:"total"`
+	Skipped int         `json:"skipped"`
+	Credits float64     `json:"credits"`
+	// Partial says why the search stopped early; the rows it found first are in the table.
+	Partial string `json:"partial,omitempty"`
+}
+
+// FindProspects runs a search and puts what it finds in a new table.
+func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, error) {
+	pc := d.Runner.providerContext()
+	// A search page is bigger and slower than one enrichment.
+	pc.Timeout = 30 * time.Second
+	res, err := prospect.Search(ctx, &pc, req.Query)
+	if err != nil {
+		var in *prospect.InputError
+		if errors.As(err, &in) {
+			return FindResult{}, httpErr(400, "%s", in.Message)
+		}
+		return FindResult{}, httpErr(502, "%s", err.Error())
+	}
+	out := FindResult{Rows: len(res.Rows), Total: res.Total, Skipped: res.Skipped, Credits: res.Credits, Partial: res.Partial}
+	if len(res.Rows) == 0 {
+		return out, nil
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = findName(req.Query)
+	}
+	t, err := d.TableFromRows(name, res.Header, res.Rows)
+	if err != nil {
+		return FindResult{}, err
+	}
+	out.Table = &t
+	return out, nil
+}
+
+// findName names a table after its search: "People: VP Sales, Texas".
+func findName(q prospect.Query) string {
+	f := q.Filters
+	var parts []string
+	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.Domains} {
+		if len(l) > 0 {
+			p := l[0]
+			if len(l) > 1 {
+				p += " +" + strconv.Itoa(len(l)-1)
+			}
+			parts = append(parts, p)
+		}
+	}
+	label := "People"
+	if q.Kind == prospect.Companies {
+		label = "Companies"
+	}
+	if len(parts) == 0 {
+		return label
+	}
+	name := label + ": " + strings.Join(parts, ", ")
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	return name
+}
+
+// readFindRequest reads {provider, kind, filters, limit, name}.
+func readFindRequest(r *http.Request) (FindRequest, error) {
+	req := FindRequest{Query: prospect.Query{Limit: DefaultFindLimit}}
+	body, err := ReadJSON(r, false)
+	if err != nil {
+		return req, err
+	}
+	req.Provider, _ = body["provider"].(string)
+	kind, _ := body["kind"].(string)
+	req.Kind = prospect.Kind(kind)
+	if v, ok := body["name"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok || len([]rune(s)) > 200 {
+			return req, httpErr(400, "name must be text, up to 200 characters")
+		}
+		req.Name = s
+	}
+	if v, ok := body["limit"]; ok && v != nil {
+		n, ok := v.(float64)
+		if !ok || n != float64(int(n)) {
+			return req, httpErr(400, "limit must be a whole number")
+		}
+		req.Limit = int(n)
+	}
+	f, _ := body["filters"].(map[string]any)
+	list := func(key string) ([]string, error) {
+		v, ok := f[key]
+		if !ok || v == nil {
+			return nil, nil
+		}
+		items, ok := v.([]any)
+		if !ok {
+			return nil, httpErr(400, "filters.%s must be a list of text", key)
+		}
+		out := make([]string, 0, len(items))
+		for _, it := range items {
+			s, ok := it.(string)
+			if !ok {
+				return nil, httpErr(400, "filters.%s must be a list of text", key)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	}
+	whole := func(key string) (int, error) {
+		v, ok := f[key]
+		if !ok || v == nil {
+			return 0, nil
+		}
+		n, ok := v.(float64)
+		if !ok || n != float64(int(n)) {
+			return 0, httpErr(400, "filters.%s must be a whole number", key)
+		}
+		return int(n), nil
+	}
+	q := &req.Filters
+	for key, dst := range map[string]*[]string{"titles": &q.Titles, "keywords": &q.Keywords, "locations": &q.Locations, "domains": &q.Domains} {
+		if *dst, err = list(key); err != nil {
+			return req, err
+		}
+	}
+	if q.MinEmployees, err = whole("minEmployees"); err != nil {
+		return req, err
+	}
+	if q.MaxEmployees, err = whole("maxEmployees"); err != nil {
+		return req, err
+	}
+	return req, nil
+}
+
+func (a *app) findProspects(w http.ResponseWriter, r *http.Request) error {
+	req, err := readFindRequest(r)
+	if err != nil {
+		return err
+	}
+	// A search spends credits as it goes: it finishes even if the browser goes away, so what was
+	// paid for ends up in a table.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
+	defer cancel()
+	res, err := a.ops.FindProspects(ctx, req)
+	if err != nil {
+		return err
+	}
+	status := 200
+	if res.Table != nil {
+		status = 201
+	}
+	return WriteJSON(w, status, res)
+}
+
+// findProviders lists the providers that can search, whether each has a key, and the cost.
+func (a *app) findProviders(w http.ResponseWriter, r *http.Request) error {
+	keys := a.Settings.ProviderKeys()
+	out := make([]map[string]any, len(prospect.Providers))
+	for i, p := range prospect.Providers {
+		out[i] = map[string]any{"id": p.ID, "name": p.Name, "configured": keys[p.ID] != "", "cost": p.Cost}
+	}
+	return WriteJSON(w, 200, out)
+}

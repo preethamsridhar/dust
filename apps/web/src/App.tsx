@@ -10,6 +10,7 @@ import { PromptHistoryDialog } from "./components/PromptHistoryDialog.tsx";
 import { restoreToast } from "./lib/prompts.ts";
 import { CreditsDialog } from "./components/CreditsDialog.tsx";
 import { DedupeDialog } from "./components/DedupeDialog.tsx";
+import { FindDialog } from "./components/FindDialog.tsx";
 import { ImportCrmDialog } from "./components/ImportCrmDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
 import { pushProgress } from "./lib/crm.ts";
@@ -54,6 +55,7 @@ export function App() {
   const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importCrmOpen, setImportCrmOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
@@ -422,6 +424,7 @@ export function App() {
         onImport={importFile}
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
+        onFind={() => setFindOpen(true)}
         onSettings={() => setSettingsOpen(true)}
         onSignals={() => setSignalsOpen(true)}
         signalCount={signalCount}
@@ -691,6 +694,21 @@ export function App() {
             void loadTables();
             location.hash = `#/t/${t.id}`;
             toast(`Imported ${(t.rowCount ?? 0).toLocaleString("en")} rows from Google Sheets.`);
+          }}
+        />
+      )}
+      {findOpen && (
+        <FindDialog
+          onClose={() => setFindOpen(false)}
+          onOpenSettings={() => {
+            setFindOpen(false);
+            setSettingsOpen(true);
+          }}
+          onFound={(tableId, message) => {
+            setFindOpen(false);
+            void loadTables();
+            location.hash = `#/t/${tableId}`;
+            toast(message);
           }}
         />
       )}

@@ -1,0 +1,180 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
+)
+
+// fakeApolloSearch serves Apollo's people search and bulk enrichment for n people at acme.example.
+type fakeApolloSearch struct {
+	n     int
+	calls atomic.Int32
+}
+
+func (f *fakeApolloSearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.calls.Add(1)
+	if r.Header.Get("x-api-key") != "apollo-key" {
+		w.WriteHeader(401)
+		return
+	}
+	switch r.URL.Path {
+	case "/api/v1/mixed_people/api_search":
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		per, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+		var people []string
+		for i := (page - 1) * per; i < page*per && i < f.n; i++ {
+			people = append(people, fmt.Sprintf(`{"id":"p%d","first_name":"Person%d","last_name_obfuscated":"Ex***e","title":"VP Sales"}`, i, i))
+		}
+		fmt.Fprintf(w, `{"total_entries":%d,"people":[%s]}`, f.n, strings.Join(people, ","))
+	case "/api/v1/people/bulk_match":
+		raw, _ := io.ReadAll(r.Body)
+		var body struct {
+			Details []struct{ ID string } `json:"details"`
+		}
+		_ = json.Unmarshal(raw, &body)
+		var out []string
+		for _, d := range body.Details {
+			i, _ := strconv.Atoi(strings.TrimPrefix(d.ID, "p"))
+			out = append(out, fmt.Sprintf(`{"first_name":"Person%d","last_name":"Example","title":"VP Sales","email":"person%d@acme.example",
+				"organization":{"name":"Acme","primary_domain":"acme.example"}}`, i, i))
+		}
+		fmt.Fprintf(w, `{"matches":[%s]}`, strings.Join(out, ","))
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+func newProspectEnv(t *testing.T, env map[string]string, apollo http.Handler) caller {
+	s := memStore(t)
+	settings := NewSettings(s, env)
+	bus := NewEventBus()
+	fetch := fakeFetch(map[string]http.Handler{"https://api.apollo.io/": apollo})
+	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fetch})
+	return caller{t, NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus})}
+}
+
+func TestFindProspects(t *testing.T) {
+	t.Run("finds people with Apollo into a new table the waterfalls can enrich", func(t *testing.T) {
+		apollo := &fakeApolloSearch{n: 250}
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, apollo)
+		start := time.Now()
+		res := e.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "limit": 120,
+			"filters": map[string]any{"titles": []string{"VP Sales"}, "locations": []string{"Texas"}}})
+		// 2 search pages and 12 enrichment batches.
+		testutil.Within(t, "finding 120 people", time.Since(start), time.Second)
+		if res.status != 201 {
+			t.Fatal(res.status, res.text)
+		}
+		expectMatch(t, "result", res.obj(), map[string]any{"rows": 120, "total": 250, "skipped": 0, "credits": 120,
+			"table": map[string]any{"name": "People: VP Sales, Texas", "rowCount": 120}})
+		id := path(res.json, "table", "id").(string)
+		snap := e.call("GET", "/tables/"+id, nil).obj()
+		var names []any
+		for _, c := range snap["columns"].([]any) {
+			names = append(names, path(c, "name"))
+		}
+		expectMatch(t, "columns", names, []any{"First name", "Last name", "Title", "Company", "Company domain", "Email", "LinkedIn URL", "Location"})
+		first := snap["rows"].([]any)[0]
+		col := func(i int) string { return path(snap["columns"].([]any)[i], "id").(string) }
+		if path(first, "cells", col(0), "value") != "Person0" || path(first, "cells", col(4), "value") != "acme.example" {
+			t.Fatal(first)
+		}
+	})
+
+	t.Run("names the table after the filters unless told otherwise", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{n: 3})
+		res := e.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "name": "  Texas sales leaders  ",
+			"filters": map[string]any{"titles": []string{"VP Sales"}}})
+		expectMatch(t, "named", res.obj(), map[string]any{"rows": 3, "table": map[string]any{"name": "Texas sales leaders"}})
+	})
+
+	t.Run("rows already paid for are kept when the provider fails part-way", func(t *testing.T) {
+		apollo := &fakeApolloSearch{n: 30}
+		batches := 0
+		broke := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/v1/people/bulk_match" {
+				if batches++; batches > 1 {
+					w.WriteHeader(402)
+					return
+				}
+			}
+			apollo.ServeHTTP(w, r)
+		})
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, broke)
+		res := e.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "limit": 30, "filters": map[string]any{"titles": []string{"CTO"}}})
+		if res.status != 201 {
+			t.Fatal(res.status, res.text)
+		}
+		expectMatch(t, "partial", res.obj(), map[string]any{"rows": 10, "credits": 10, "partial": "Apollo: out of credits (stopped after 10 people)"})
+	})
+
+	t.Run("no match creates no table", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{n: 0})
+		res := e.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"titles": []string{"Astronaut"}}})
+		if res.status != 200 || res.obj()["table"] != nil || res.obj()["rows"] != float64(0) {
+			t.Fatal(res.status, res.text)
+		}
+		if n := len(e.call("GET", "/tables", nil).list()); n != 0 {
+			t.Fatalf("%d tables", n)
+		}
+	})
+
+	t.Run("refuses a bad search before calling the provider, and explains a provider's refusal", func(t *testing.T) {
+		apollo := &fakeApolloSearch{n: 5}
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, apollo)
+		for _, c := range []struct {
+			body map[string]any
+			want string
+		}{
+			{map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{}}, "add at least one filter"},
+			{map[string]any{"provider": "apollo", "kind": "people", "limit": 5000, "filters": map[string]any{"titles": []string{"CTO"}}}, "limit must be from 1 to 1,000"},
+			{map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"titles": "CTO"}}, "filters.titles must be a list of text"},
+			{map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"minEmployees": -3}}, "employee counts can't be negative"},
+			{map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"minEmployees": 1.5}}, "filters.minEmployees must be a whole number"},
+			{map[string]any{"provider": "apollo", "kind": "people", "name": strings.Repeat("x", 201), "filters": map[string]any{"titles": []string{"CTO"}}}, "name must be text, up to 200 characters"},
+		} {
+			res := e.call("POST", "/tables/find", c.body)
+			if res.status != 400 || res.obj()["error"] != c.want {
+				t.Fatalf("%v: %d %s", c.body, res.status, res.text)
+			}
+		}
+		if apollo.calls.Load() != 0 {
+			t.Fatal("called Apollo for a refused search")
+		}
+
+		bad := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "wrong"}, apollo)
+		res := bad.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"titles": []string{"CTO"}}})
+		if res.status != 502 || res.obj()["error"] != "Apollo: API key rejected" {
+			t.Fatal(res.status, res.text)
+		}
+
+		none := newProspectEnv(t, nil, apollo)
+		res = none.call("POST", "/tables/find", map[string]any{"provider": "apollo", "kind": "people", "filters": map[string]any{"titles": []string{"CTO"}}})
+		if res.status != 400 || res.obj()["error"] != "add an Apollo API key in Settings to search" {
+			t.Fatal(res.status, res.text)
+		}
+	})
+
+	t.Run("lists the providers that can search, which have a key, and what a search costs", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{})
+		start := time.Now()
+		res := e.call("GET", "/find/providers", nil)
+		testutil.Within(t, "listing search providers", time.Since(start), testutil.ColdCall)
+		expectMatch(t, "providers", res.list(), []any{
+			map[string]any{"id": "apollo", "name": "Apollo", "configured": true},
+			map[string]any{"id": "pdl", "name": "People Data Labs", "configured": false},
+		})
+		if !strings.Contains(path(res.list()[0], "cost", "people").(string), "Searching is free") {
+			t.Fatal(res.text)
+		}
+	})
+}

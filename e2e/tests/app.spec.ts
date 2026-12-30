@@ -343,8 +343,9 @@ test("a signal fires when a re-run finds a change, and shows in the feed", async
   await expect(cell(page, 1, 4)).toHaveText("invalid"); // the baseline
 
   // The input changes, but the column doesn't auto-run: the old answer stays until the next check.
+  // (Globex takes no mail in the providers stand-in, so the check finds no mail server.)
   await cell(page, 1, 3).dblclick();
-  await page.getByLabel("Edit Email").fill("ada@acme.example");
+  await page.getByLabel("Edit Email").fill("ada@globex.example");
   await page.keyboard.press("Enter");
   await expect(cell(page, 1, 4)).toHaveText("invalid");
 
@@ -1021,5 +1022,50 @@ test("imports a Google Sheet as a table, and writes a table back into a tab", as
     await expect(page.getByText(`Wrote 2 rows to the tab ${name}, replacing what was there.`)).toBeVisible();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { google: null } } });
+  }
+});
+
+test("find people with Apollo into a new table, ready to enrich", async ({ page }) => {
+  // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    await expect(dialog.getByLabel("Search with")).toHaveValue("apollo");
+    await expect(dialog).toContainText("Searching is free; each person revealed");
+
+    // Nothing to search on yet: the dialog says so without calling Apollo.
+    await dialog.getByRole("button", { name: "Find people" }).click();
+    await expect(dialog).toContainText("Add at least one filter, like a job title or a location.");
+
+    await dialog.getByLabel("Job titles").fill("VP Sales, Head of Sales");
+    await dialog.getByLabel("Locations").fill("Texas");
+    await dialog.getByLabel("Fewest employees").fill("50");
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Find people" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "People: VP Sales +1, Texas" })).toBeVisible();
+    expect(Date.now() - started, "find click -> new table on screen").toBeLessThan(2000);
+    // Jordan, Morgan and Taylor match; Casey is found but Apollo can't reveal them, so they're left out.
+    await expect(page.getByText("Found 3 people with Apollo · 3 credits · 1 that Apollo couldn't reveal were left out.")).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Company domain/ })).toBeVisible();
+    await expect(cell(page, 1, 0)).toHaveText("Jordan");
+    await expect(cell(page, 1, 1)).toHaveText("Ellis");
+    await expect(cell(page, 1, 4)).toHaveText("acme.example");
+
+    // Companies: titles don't apply, and nothing matching says so in the dialog.
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    await dialog.getByRole("radio", { name: "Companies" }).click();
+    await expect(dialog.getByLabel("Job titles")).toHaveCount(0);
+    await dialog.getByLabel("Industry or keywords").fill("quantum");
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(dialog).toContainText("Nothing matched. Try fewer or broader filters.");
+    await dialog.getByLabel("Industry or keywords").fill("software");
+    await dialog.getByLabel("Locations").fill("Texas");
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Companies: software, Texas" })).toBeVisible();
+    await expect(page.getByText("Found 2 companies with Apollo · 1 credit.")).toBeVisible();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { apollo: null } } });
   }
 });
