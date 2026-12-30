@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A calmer layout: the sidebar sits on the page background with no dividing line, and the table sits beside it
+  in a rounded, lightly bordered panel (in the light and dark themes).
 - The browser tests never reach a real provider, website or DNS server any more: every outside call goes to the
   providers stand-in (`DUST_STANDIN_URL`), so they give the same answer on every machine.
 - The Clay comparison (`docs/clay-comparison.md`) is up to date with everything shipped since it was written (CLI,
@@ -33,7 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - CRM sync no longer adds records made well before the table was imported that the import left out (it reads
   1,000 by default), for HubSpot and Salesforce alike: they aren't new, and adding them would start paid
   enrichment on the whole CRM. A CRM field sharing its label with another is filled from the field the import put
-  in its column (imports now record that). A sync run from the CLI or an agent shows a toast in open tabs again;
+  in its column (imports now record that); a column added later, named after a field, is filled too. A sync run from the CLI or an agent shows a toast in open tabs again;
   only a run from the sync dialog doesn't.
 - CRM sync: a pull reads as many records as a table can hold (50,000), not the first 10,000, so new records on a
   large HubSpot account come in; when there are more it says so. A table near the row limit can still take

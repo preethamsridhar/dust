@@ -281,6 +281,11 @@ func TestCrmSyncSalesforceAndImportedFields(t *testing.T) {
 		})
 		testutil.Within(t, "pairing by the import's fields", took, time.Millisecond)
 		sameJSON(t, "saved", got, map[string]string{"custom_co": "c1", "email": "c2"})
+		// A column added after the import, named after a field no other field shares, is filled too.
+		titled := append(cols, core.Column{ID: "c4", Name: "Job Title", Config: text})
+		withTitle := append(props, crm.Property{Name: "jobtitle", Label: "Job Title"})
+		sameJSON(t, "added later", syncPairsFrom(map[string]string{"custom_co": "c1", "email": "c2"}, withTitle, titled, "id"),
+			map[string]string{"custom_co": "c1", "email": "c2", "jobtitle": "c4"})
 		// No record of the import (an older table): a shared label isn't guessed at.
 		sameJSON(t, "unsaved", syncPairsFrom(nil, props, cols, "id"), map[string]string{"email": "c2"})
 	})

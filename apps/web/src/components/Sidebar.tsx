@@ -54,7 +54,7 @@ export function Sidebar({
     <nav
       aria-label="Tables"
       className={cx(
-        "flex shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-stone-100/70 transition-[width] duration-150 ease-out motion-reduce:transition-none",
+        "flex shrink-0 flex-col overflow-hidden transition-[width] duration-150 ease-out motion-reduce:transition-none",
         collapsed ? "w-[52px]" : "w-60",
       )}
     >

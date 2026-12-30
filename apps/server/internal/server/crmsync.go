@@ -431,9 +431,9 @@ func olderThan(createdAt string, t time.Time) bool {
 }
 
 // syncPairsFrom maps the CRM fields a pull fills to their text columns. The import saved which
-// field went into which column (saved); a table without that record pairs by the column's name (an
-// import names columns after field labels), leaving out a label two fields share: which one the
-// column holds can't be told.
+// field went into which column (saved); other columns (added later, or every column of a table
+// without that record) pair by name, as an import names them, leaving out a label two fields
+// share: which one the column holds can't be told.
 func syncPairsFrom(saved map[string]string, props []crm.Property, cols []core.Column, idColID string) map[string]string {
 	text := map[string]bool{}
 	for _, c := range cols {
@@ -442,24 +442,25 @@ func syncPairsFrom(saved map[string]string, props []crm.Property, cols []core.Co
 		}
 	}
 	out := map[string]string{}
-	if saved != nil {
-		for _, p := range props {
-			if id, ok := saved[p.Name]; ok && text[id] {
-				out[p.Name] = id
-			}
+	claimed := map[string]bool{}
+	for _, p := range props {
+		if id, ok := saved[p.Name]; ok && text[id] {
+			out[p.Name] = id
+			claimed[id] = true
 		}
-		return out
 	}
+	// Columns the import didn't make (or a table without its record): by name.
 	labels := map[string]int{}
 	for _, p := range props {
 		labels[strings.ToLower(strings.TrimSpace(p.Label))]++
 	}
 	for _, p := range props {
-		if labels[strings.ToLower(strings.TrimSpace(p.Label))] > 1 {
+		if _, done := out[p.Name]; done || labels[strings.ToLower(strings.TrimSpace(p.Label))] > 1 {
 			continue
 		}
-		if col := columnNamed(cols, []string{p.Label}); col != nil && text[col.ID] {
+		if col := columnNamed(cols, []string{p.Label}); col != nil && text[col.ID] && !claimed[col.ID] {
 			out[p.Name] = col.ID
+			claimed[col.ID] = true
 		}
 	}
 	return out

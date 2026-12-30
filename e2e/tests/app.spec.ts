@@ -1186,3 +1186,44 @@ test("add a table's rows to a Smartlead campaign, matched by email", async ({ pa
     await page.request.put("/api/settings", { data: { keys: { smartlead: null } } });
   }
 });
+
+test("the sidebar sits on the page with no divider; the table is a rounded panel", async ({ page }) => {
+  const started = Date.now();
+  await importCsv(page, "Layout", CSV);
+  await expect(page.getByRole("grid")).toBeVisible();
+  expect(Date.now() - started, "open the app -> table on screen").toBeLessThan(3000);
+  const style = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Tables"]')!;
+    const main = document.querySelector("main")!;
+    const shell = nav.parentElement!;
+    const css = (el: Element) => getComputedStyle(el);
+    const bg = (el: Element) => {
+      // The first non-transparent background up the tree.
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = css(e).backgroundColor;
+        if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
+      }
+      return "";
+    };
+    const box = main.getBoundingClientRect();
+    return {
+      navBorder: css(nav).borderRightWidth,
+      navBg: bg(nav),
+      shellBg: bg(shell),
+      mainBg: bg(main),
+      mainRadius: parseFloat(css(main).borderTopLeftRadius),
+      mainBorder: css(main).borderTopWidth,
+      inset: { top: box.top, right: innerWidth - box.right, bottom: innerHeight - box.bottom },
+    };
+  });
+  // No line between the sidebar and the page: they share a background.
+  expect(style.navBorder).toBe("0px");
+  expect(style.navBg).toBe(style.shellBg);
+  // The page sits in a rounded, lightly bordered panel, set in from the window's edges.
+  expect(style.mainRadius).toBeGreaterThanOrEqual(8);
+  expect(style.mainBorder).toBe("1px");
+  expect(style.mainBg).not.toBe(style.shellBg);
+  expect(style.inset.top).toBeGreaterThan(0);
+  expect(style.inset.right).toBeGreaterThan(0);
+  expect(style.inset.bottom).toBeGreaterThan(0);
+});

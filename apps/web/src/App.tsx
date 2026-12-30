@@ -444,7 +444,8 @@ export function App() {
   const panelRowIndex = panelRow ? snap!.rows.indexOf(panelRow) : -1;
 
   return (
-    <div className="flex h-full">
+    // The sidebar sits on the page background; the table is a raised, rounded panel beside it.
+    <div className="flex h-full bg-stone-100 dark:bg-stone-50">
       <Sidebar
         tables={tables}
         currentId={currentId}
@@ -460,7 +461,7 @@ export function App() {
         collapsed={sidebarCollapsed}
         onToggle={toggleSidebar}
       />
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-[0_1px_3px_rgba(28,25,23,0.05)]">
         {snap ? (
           <>
             <header className="flex items-center gap-2 border-b border-stone-200 bg-white px-4 py-2">
