@@ -270,7 +270,7 @@ them as they arrive, and changed values are updated; a blank never clears a cell
 column mapping saved by its last push. **Sync now** runs it on the spot, and each run says what it did. Also
 `PUT /api/tables/{id}/crm-sync`, `dust sync` and the MCP tool `sync_with_crm`.
 
-### 📨 Add leads to Smartlead, Instantly or Lemlist
+### 📨 Add leads to Smartlead, Instantly, Lemlist or Outreach
 
 Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
 your sending tool. Pick Smartlead, Instantly or Lemlist (your own API key, in Settings) and one of your campaigns;
@@ -279,12 +279,23 @@ can fill the campaign's own template variables (an `opener`, say) from any colum
 each address is sent once, rows without a usable email are left out, and people already in one of your campaigns
 are left alone, so pushing the same table twice never emails anyone twice. It runs in the background, for all
 rows, the rows in view or the ones selected, and a toast says what happened: added, already there, refused (an
-invalid email or a blocked address) or left out. Outreach isn't supported yet: its API needs an OAuth app rather
-than a key. API: `GET /api/sending/{tool}/campaigns`, `POST /api/tables/{id}/send`; also `dust send` and the
-MCP tools `list_campaigns` and `send_to_campaign`.
+invalid email or a blocked address) or left out. API: `GET /api/sending/{tool}/campaigns`,
+`POST /api/tables/{id}/send`; also `dust send` and the MCP tools `list_campaigns` and `send_to_campaign`.
+
+**Outreach** has no API keys: you connect it by signing in. Register an app in
+[Outreach's developer portal](https://developers.outreach.io/) with the redirect URI that Settings shows
+(`<your Dust URL>/api/oauth/outreach/callback`; behind a proxy, set `DUST_PUBLIC_URL`), put its client ID and
+secret in Settings (or `OUTREACH_CLIENT_ID` and `OUTREACH_CLIENT_SECRET`), and click **Connect Outreach**. The
+tokens stay on your server and refresh themselves. Then pick a sequence and the mailbox it sends from; each lead is
+found by email or created as a prospect and added to the sequence, and people already in it are left alone.
+Columns fill Outreach's own custom fields, so name the variables `custom1` to `custom150` and use those in
+your templates.
 
 <p align="center"><img alt="Send, Add to a campaign: Smartlead picked, the Q1 VP outreach campaign chosen, the lead fields guessed from the columns and an opener variable mapped; the toast says how many leads were added" src="demos/gifs/send.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/send.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
+<p align="center"><img alt="Settings, Connect Outreach signs in and comes back connected; Send, Add to a campaign with Outreach, the Q1 VP outreach sequence and a mailbox picked and the AI opener mapped to custom1; the toast says 3 leads were added and 1 was already in a sequence" src="demos/gifs/outreach.gif" width="860"></p>
+<p align="center"><sub>Outreach, connected by signing in. <a href="demos/videos/outreach.webm">Full-quality video</a></sub></p>
 
 ### 🐘 Export to Postgres
 
@@ -412,6 +423,7 @@ dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
+dust send Leads --tool outreach --campaign "Q1 VP outreach" --from sam@acme.example --custom custom1="AI opener"
 dust sync "HubSpot contacts" --crm hubspot --object contacts --every daily --pull   # keep it in step
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
 dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
@@ -450,7 +462,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
-| `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist that rows can be added to |
+| `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist, and the sequences in Outreach, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot or Salesforce (pull, push or both) |
 
@@ -478,6 +490,8 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets** and for importing private sheets. One saved in Settings takes precedence. |
 | `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
+| `OUTREACH_CLIENT_ID` · `OUTREACH_CLIENT_SECRET` | *unset* | Your Outreach app, for **Connect Outreach** in Settings (values saved there take precedence). |
+| `DUST_PUBLIC_URL` | *the request's host* | The URL people reach Dust at, for OAuth redirect URIs (Outreach) when Dust sits behind a proxy. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
@@ -585,7 +599,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
-- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist), matched by email; Outreach, which needs an OAuth app, is still to come
+- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, and Outreach connected by signing in), matched by email
 - [x] Champion tracking: when someone changes jobs, add them at their new company
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 

@@ -21,6 +21,11 @@ const PLANS: Record<string, { plan: string; seats: number; price: number }> = {
 };
 let headcountBump = 0;
 
+// Outreach: prospects made so far (email -> id), and who is in which sequence.
+const outreachProspects = new Map<string, number>();
+const outreachStates = new Set<string>();
+const outreachAuthed = (req: IncomingMessage) => req.headers.authorization === "Bearer standin-outreach-access";
+
 // Who Apollo's people and company search knows. Casey can be found but not revealed.
 interface Prospect { id: string; first: string; last: string; title: string; company: string; domain: string; city: string; state: string; employees: number }
 const PROSPECTS: Prospect[] = [
@@ -82,6 +87,58 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const leads = (JSON.parse(body || "{}") as { lead_list?: { email: string }[] }).lead_list ?? [];
       const already = leads.filter((l) => l.email.endsWith("@globex.example")).length;
       return json(res, 200, { ok: true, upload_count: leads.length - already, total_leads: leads.length, already_added_to_campaign: already });
+    }
+    // Outreach: the sign-in page signs straight in and goes back with a code.
+    case "/api.outreach.io/oauth/authorize": {
+      const back = new URL(q.get("redirect_uri") ?? "");
+      back.searchParams.set("code", "standin-code");
+      back.searchParams.set("state", q.get("state") ?? "");
+      res.writeHead(302, { location: back.toString() });
+      return res.end();
+    }
+    case "/api.outreach.io/oauth/token": {
+      const form = new URLSearchParams(body);
+      if (!form.get("client_id") || !form.get("client_secret")) return json(res, 401, { error: "invalid_client" });
+      return json(res, 200, { access_token: "standin-outreach-access", refresh_token: "standin-outreach-refresh", expires_in: 7200, token_type: "bearer" });
+    }
+    case "/api.outreach.io/api/v2/sequences":
+      if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
+      return json(res, 200, {
+        data: [
+          { type: "sequence", id: 12, attributes: { name: "Q1 VP outreach", enabled: true } },
+          { type: "sequence", id: 13, attributes: { name: "Event follow-up", enabled: false } },
+        ],
+        links: {},
+      });
+    case "/api.outreach.io/api/v2/mailboxes":
+      if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
+      return json(res, 200, {
+        data: [
+          { type: "mailbox", id: 3, attributes: { email: "sam@dust-demo.example", sendDisabled: false } },
+          { type: "mailbox", id: 4, attributes: { email: "team@dust-demo.example", sendDisabled: false } },
+        ],
+        links: {},
+      });
+    case "/api.outreach.io/api/v2/prospects": {
+      if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
+      if (req.method === "GET") {
+        const id = outreachProspects.get((q.get("filter[emails]") ?? "").toLowerCase());
+        return json(res, 200, { data: id ? [{ type: "prospect", id }] : [] });
+      }
+      const email = String(JSON.parse(body || "{}")?.data?.attributes?.emails?.[0] ?? "").toLowerCase();
+      const id = 500 + outreachProspects.size;
+      outreachProspects.set(email, id);
+      // Anyone at globex.example was already in a sequence.
+      if (email.endsWith("@globex.example")) outreachStates.add(`${id}:12`);
+      return json(res, 201, { data: { type: "prospect", id } });
+    }
+    case "/api.outreach.io/api/v2/sequenceStates": {
+      if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
+      const rel = JSON.parse(body || "{}")?.data?.relationships ?? {};
+      const key = `${rel.prospect?.data?.id}:${rel.sequence?.data?.id}`;
+      if (outreachStates.has(key)) return json(res, 422, { errors: [{ id: "validationError", title: "Validation Error", detail: "Prospect is already in this sequence" }] });
+      outreachStates.add(key);
+      return json(res, 201, { data: { type: "sequenceState", id: outreachStates.size } });
     }
     case "/api.hunter.io/v2/email-finder":
       return HUNTER[first]

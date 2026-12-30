@@ -894,6 +894,8 @@ func NewApp(d AppDeps) http.Handler {
 		a.crmSyncRoutes(api)
 	}
 	a.sendRoutes(api)
+	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
+	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {
 		// Same token as /api; see mcp.go for the no-token rules.
 		mux.Handle("/mcp", MCPHandler(a.ops, d.Settings, d.Token, d.AllowedHosts))

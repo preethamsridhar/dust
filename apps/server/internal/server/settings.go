@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -81,12 +82,33 @@ func (s *Settings) ProviderKeys() map[string]string {
 // SendingKey is a sending tool's API key: Settings first, then its environment variable.
 func (s *Settings) SendingKey(id string) string {
 	for _, t := range sending.Tools {
-		if t.ID == id {
+		if t.ID == id && !t.OAuth {
 			return first(s.store.GetSetting("key:"+id), s.env[t.KeyEnv])
 		}
 	}
 	return ""
 }
+
+// SendingReady says whether a sending tool can be used: it has a key, or (Outreach) is connected.
+func (s *Settings) SendingReady(id string) bool {
+	if id == "outreach" {
+		return s.store.GetSetting(outreachTokensKey) != ""
+	}
+	return s.SendingKey(id) != ""
+}
+
+// OutreachApp is the registered Outreach app's client ID and secret, or nil unless both are set.
+func (s *Settings) OutreachApp() *OAuthApp {
+	id := first(s.store.GetSetting("outreach_client_id"), s.env["OUTREACH_CLIENT_ID"])
+	secret := first(s.store.GetSetting("key:outreach"), s.env["OUTREACH_CLIENT_SECRET"])
+	if id == "" || secret == "" {
+		return nil
+	}
+	return &OAuthApp{ClientID: id, ClientSecret: secret}
+}
+
+// OAuthApp is an OAuth app registered with a tool.
+type OAuthApp struct{ ClientID, ClientSecret string }
 
 // PostgresURL is the connection tables are exported to: Settings first, then DUST_POSTGRES_URL.
 func (s *Settings) PostgresURL() string {
@@ -237,11 +259,25 @@ func (s *Settings) describeSending() []map[string]any {
 		"smartlead": "Add rows to a Smartlead campaign.",
 		"instantly": "Add rows to an Instantly campaign.",
 		"lemlist":   "Add rows to a Lemlist campaign.",
+		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
 	}
 	out := []map[string]any{}
 	for _, t := range sending.Tools {
-		out = append(out, map[string]any{"id": t.ID, "name": t.Name, "description": descriptions[t.ID], "keyEnv": t.KeyEnv,
-			"signupUrl": t.SignupURL, "keySource": s.source(t.ID, t.KeyEnv)})
+		d := map[string]any{"id": t.ID, "name": t.Name, "description": descriptions[t.ID], "keyEnv": t.KeyEnv,
+			"signupUrl": t.SignupURL, "keySource": s.source(t.ID, t.KeyEnv)}
+		if t.OAuth {
+			// Connected with an app you register: its client ID, its secret (a key), and the sign-in.
+			var tokens outreachTokens
+			_ = json.Unmarshal([]byte(s.store.GetSetting(outreachTokensKey)), &tokens)
+			d["oauth"] = true
+			d["keyEnv"] = "OUTREACH_CLIENT_SECRET"
+			d["clientId"] = orNil(first(s.store.GetSetting("outreach_client_id"), s.env["OUTREACH_CLIENT_ID"]))
+			d["secretSource"] = s.source(t.ID, "OUTREACH_CLIENT_SECRET")
+			d["keySource"] = d["secretSource"]
+			d["connected"] = tokens.Access != ""
+			d["connectedAt"] = orNil(tokens.ConnectedAt)
+		}
+		out = append(out, d)
 	}
 	return out
 }
@@ -256,6 +292,9 @@ type SettingsPatch struct {
 		Domain   *Opt `json:"domain"`
 		ClientID *Opt `json:"clientId"`
 	} `json:"salesforce"`
+	Outreach *struct {
+		ClientID *Opt `json:"clientId"`
+	} `json:"outreach"`
 }
 
 // Opt is a JSON field that can be absent (nil *Opt), null (Set with Value "") or a string.
@@ -297,6 +336,15 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return errors.New("the Salesforce consumer key looks wrong")
 		}
 		if err := s.store.SetSetting("salesforce_client_id", id); err != nil {
+			return err
+		}
+	}
+	if p.Outreach != nil && p.Outreach.ClientID != nil {
+		id := strings.TrimSpace(p.Outreach.ClientID.Value)
+		if id != "" && (len([]rune(id)) > 255 || whitespace.MatchString(id)) {
+			return errors.New("the Outreach client ID looks wrong")
+		}
+		if err := s.store.SetSetting("outreach_client_id", id); err != nil {
 			return err
 		}
 	}

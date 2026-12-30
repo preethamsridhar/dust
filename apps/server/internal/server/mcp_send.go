@@ -25,12 +25,12 @@ func (m *mcpTools) listCampaigns(ctx context.Context, a args, _ *core.JNode) (an
 	if tools[0] == "" {
 		tools = nil
 		for _, t := range sending.Tools {
-			if m.settings.SendingKey(t.ID) != "" {
+			if m.settings.SendingReady(t.ID) {
 				tools = append(tools, t.ID)
 			}
 		}
 		if len(tools) == 0 {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings")
 		}
 	}
 	out := []map[string]any{}
@@ -60,13 +60,13 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 	if tool == "" {
 		// The first tool with a key, as dust send does.
 		for _, s := range sending.Tools {
-			if m.settings.SendingKey(s.ID) != "" {
+			if m.settings.SendingReady(s.ID) {
 				tool = s.ID
 				break
 			}
 		}
 		if tool == "" {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings")
 		}
 	}
 	req := SendRequest{Tool: tool, Fields: GuessLeadFields(columns), Custom: map[string]string{}}
@@ -114,6 +114,34 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 		}
 		return nil, toolErr(`no %s campaign "%s". Campaigns: %s`, sending.Name(tool), want, list)
 	}
+	if tool == "outreach" {
+		// The mailbox by id or address; the only one when there is one.
+		boxes, err := m.ops.Sender.Mailboxes(ctx, tool)
+		if err != nil {
+			return nil, mcpErr(err)
+		}
+		from := strings.TrimSpace(a.str("from"))
+		var usable []string
+		for _, b := range boxes {
+			if b.Disabled {
+				continue
+			}
+			usable = append(usable, b.Email)
+			if from == "" && len(boxes) == 1 || b.ID == from || strings.EqualFold(b.Email, from) {
+				req.From = b.ID
+			}
+		}
+		if req.From == "" {
+			list := strings.Join(usable, ", ")
+			if list == "" {
+				list = "none can send"
+			}
+			if from == "" {
+				return nil, toolErr("pick the Outreach mailbox to send from. Mailboxes: %s", list)
+			}
+			return nil, toolErr(`no Outreach mailbox "%s". Mailboxes: %s`, from, list)
+		}
+	}
 	if _, err := m.ops.Sender.Start(t.ID, req); err != nil {
 		return nil, mcpErr(err)
 	}
@@ -140,10 +168,27 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 		return out
 	}
 	return map[string]any{
-		"status": state.Status, "tool": state.Tool, "campaign": state.Campaign, "campaignName": state.CampaignName,
+		"status": state.Status, "tool": state.Tool, "campaign": state.Campaign, "campaignName": state.CampaignName, "from": orNil(mailboxEmail(ctx, m.ops.Sender, state)),
 		"fields": named(state.Fields), "custom": named(state.Custom),
 		"rows": state.Rows, "leads": state.Leads, "noEmail": state.NoEmail, "duplicates": state.Duplicates,
 		"sent": state.Sent, "added": state.Added, "already": state.Already, "refused": state.Refused,
 		"problems": state.Problems, "error": orNil(state.Error), "summary": SendSummary(*state),
 	}, nil
+}
+
+// mailboxEmail is the address of the mailbox a push sent from, or "".
+func mailboxEmail(ctx context.Context, p *SendPusher, state *SendState) string {
+	if state.From == "" {
+		return ""
+	}
+	boxes, err := p.Mailboxes(ctx, state.Tool)
+	if err != nil {
+		return state.From
+	}
+	for _, b := range boxes {
+		if b.ID == state.From {
+			return b.Email
+		}
+	}
+	return state.From
 }

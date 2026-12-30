@@ -134,7 +134,9 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		MakeResearcher: func(key string) (server.Researcher, error) { return server.NewClaudeResearcher(key) },
 		OnSignal:       signals.Record,
 	}
+	outreachAuthorize := ""
 	if raw := env["DUST_STANDIN_URL"]; raw != "" {
+		outreachAuthorize = strings.TrimRight(raw, "/") + "/api.outreach.io/oauth/authorize"
 		s, err := standin.New(raw)
 		if err != nil {
 			return err
@@ -153,7 +155,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		fmt.Fprintf(out, "marked %d CRM push(es) cut off by the last shutdown as failed\n", n)
 	}
 	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"]}
-	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner}
+	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner, OutreachAuthorizeURL: outreachAuthorize}
 	crmSync := &server.CrmSyncer{Store: st, CRM: crm, Runner: runner, Bus: bus}
 	crmSync.Start()
 	hooks := &server.InboundHooks{Ops: &server.Ops{Store: st, Runner: runner, Bus: bus, Scheduler: scheduler}}

@@ -33,6 +33,22 @@ describe("Add rows to a campaign", () => {
     expect(buildSendRequest(form({ custom: [{ name: "opener", column: "a" }, { name: "Opener", column: "b" }] }))).toEqual({ ok: false, error: "Opener is used twice." });
   });
 
+  it("Outreach: a mailbox to send from, and custom fields named custom1 to custom150", async () => {
+    const or = form({ tool: "outreach", campaign: "5", custom: [{ name: "custom3", column: "col_opener" }] });
+    const { value, ms } = await fastest(() => buildSendRequest({ ...or, from: "7" }));
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual({ ok: true, request: { tool: "outreach", campaign: "5", campaignName: "Q1 VPs", from: "7", fields: { email: "col_email", firstName: "col_first" }, custom: { custom3: "col_opener" } } });
+    expect(buildSendRequest(or)).toEqual({ ok: false, error: "Pick a mailbox to send from." });
+    expect(buildSendRequest({ ...or, from: "7", custom: [{ name: "opener", column: "col_opener" }] })).toEqual({
+      ok: false,
+      error: "Outreach fills its own custom fields: name the variable custom1 to custom150, not opener.",
+    });
+    expect(buildSendRequest({ ...or, from: "7", custom: [{ name: "custom151", column: "col_opener" }] })).toMatchObject({ ok: false });
+    // The other tools take no mailbox.
+    expect(buildSendRequest({ ...form(), from: "7" })).toMatchObject({ ok: true, request: { tool: "smartlead" } });
+    expect((buildSendRequest({ ...form(), from: "7" }) as { request: object }).request).not.toHaveProperty("from");
+  });
+
   it("names what the button will do", () => {
     expect(sendButtonLabel(1)).toBe("Add 1 row");
     expect(sendButtonLabel(1200)).toBe("Add 1,200 rows");
@@ -56,6 +72,9 @@ describe("opening the dialog again", () => {
       fields: { email: "col_email", linkedin: "col_li" },
       custom: [{ name: "opener", column: "col_opener" }],
     });
+    // Outreach keeps its mailbox.
+    const orLast = { ...last, tool: "outreach", campaign: "5", from: "7" } as unknown as SendState;
+    expect(initialSendForm([{ id: "outreach", name: "Outreach", configured: true }], { email: "col_email" }, orLast, ["col_email"])).toMatchObject({ tool: "outreach", from: "7" });
     // No last push: the first tool with a key and the guessed fields.
     expect(initialSendForm(tools, { email: "col_email" }, null, ["col_email"])).toEqual({ tool: "smartlead", campaign: "", campaignName: "", fields: { email: "col_email" }, custom: [] });
   });

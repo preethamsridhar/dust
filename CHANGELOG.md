@@ -103,6 +103,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Outreach**: *Send → Add to a campaign* adds rows to an Outreach sequence, sent from the mailbox you pick.
+  Outreach has no API keys, so it is connected by signing in: register an app in Outreach's developer portal with
+  the redirect URI Settings shows, add its client ID and secret (or `OUTREACH_CLIENT_ID` and
+  `OUTREACH_CLIENT_SECRET`), and click **Connect Outreach**. The tokens stay on the server, are never shown, and
+  refresh themselves (one refresh at a time, keeping the new refresh token Outreach hands out each time); a
+  revoked connection says to connect again. Each lead is found by email or created as a prospect, then added to the
+  sequence; people already in it are left alone. Columns fill Outreach's own custom fields (`custom1` to
+  `custom150`), which sequence templates read. Behind a proxy, `DUST_PUBLIC_URL` sets the redirect URI's host.
+  Also `dust send --tool outreach --from <mailbox>`, `from` on the MCP tool `send_to_campaign`, and
+  `GET /api/sending/outreach/mailboxes`.
 - **Automatic CRM sync**: *Send → Keep in sync with a CRM* keeps a table and a HubSpot or Salesforce object in step
   every hour, day or week. Pull reads the CRM's records into a table imported from it, matched by the record ID
   column: new records become rows (so auto-run columns enrich them) and changed values are updated, without ever

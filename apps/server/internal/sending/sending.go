@@ -61,6 +61,8 @@ type Info struct {
 	Name      string `json:"name"`
 	KeyEnv    string `json:"keyEnv"`
 	SignupURL string `json:"signupUrl"`
+	// OAuth tools are connected from Settings (an app you register), not given a key.
+	OAuth bool `json:"oauth,omitempty"`
 }
 
 // Tools are the sending tools, in the order the UI lists them.
@@ -68,6 +70,7 @@ var Tools = []Info{
 	{ID: "smartlead", Name: "Smartlead", KeyEnv: "SMARTLEAD_API_KEY", SignupURL: "https://app.smartlead.ai/app/settings/profile"},
 	{ID: "instantly", Name: "Instantly", KeyEnv: "INSTANTLY_API_KEY", SignupURL: "https://app.instantly.ai/app/settings/integrations"},
 	{ID: "lemlist", Name: "Lemlist", KeyEnv: "LEMLIST_API_KEY", SignupURL: "https://app.lemlist.com/settings/integrations"},
+	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 }
 
 const (
@@ -107,7 +110,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly or lemlist)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist or outreach)", id)
 }
 
 var (
@@ -129,6 +132,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = smartleadCampaigns(ctx, pc, key)
 	case "instantly":
 		out, err = instantlyCampaigns(ctx, pc, key)
+	case "outreach":
+		out, err = outreachCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -146,9 +151,9 @@ func CheckCampaign(tool, campaign string) error {
 	if err := known(tool); err != nil {
 		return err
 	}
-	id := numericID
-	if tool != "smartlead" {
-		id = plainID
+	id := plainID
+	if tool == "smartlead" || tool == "outreach" {
+		id = numericID
 	}
 	if !id.MatchString(campaign) {
 		return inputErr("pick a campaign")
@@ -159,12 +164,40 @@ func CheckCampaign(tool, campaign string) error {
 // Push adds leads to a campaign. onProgress gets the number of leads sent so far. If the tool
 // fails part way, or ctx ends, the counts so far come back with the error.
 func Push(ctx context.Context, pc *core.ProviderContext, tool, key, campaign string, leads []Lead, onProgress func(done int)) (Result, error) {
+	return PushFrom(ctx, pc, tool, key, campaign, "", leads, onProgress)
+}
+
+// CheckFrom says whether from can be the mailbox a push of tool sends from: Outreach needs one
+// (a mailbox id from Mailboxes); the other tools send from the campaign's own settings.
+func CheckFrom(tool, from string) error {
+	if tool == "outreach" && !numericID.MatchString(from) {
+		return inputErr("pick a mailbox to send from")
+	}
+	return nil
+}
+
+// CheckCustom refuses a template variable the tool can't fill: Outreach fills only its own
+// custom fields, custom1 to custom150.
+func CheckCustom(tool, name string) error {
+	if tool == "outreach" && !outreachCustom.MatchString(name) {
+		return inputErr("Outreach fills its own custom fields: name the variable custom1 to custom150, not %s", name)
+	}
+	return nil
+}
+
+// PushFrom is Push with the mailbox the leads are sent from, for tools that need one (Outreach).
+func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign, from string, leads []Lead, onProgress func(done int)) (Result, error) {
 	res := Result{Problems: []Problem{}}
 	if err := CheckCampaign(tool, campaign); err != nil {
 		return res, err
 	}
+	if err := CheckFrom(tool, from); err != nil {
+		return res, err
+	}
 	var err error
 	switch tool {
+	case "outreach":
+		err = outreachPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
 	case "smartlead":
 		err = smartleadPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "instantly":

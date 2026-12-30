@@ -43,8 +43,9 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | ✅ Recorded |
 | 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
 | 19 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#19-add-leads-to-a-campaign) | ✅ Recorded |
-| 20 | [Champion tracking: follow past buyers to their new company](#20-champion-tracking) | ✅ Recorded |
-| 21 | [Keep a table and HubSpot in sync on a schedule](#21-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 20 | [Connect Outreach by signing in and add leads to a sequence](#20-add-leads-to-an-outreach-sequence) | ✅ Recorded |
+| 21 | [Champion tracking: follow past buyers to their new company](#21-champion-tracking) | ✅ Recorded |
+| 22 | [Keep a table and HubSpot in sync on a schedule](#22-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -215,7 +216,18 @@ nobody already in a campaign is emailed twice and rows without an email are left
 
 [Full-quality video](videos/send.webm)
 
-## 20. Champion tracking
+## 20. Add leads to an Outreach sequence
+
+Outreach has no API key: Settings shows the redirect URI for your Outreach app, and **Connect Outreach** signs in
+and comes back connected. The same table then goes to an Outreach sequence, sent from a mailbox you pick, with the
+AI opener in one of Outreach's custom fields (`custom1`). Each lead is found or created by email; Hedy was
+already in the sequence and is left alone.
+
+<img alt="Settings, Connect Outreach signs in and comes back connected; Send, Add to a campaign with Outreach, the Q1 VP outreach sequence and a mailbox picked and the AI opener mapped to custom1; the toast says 3 leads were added and 1 was already in a sequence" src="gifs/outreach.gif" width="860">
+
+[Full-quality video](videos/outreach.webm)
+
+## 21. Champion tracking
 
 A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
 that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
@@ -225,7 +237,7 @@ old work email left behind, ready for an email waterfall to find the new one.
 
 [Full-quality video](videos/champions.webm)
 
-## 21. Keep in sync with a CRM
+## 22. Keep in sync with a CRM
 
 A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
 contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.

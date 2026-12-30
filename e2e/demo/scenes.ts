@@ -875,6 +875,51 @@ const send: Scene = {
   },
 };
 
+const outreach: Scene = {
+  name: "outreach",
+  async play(page) {
+    const table = await importTable("Q1 VPs", [
+      ["First name", "Last name", "Company", "Title", "Email", "AI opener"],
+      ["Ada", "Lovelace", "Acme", "VP Sales", "ada@acme.example", "Saw Acme just opened a Denver office: congrats on the growth."],
+      ["Alan", "Turing", "Initech", "VP Engineering", "alan@initech.example", "Your post on on-call rotations was spot on."],
+      ["Katherine", "Johnson", "Umbrella", "Head of Ops", "katherine@umbrella.example", "Loved the Umbrella ops playbook you shared."],
+      ["Hedy", "Lamarr", "Globex", "VP Sales", "hedy@globex.example", "Globex's new pricing page reads great."],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Q1 VPs" })).toBeVisible();
+    await caption(page, "Outreach has no API key: you connect it by signing in");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: /Settings/ }));
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const connect = settings.getByRole("button", { name: "Connect Outreach" });
+    await connect.scrollIntoViewIfNeeded();
+    await caption(page, "Register an app in Outreach with this redirect URI, add its client ID and secret, and connect");
+    await pause(page, 2400);
+    await click(page, connect);
+    await expect(page.getByText("Outreach is connected: Send → Add to a campaign can use your sequences.")).toBeVisible();
+    await caption(page, "Signed in. The tokens stay on your server and refresh themselves");
+    await pause(page, 1800);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("outreach");
+    await caption(page, "Pick a sequence, and the mailbox it sends from");
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    await pause(page, 700);
+    await dialog.getByLabel("Send from").selectOption({ label: "sam@dust-demo.example" });
+    await pause(page, 900);
+    await caption(page, "The AI opener goes into one of Outreach's custom fields, which your templates read");
+    await click(page, dialog.getByRole("button", { name: "Add variable" }));
+    await type(page, dialog.getByLabel("Variable name"), "custom1");
+    await dialog.getByLabel("Column for custom1").selectOption({ label: "AI opener" });
+    await pause(page, 1200);
+    await caption(page, "Prospects are found or created by email, and nobody already in a sequence is added twice");
+    await click(page, dialog.getByRole("button", { name: "Add 4 rows" }));
+    await expect(page.getByText("Added 3 leads to Outreach's Q1 VP outreach sequence. 1 was already in a sequence and left alone.")).toBeVisible();
+    await pause(page, 2600);
+  },
+};
+
 const champions: Scene = {
   name: "champions",
   async play(page) {
@@ -947,6 +992,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, outreach, champions, crmSync];
 
 

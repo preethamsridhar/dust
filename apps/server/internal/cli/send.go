@@ -54,7 +54,7 @@ func (c *client) sendTools(tool string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key in Settings")
+		return nil, fmt.Errorf("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings")
 	}
 	return out, nil
 }
@@ -72,7 +72,7 @@ func (c *client) toolCampaigns(tool string) ([]campaign, error) {
 
 func (c *client) campaigns(args []string, out io.Writer) error {
 	if len(args) > 1 {
-		return usageError{"usage: dust campaigns [smartlead|instantly|lemlist]"}
+		return usageError{"usage: dust campaigns [smartlead|instantly|lemlist|outreach]"}
 	}
 	tool := ""
 	if len(args) == 1 {
@@ -94,7 +94,7 @@ func (c *client) campaigns(args []string, out io.Writer) error {
 	return nil
 }
 
-const sendUsage = `usage: dust send <table> --campaign C [--tool smartlead|instantly|lemlist] [--field email=Column] [--custom var=Column] [--row id] [--wait 30m]`
+const sendUsage = `usage: dust send <table> --campaign C [--tool smartlead|instantly|lemlist|outreach] [--from mailbox] [--field email=Column] [--custom var=Column] [--row id] [--wait 30m]`
 
 type sendState struct {
 	Status   string `json:"status"`
@@ -107,8 +107,9 @@ type sendState struct {
 
 func (c *client) send(args []string, _, errOut io.Writer) error {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
-	tool := fs.String("tool", "", "smartlead, instantly or lemlist (default: the first with a key)")
+	tool := fs.String("tool", "", "smartlead, instantly, lemlist or outreach (default: the first with a key)")
 	ref := fs.String("campaign", "", "the campaign's id or name")
+	from := fs.String("from", "", "Outreach: the mailbox to send from, by id or email address (default: the only one)")
 	wait := fs.Duration("wait", 30*time.Minute, "how long to wait for the push to end")
 	fields := &kvFlag{name: "field"}
 	custom := &kvFlag{name: "custom"}
@@ -171,6 +172,13 @@ func (c *client) send(args []string, _, errOut io.Writer) error {
 		vars[kv[0]] = id
 	}
 	body := map[string]any{"tool": tools[0], "campaign": cp.ID, "campaignName": cp.Name, "fields": mapping, "custom": vars}
+	if tools[0] == "outreach" {
+		id, err := c.mailbox(*from)
+		if err != nil {
+			return err
+		}
+		body["from"] = id
+	}
 	if len(rows) > 0 {
 		body["rowIds"] = []string(rows)
 	}
@@ -201,4 +209,36 @@ func (c *client) send(args []string, _, errOut io.Writer) error {
 	}
 	fmt.Fprintln(errOut, state.Summary)
 	return nil
+}
+
+type mailbox struct {
+	ID       string `json:"id"`
+	Email    string `json:"email"`
+	Disabled bool   `json:"disabled"`
+}
+
+// mailbox finds the Outreach mailbox to send from by id or address: the only one when ref is "".
+func (c *client) mailbox(ref string) (string, error) {
+	var all []mailbox
+	if err := c.getJSON("/sending/outreach/mailboxes", &all); err != nil {
+		return "", err
+	}
+	var usable []string
+	for _, m := range all {
+		if m.Disabled {
+			continue
+		}
+		usable = append(usable, m.Email)
+		if ref == "" && len(all) == 1 || m.ID == ref || strings.EqualFold(m.Email, ref) {
+			return m.ID, nil
+		}
+	}
+	list := strings.Join(usable, ", ")
+	if list == "" {
+		list = "none can send"
+	}
+	if ref == "" {
+		return "", fmt.Errorf("pick a mailbox with --from: %s", list)
+	}
+	return "", fmt.Errorf("no Outreach mailbox %s: %s", ref, list)
 }

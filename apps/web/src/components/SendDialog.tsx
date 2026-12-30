@@ -1,10 +1,24 @@
 import type { Column } from "@dust/core";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
-import { buildSendRequest, initialSendForm, keepCampaign, LEAD_FIELDS, sendButtonLabel, type Campaign, type LeadField, type SendForm, type SendTool, type SendToolId } from "../lib/send.ts";
+import {
+  buildSendRequest,
+  campaignWord,
+  initialSendForm,
+  keepCampaign,
+  LEAD_FIELDS,
+  sendButtonLabel,
+  type Campaign,
+  type LeadField,
+  type Mailbox,
+  type SendForm,
+  type SendTool,
+  type SendToolId,
+} from "../lib/send.ts";
 import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
 
-/** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, matched by email. */
+/** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, or an Outreach
+ * sequence sent from one of your mailboxes, matched by email. */
 export function SendDialog({
   tableId,
   columns,
@@ -27,6 +41,7 @@ export function SendDialog({
   const [tools, setTools] = useState<SendTool[] | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [campaignsFailed, setCampaignsFailed] = useState(false);
+  const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
   const [form, setForm] = useState<SendForm>({ tool: "", campaign: "", campaignName: "", fields: {}, custom: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +85,22 @@ export function SendDialog({
     };
   }, [form.tool]);
 
+  // Outreach sends from one of your mailboxes: the only one, or the last push's, is picked.
+  useEffect(() => {
+    if (form.tool !== "outreach") return;
+    let live = true;
+    setMailboxes(null);
+    api.mailboxes("outreach").then((ms) => {
+      if (!live) return;
+      setMailboxes(ms);
+      const usable = ms.filter((m) => !m.disabled);
+      setForm((f) => ({ ...f, from: usable.some((m) => m.id === f.from) ? f.from : usable.length === 1 ? usable[0]!.id : "" }));
+    }, fail);
+    return () => {
+      live = false;
+    };
+  }, [form.tool]);
+
   const set = (change: Partial<SendForm>) => {
     setForm((f) => ({ ...f, ...change }));
     setError(null);
@@ -85,7 +116,7 @@ export function SendDialog({
     try {
       const state = await api.send(tableId, { ...built.request, ...(rowIds ? { rowIds } : {}) });
       const n = state.leads;
-      onStarted(`Adding ${n === 1 ? "1 lead" : `${n.toLocaleString("en")} leads`} to ${state.toolName}'s ${state.campaignName || state.campaign} campaign…`);
+      onStarted(`Adding ${n === 1 ? "1 lead" : `${n.toLocaleString("en")} leads`} to ${state.toolName}'s ${state.campaignName || state.campaign} ${campaignWord(state.tool)}…`);
       onClose();
     } catch (e) {
       fail(e);
@@ -95,6 +126,8 @@ export function SendDialog({
   };
 
   const configured = tools?.some((t) => t.configured) ?? false;
+  const outreach = form.tool === "outreach";
+  const word = campaignWord(form.tool);
   return (
     <Dialog
       title="Add to a campaign"
@@ -107,7 +140,7 @@ export function SendDialog({
               Open Settings
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => void submit()} disabled={!tools || !campaigns || campaignsFailed || busy || rowCount === 0}>
+            <Button variant="primary" onClick={() => void submit()} disabled={!tools || !campaigns || campaignsFailed || (outreach && !mailboxes) || busy || rowCount === 0}>
               {busy ? "Adding…" : sendButtonLabel(rowCount)}
             </Button>
           )}
@@ -116,32 +149,43 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly or Lemlist API key in Settings, then pick one of your campaigns here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
       )}
       {tools && configured && (
         <>
           <p className="mb-3 text-sm text-stone-600">
-            Adds {scopeLabel} as leads, matched by email: each address goes once, rows without one are left out, and people already in one of your campaigns are left
-            alone. The campaign then emails them.
+            Adds {scopeLabel} as leads, matched by email: each address goes once, rows without one are left out, and people already in one of your {word}s are left
+            alone. The {word} then emails them.
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sending tool">
               <Select
                 aria-label="Sending tool"
                 value={form.tool}
-                onChange={(v) => set({ tool: v as SendToolId, campaign: "", campaignName: "" })}
+                onChange={(v) => set({ tool: v as SendToolId, campaign: "", campaignName: "", from: "" })}
                 options={tools.filter((t) => t.configured).map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
-            <Field label="Campaign" hint={campaigns && campaigns.length === 0 ? "No campaigns yet: create one in the tool first." : undefined}>
+            <Field label={outreach ? "Sequence" : "Campaign"} hint={campaigns && campaigns.length === 0 ? `No ${word}s yet: create one in the tool first.` : undefined}>
               <Select
                 aria-label="Campaign"
                 value={form.campaign}
-                placeholder={campaignsFailed ? "Couldn't load campaigns" : campaigns ? "Pick a campaign" : "Loading…"}
+                placeholder={campaignsFailed ? `Couldn't load ${word}s` : campaigns ? `Pick a ${word}` : "Loading…"}
                 onChange={(v) => set({ campaign: v, campaignName: campaigns?.find((c) => c.id === v)?.name ?? "" })}
                 options={(campaigns ?? []).map((c) => ({ value: c.id, label: c.status ? `${c.name} (${c.status})` : c.name }))}
               />
             </Field>
+            {outreach && (
+              <Field label="Send from" hint={mailboxes && !mailboxes.some((m) => !m.disabled) ? "No mailbox can send: set one up in Outreach first." : undefined}>
+                <Select
+                  aria-label="Send from"
+                  value={form.from ?? ""}
+                  placeholder={mailboxes ? "Pick a mailbox" : "Loading…"}
+                  onChange={(v) => set({ from: v })}
+                  options={(mailboxes ?? []).filter((m) => !m.disabled).map((m) => ({ value: m.id, label: m.email }))}
+                />
+              </Field>
+            )}
           </div>
           <h3 className="mt-2 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Lead fields</h3>
           <div className="grid grid-cols-2 gap-x-3">
@@ -158,13 +202,17 @@ export function SendDialog({
             ))}
           </div>
           <h3 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Custom variables</h3>
-          <p className="mb-2 text-xs text-stone-500">Fill the campaign&apos;s own template variables, such as an AI-written opener, from columns.</p>
+          <p className="mb-2 text-xs text-stone-500">
+            {outreach
+              ? "Fill Outreach's custom fields (custom1 to custom150), which your sequence templates read, such as an AI-written opener, from columns."
+              : "Fill the campaign's own template variables, such as an AI-written opener, from columns."}
+          </p>
           {form.custom.map((v, i) => (
             <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_auto] gap-2">
               <input
                 className={inputClass}
                 aria-label="Variable name"
-                placeholder="opener"
+                placeholder={outreach ? "custom1" : "opener"}
                 value={v.name}
                 onChange={(e) => set({ custom: form.custom.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
               />

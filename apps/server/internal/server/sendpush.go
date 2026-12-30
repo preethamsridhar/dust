@@ -42,6 +42,8 @@ type SendRequest struct {
 	Custom       map[string]string `json:"custom"`
 	// RowIDs: only these rows; nil means all.
 	RowIDs []string `json:"rowIds,omitempty"`
+	// From is the mailbox id leads are sent from (Outreach).
+	From string `json:"from,omitempty"`
 }
 
 // SendState is a push's progress and outcome.
@@ -52,6 +54,7 @@ type SendState struct {
 	ToolName     string            `json:"toolName"`
 	Campaign     string            `json:"campaign"`
 	CampaignName string            `json:"campaignName"`
+	From         string            `json:"from,omitempty"`
 	Fields       map[string]string `json:"fields"`
 	Custom       map[string]string `json:"custom"`
 	// Status is running, done or failed.
@@ -85,6 +88,13 @@ type SendPusher struct {
 	Bus      *EventBus
 	// Runner gives the HTTP client: the real one, a test fake or the stand-in.
 	Runner *Runner
+	// Now is the clock (tests set it).
+	Now func() time.Time
+	// OutreachAuthorizeURL replaces Outreach's sign-in page (the stand-in's, for demos and tests).
+	OutreachAuthorizeURL string
+
+	outreachOnce sync.Once
+	outreach     *OutreachAuth
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -145,9 +155,26 @@ func (p *SendPusher) providerContext() *core.ProviderContext {
 	return &pc
 }
 
-func (p *SendPusher) key(tool string) (string, error) {
+// Outreach is the Outreach connection (OAuth tokens).
+func (p *SendPusher) Outreach() *OutreachAuth {
+	p.outreachOnce.Do(func() {
+		p.outreach = &OutreachAuth{Store: p.Store, Settings: p.Settings, PC: p.providerContext, AuthorizeURL: p.OutreachAuthorizeURL, Now: func() time.Time {
+			if p.Now != nil {
+				return p.Now()
+			}
+			return time.Now()
+		}}
+	})
+	return p.outreach
+}
+
+// key is the tool's API key, or for Outreach a current access token.
+func (p *SendPusher) key(ctx context.Context, tool string) (string, error) {
 	if err := sendingKnown(tool); err != nil {
 		return "", err
+	}
+	if tool == "outreach" {
+		return p.Outreach().Token(ctx)
 	}
 	k := p.Settings.SendingKey(tool)
 	if k == "" {
@@ -167,12 +194,12 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly or lemlist)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist or outreach)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
 func (p *SendPusher) Campaigns(ctx context.Context, tool string) ([]sending.Campaign, error) {
-	key, err := p.key(tool)
+	key, err := p.key(ctx, tool)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +208,19 @@ func (p *SendPusher) Campaigns(ctx context.Context, tool string) ([]sending.Camp
 		return nil, httpErr(502, "%s", err.Error())
 	}
 	return cs, nil
+}
+
+// Mailboxes lists the mailboxes a tool can send from (Outreach; none for the others).
+func (p *SendPusher) Mailboxes(ctx context.Context, tool string) ([]sending.Mailbox, error) {
+	key, err := p.key(ctx, tool)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := sending.Mailboxes(ctx, p.providerContext(), tool, key)
+	if err != nil {
+		return nil, httpErr(502, "%s", err.Error())
+	}
+	return ms, nil
 }
 
 func stateKey(tableID string) string { return "send:" + tableID }
@@ -247,12 +287,19 @@ func (p *SendPusher) release(tableID string) {
 
 func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []sending.Lead, error) {
 	var none SendState
-	if _, err := p.key(req.Tool); err != nil {
+	if _, err := p.key(context.Background(), req.Tool); err != nil {
 		return none, nil, err
 	}
 	req.Campaign = strings.TrimSpace(req.Campaign)
 	if req.Campaign == "" || len(req.Campaign) > 100 || sending.CheckCampaign(req.Tool, req.Campaign) != nil {
 		return none, nil, httpErr(400, "pick a campaign")
+	}
+	req.From = strings.TrimSpace(req.From)
+	if err := sending.CheckFrom(req.Tool, req.From); err != nil {
+		return none, nil, httpErr(400, "%s", err.Error())
+	}
+	if req.Tool != "outreach" {
+		req.From = ""
 	}
 	columns, err := p.Store.ListColumns(tableID)
 	if err != nil {
@@ -286,6 +333,9 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 		if !customName.MatchString(name) {
 			return none, nil, httpErr(400, "Custom variable names are letters, digits and underscores: %s", name)
 		}
+		if err := sending.CheckCustom(req.Tool, name); err != nil {
+			return none, nil, httpErr(400, "%s", err.Error())
+		}
 		if !byID[col] {
 			return none, nil, httpErr(400, "Unknown column: %s", col)
 		}
@@ -311,7 +361,7 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 		}
 		rows = picked
 	}
-	state := SendState{ID: store.NewID("send"), TableID: tableID, Tool: req.Tool, ToolName: sending.Name(req.Tool), Campaign: req.Campaign,
+	state := SendState{ID: store.NewID("send"), TableID: tableID, Tool: req.Tool, ToolName: sending.Name(req.Tool), Campaign: req.Campaign, From: req.From,
 		CampaignName: strings.TrimSpace(req.CampaignName), Fields: fields, Custom: custom, Status: "running", Rows: len(rows),
 		Problems: []sending.Problem{}, StartedAt: store.NowISO()}
 	seen := map[string]bool{}
@@ -389,7 +439,7 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 			mu.Unlock()
 			return
 		}
-		key, err := p.key(state.Tool)
+		key, err := p.key(context.Background(), state.Tool)
 		if err != nil {
 			mu.Lock()
 			state.Status, state.Error = "failed", err.Error()
@@ -401,7 +451,7 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 		ctx, cancel := context.WithTimeout(base, SendTimeout)
 		defer cancel()
 		lastEmit := time.Now()
-		res, err := sending.Push(ctx, p.providerContext(), state.Tool, key, state.Campaign, leads, func(done int) {
+		res, err := sending.PushFrom(ctx, p.providerContext(), state.Tool, key, state.Campaign, state.From, leads, func(done int) {
 			mu.Lock()
 			state.Sent = done
 			mu.Unlock()
@@ -432,7 +482,10 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 func (s *Settings) SendTools() []map[string]any {
 	out := make([]map[string]any, len(sending.Tools))
 	for i, t := range sending.Tools {
-		out[i] = map[string]any{"id": t.ID, "name": t.Name, "configured": s.SendingKey(t.ID) != ""}
+		out[i] = map[string]any{"id": t.ID, "name": t.Name, "configured": s.SendingReady(t.ID)}
+		if t.OAuth {
+			out[i]["oauth"] = true
+		}
 	}
 	return out
 }
@@ -440,6 +493,27 @@ func (s *Settings) SendTools() []map[string]any {
 func (a *app) sendRoutes(api func(string, Handler)) {
 	api("GET /sending/tools", func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, 200, a.Settings.SendTools())
+	})
+	api("GET /sending/{tool}/mailboxes", func(w http.ResponseWriter, r *http.Request) error {
+		ms, err := a.ops.Sender.Mailboxes(r.Context(), r.PathValue("tool"))
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 200, ms)
+	})
+	api("POST /oauth/outreach/start", func(w http.ResponseWriter, r *http.Request) error {
+		o := a.ops.Sender.Outreach()
+		u, err := o.Start(o.callbackURL(r))
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 200, map[string]string{"url": u})
+	})
+	api("DELETE /oauth/outreach", func(w http.ResponseWriter, r *http.Request) error {
+		if err := a.ops.Sender.Outreach().Disconnect(); err != nil {
+			return err
+		}
+		return noContent(w)
 	})
 	api("GET /sending/{tool}/campaigns", func(w http.ResponseWriter, r *http.Request) error {
 		cs, err := a.ops.Sender.Campaigns(r.Context(), r.PathValue("tool"))
@@ -531,6 +605,9 @@ func readSendRequest(r *http.Request) (SendRequest, error) {
 	if req.CampaignName, err = text("campaignName"); err != nil {
 		return req, err
 	}
+	if req.From, err = text("from"); err != nil {
+		return req, err
+	}
 	if len([]rune(req.CampaignName)) > 200 {
 		req.CampaignName = string([]rune(req.CampaignName)[:200])
 	}
@@ -601,20 +678,25 @@ func SendSummary(s SendState) string {
 	if campaign == "" {
 		campaign = s.Campaign
 	}
+	// Outreach calls its campaigns sequences.
+	kind := "campaign"
+	if s.Tool == "outreach" {
+		kind = "sequence"
+	}
 	var out string
 	switch s.Status {
 	case "running":
-		return fmt.Sprintf("Still adding leads to %s's %s campaign: %d of %d sent so far.", s.ToolName, campaign, s.Sent, s.Leads)
+		return fmt.Sprintf("Still adding leads to %s's %s %s: %d of %d sent so far.", s.ToolName, campaign, kind, s.Sent, s.Leads)
 	case "failed":
-		out = fmt.Sprintf("The push to %s's %s campaign failed: %s.", s.ToolName, campaign, strings.TrimSuffix(s.Error, "."))
+		out = fmt.Sprintf("The push to %s's %s %s failed: %s.", s.ToolName, campaign, kind, strings.TrimSuffix(s.Error, "."))
 		if s.Added > 0 {
 			out += fmt.Sprintf(" %s were added before it stopped.", plural(s.Added, "lead", "leads"))
 		}
 	default:
-		out = fmt.Sprintf("Added %s to %s's %s campaign.", plural(s.Added, "lead", "leads"), s.ToolName, campaign)
+		out = fmt.Sprintf("Added %s to %s's %s %s.", plural(s.Added, "lead", "leads"), s.ToolName, campaign, kind)
 	}
 	if s.Already > 0 {
-		out += fmt.Sprintf(" %s already in a campaign and left alone.", plural(s.Already, "was", "were"))
+		out += fmt.Sprintf(" %s already in a %s and left alone.", plural(s.Already, "was", "were"), kind)
 	}
 	if s.Refused > 0 {
 		out += fmt.Sprintf(" %s refused (an invalid email, or on a block or unsubscribe list).", plural(s.Refused, "was", "were"))

@@ -1187,6 +1187,56 @@ test("add a table's rows to a Smartlead campaign, matched by email", async ({ pa
   }
 });
 
+test("connect Outreach by signing in, then add rows to a sequence from a mailbox", async ({ page }) => {
+  // Outreach here is the providers stand-in: its sign-in page signs straight in. Fictional people only.
+  try {
+    await importCsv(page, "Sequence leads", "Email,First name,Company,Opener\nada@acme.example,Ada,Acme,Loved the launch\ngrace@globex.example,Grace,Globex,\n");
+    const tableHash = await page.evaluate(() => location.hash);
+    await page.getByRole("button", { name: /Settings/ }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByText("/api/oauth/outreach/callback", { exact: false })).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Connect Outreach" })).toBeDisabled();
+    await settings.getByLabel("Outreach client ID").fill("e2e-client");
+    await settings.getByLabel("Outreach client secret").fill("e2e-secret");
+    const started = Date.now();
+    await settings.getByRole("button", { name: "Connect Outreach" }).click();
+    // Back from the sign-in, on the same table.
+    await expect(page.getByText("Outreach is connected: Send → Add to a campaign can use your sequences.")).toBeVisible();
+    expect(Date.now() - started, "connect click -> connected, through the sign-in").toBeLessThan(3000);
+    expect(await page.evaluate(() => location.hash)).toBe(tableHash);
+    await expect(page.getByRole("heading", { level: 1, name: "Sequence leads" })).toBeVisible();
+    expect(await (await page.request.get("/api/settings")).text()).not.toContain("standin-outreach");
+
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("outreach");
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    await dialog.getByRole("button", { name: "Add variable" }).click();
+    await dialog.getByLabel("Variable name").fill("opener");
+    await dialog.getByLabel("Column for opener").selectOption({ label: "Opener" });
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(dialog).toContainText("Pick a mailbox to send from.");
+    await dialog.getByLabel("Send from").selectOption({ label: "team@dust-demo.example" });
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(dialog).toContainText("Outreach fills its own custom fields: name the variable custom1 to custom150, not opener.");
+    await dialog.getByLabel("Variable name").fill("custom1");
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(page.getByText("Added 1 lead to Outreach's Q1 VP outreach sequence. 1 was already in a sequence and left alone.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(3000);
+
+    // Disconnect.
+    await page.getByRole("button", { name: /Settings/ }).click();
+    await settings.getByRole("button", { name: "Disconnect" }).click();
+    await page.getByRole("button", { name: /Settings/ }).click();
+    await expect(settings.getByText("not connected")).toBeVisible();
+  } finally {
+    await page.request.delete("/api/oauth/outreach");
+    await page.request.put("/api/settings", { data: { keys: { outreach: null }, outreach: { clientId: null } } });
+  }
+});
+
 test("the sidebar sits on the page with no divider; the table is a rounded panel", async ({ page }) => {
   const started = Date.now();
   await importCsv(page, "Layout", CSV);

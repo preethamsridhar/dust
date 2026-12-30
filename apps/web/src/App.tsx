@@ -36,6 +36,7 @@ import { SendDialog } from "./components/SendDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
 import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
 import { runStartToast } from "./lib/condition.ts";
+import { OUTREACH_RETURN_KEY, outreachReturn } from "./lib/outreach.ts";
 
 const tableFromHash = () => parseHash(location.hash).tableId;
 
@@ -154,6 +155,19 @@ export function App() {
       setPanel({ rowId: p.rowId, columnId: p.columnId });
     }
   }, [snap]);
+
+  // Back from Outreach's sign-in: say how it went and go back to the table.
+  useEffect(() => {
+    const back = outreachReturn(location.hash, sessionStorage.getItem(OUTREACH_RETURN_KEY));
+    if (!back) return;
+    sessionStorage.removeItem(OUTREACH_RETURN_KEY);
+    history.replaceState(null, "", location.pathname + location.search + back.hash);
+    const h = parseHash(back.hash);
+    setCurrentId(h.tableId);
+    setSavedViewId(h.viewId);
+    toast(back.text, back.tone);
+    if (back.tone === "error") setSettingsOpen(true);
+  }, [toast]);
 
   useEffect(() => {
     const onHash = () => {

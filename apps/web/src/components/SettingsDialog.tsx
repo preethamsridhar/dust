@@ -1,6 +1,7 @@
 import { ExternalLink } from "./icons.tsx";
 import { useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
+import { OUTREACH_RETURN_KEY } from "../lib/outreach.ts";
 import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 
 const sourceBadge = (s: string | null) =>
@@ -15,32 +16,66 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
   const sfInfo = meta.crm?.find((c) => c.id === "salesforce");
   const [sfDomain, setSfDomain] = useState(sfInfo?.domain ?? "");
   const [sfClientId, setSfClientId] = useState(sfInfo?.clientId ?? "");
+  const orInfo = meta.sending?.find((t) => t.oauth);
+  const [orClientId, setOrClientId] = useState(orInfo?.clientId ?? "");
+  const [connecting, setConnecting] = useState(false);
+  const redirectUri = `${location.origin}/api/oauth/outreach/callback`;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const persist = async () => {
+    const patch: Record<string, string | null> = {};
+    for (const [id, v] of Object.entries(keys)) if (v.trim()) patch[id] = v.trim();
+    for (const id of clear) patch[id] = null;
+    await api.updateSettings({
+      keys: patch,
+      aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null,
+      signalWebhook: webhook.trim() ? webhook.trim() : clearWebhook ? null : undefined,
+      salesforce: {
+        domain: sfDomain.trim() === (sfInfo?.domain ?? "") ? undefined : sfDomain.trim() || null,
+        clientId: sfClientId.trim() === (sfInfo?.clientId ?? "") ? undefined : sfClientId.trim() || null,
+      },
+      outreach: { clientId: orClientId.trim() === (orInfo?.clientId ?? "") ? undefined : orClientId.trim() || null },
+    });
+  };
+
+  // Saves what was typed, then goes to Outreach to sign in; it sends the browser back here.
+  const connectOutreach = async () => {
+    setConnecting(true);
+    setError("");
+    try {
+      await persist();
+      const { url } = await api.outreachStart();
+      sessionStorage.setItem(OUTREACH_RETURN_KEY, location.hash);
+      location.assign(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setConnecting(false);
+    }
+  };
+  const disconnectOutreach = async () => {
+    setConnecting(true);
+    setError("");
+    try {
+      await api.outreachDisconnect();
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setConnecting(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
     setError("");
     try {
-      const patch: Record<string, string | null> = {};
-      for (const [id, v] of Object.entries(keys)) if (v.trim()) patch[id] = v.trim();
-      for (const id of clear) patch[id] = null;
-      await api.updateSettings({
-        keys: patch,
-        aiModel: model.trim() === meta.ai.model ? undefined : model.trim() || null,
-        signalWebhook: webhook.trim() ? webhook.trim() : clearWebhook ? null : undefined,
-        salesforce: {
-          domain: sfDomain.trim() === (sfInfo?.domain ?? "") ? undefined : sfDomain.trim() || null,
-          clientId: sfClientId.trim() === (sfInfo?.clientId ?? "") ? undefined : sfClientId.trim() || null,
-        },
-      });
+      await persist();
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
     }
   };
-
   const keyRow = (
     id: string,
     label: string,
@@ -50,6 +85,7 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
     description?: string,
     keyLabel = "API key",
     extra?: React.ReactNode,
+    linkText = "get a key",
   ) => (
     <div key={id} className="mb-3 rounded-lg border border-stone-200 p-3">
       <div className="mb-1 flex items-center gap-2">
@@ -57,7 +93,7 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         {sourceBadge(clear.has(id) ? null : source)}
         {signup && (
           <a href={signup} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800">
-            get a key <ExternalLink size={11} />
+            {linkText} <ExternalLink size={11} />
           </a>
         )}
       </div>
@@ -147,7 +183,55 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
             ),
       )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Sending tools</h3>
-      {(meta.sending ?? []).map((t) => keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description} Send → Add to a campaign.`))}
+      {(meta.sending ?? []).map((t) =>
+        !t.oauth
+          ? keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description} Send → Add to a campaign.`)
+          : keyRow(
+              t.id,
+              t.name,
+              t.secretSource ?? null,
+              t.keyEnv,
+              t.signupUrl,
+              `${t.description} Register an app in Outreach's developer portal with the redirect URI below, paste its client ID and secret, then connect and sign in.`,
+              "client secret",
+              <>
+                <input
+                  className={`${inputClass} mt-2`}
+                  aria-label="Outreach client ID"
+                  placeholder="Client ID (or set OUTREACH_CLIENT_ID on the server)"
+                  autoComplete="off"
+                  value={orClientId}
+                  onChange={(e) => setOrClientId(e.target.value)}
+                />
+                <p className="mt-2 text-xs text-stone-500">
+                  Redirect URI: <code className="select-all break-all">{redirectUri}</code>
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  {t.connected ? (
+                    <>
+                      <Badge tone="green">connected{t.connectedAt ? ` since ${new Date(t.connectedAt).toLocaleDateString("en", { day: "numeric", month: "short" })}` : ""}</Badge>
+                      <Button size="sm" variant="ghost" className="ml-auto" disabled={connecting} onClick={() => void disconnectOutreach()}>
+                        Disconnect
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Badge>not connected</Badge>
+                      <Button
+                        size="sm"
+                        className="ml-auto"
+                        disabled={connecting || !orClientId.trim() || (!(keys[t.id] ?? "").trim() && (!t.secretSource || clear.has(t.id)))}
+                        onClick={() => void connectOutreach()}
+                      >
+                        {connecting ? "Connecting…" : "Connect Outreach"}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </>,
+              "register an app",
+            ),
+      )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Export</h3>
       {keyRow(
         "postgres",

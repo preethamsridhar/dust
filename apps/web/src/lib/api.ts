@@ -1,6 +1,6 @@
 import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
-import type { Campaign, LeadField, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
+import type { Campaign, LeadField, Mailbox, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
 import type { FindCounts, FindProvider, FindRequest } from "./find.ts";
 import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
@@ -69,7 +69,20 @@ export interface Meta {
   /** The Postgres connection tables are exported to, without its password. */
   postgres?: { source: "settings" | "env" | null; target: string | null };
   /** Sending tools rows can be added to as campaign leads, and whether a key is set (never the key). */
-  sending?: { id: string; name: string; description: string; keyEnv: string; signupUrl: string; keySource: "settings" | "env" | null }[];
+  sending?: {
+    id: string;
+    name: string;
+    description: string;
+    keyEnv: string;
+    signupUrl: string;
+    keySource: "settings" | "env" | null;
+    /** Outreach: connected by signing in with an app you register. */
+    oauth?: boolean;
+    clientId?: string | null;
+    secretSource?: "settings" | "env" | null;
+    connected?: boolean;
+    connectedAt?: string | null;
+  }[];
   /** The Google service account Sheets exports use: its address, never its key. */
   google?: { source: "settings" | "env" | null; email: string | null };
   auth: boolean;
@@ -134,6 +147,7 @@ export const api = {
     aiModel?: string | null;
     signalWebhook?: string | null;
     salesforce?: { domain?: string | null; clientId?: string | null };
+    outreach?: { clientId?: string | null };
   }) =>
     request<Omit<Meta, "recipes" | "auth">>("PUT", "/settings", patch),
 
@@ -168,6 +182,9 @@ export const api = {
   findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
   sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
   campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),
+  mailboxes: (tool: SendToolId) => request<Mailbox[]>("GET", `/sending/${tool}/mailboxes`),
+  outreachStart: () => request<{ url: string }>("POST", "/oauth/outreach/start"),
+  outreachDisconnect: () => request<void>("DELETE", "/oauth/outreach"),
   sendFields: (id: string) => request<Partial<Record<LeadField, string>>>("GET", `/tables/${id}/send/fields`),
   crmSync: (id: string) => request<CrmSyncInfo | null>("GET", `/tables/${id}/crm-sync`),
   setCrmSync: (id: string, body: CrmSyncForm) => request<CrmSyncInfo>("PUT", `/tables/${id}/crm-sync`, body),

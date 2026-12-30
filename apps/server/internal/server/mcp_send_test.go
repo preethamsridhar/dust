@@ -46,3 +46,24 @@ func TestSendOverMCP(t *testing.T) {
 	expectMatch(t, "default tool", again, map[string]any{"tool": "smartlead", "status": "done"})
 	mustMatch(t, "no key", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "instantly", "campaign": "x"}), `Add an Instantly API key`)
 }
+
+func TestSendToOutreachOverMCP(t *testing.T) {
+	or := newFakeOutreach()
+	or.access = "access-9"
+	e := newMCPEnv(t, mcpOpts{fetch: fakeFetch(map[string]http.Handler{"https://api.outreach.io/": or})})
+	if err := e.store.SetSetting(outreachTokensKey, `{"access":"access-9","refresh":"r","expiresAt":"2999-01-01T00:00:00Z"}`); err != nil {
+		t.Fatal(err)
+	}
+	ops := &Ops{Store: e.store, Bus: NewEventBus()}
+	if _, err := ops.TableFromRows("Leads", []string{"Email", "First name"}, [][]string{{"ada@acme.example", "Ada"}}); err != nil {
+		t.Fatal(err)
+	}
+	c := e.connect("", "")
+	// Connected Outreach is the tool with a key; its one mailbox is used, by id or by address.
+	start := time.Now()
+	got := e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "Q1 VPs"})
+	testutil.Within(t, "send_to_campaign to Outreach", time.Since(start), 2*testutil.ColdCall)
+	expectMatch(t, "sent", got, map[string]any{"status": "done", "tool": "outreach", "campaign": "5", "from": "ada@acme.example", "added": 1})
+	expectMatch(t, "by address", e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "5", "from": "ADA@acme.example"}), map[string]any{"status": "done", "already": 0})
+	mustMatch(t, "no such mailbox", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "5", "from": "bob@acme.example"}), `no Outreach mailbox "bob@acme.example". Mailboxes: ada@acme.example`)
+}

@@ -1,11 +1,21 @@
-/** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist). */
+/** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist),
+ * or to an Outreach sequence. */
 
-export type SendToolId = "smartlead" | "instantly" | "lemlist";
+export type SendToolId = "smartlead" | "instantly" | "lemlist" | "outreach";
 
 export interface SendTool {
   id: SendToolId;
   name: string;
   configured: boolean;
+  /** Connected by signing in (Outreach), not with a key. */
+  oauth?: boolean;
+}
+
+/** An Outreach mailbox leads can be sent from. */
+export interface Mailbox {
+  id: string;
+  email: string;
+  disabled?: boolean;
 }
 
 export interface Campaign {
@@ -35,6 +45,8 @@ export interface SendForm {
   fields: Partial<Record<LeadField, string>>;
   /** The campaign's own template variables, each filled from a column. */
   custom: { name: string; column: string }[];
+  /** Outreach: the mailbox id to send from. */
+  from?: string;
 }
 
 export interface SendRequest {
@@ -44,6 +56,7 @@ export interface SendRequest {
   fields: Partial<Record<LeadField, string>>;
   custom: Record<string, string>;
   rowIds?: string[];
+  from?: string;
 }
 
 export interface SendState {
@@ -52,6 +65,7 @@ export interface SendState {
   toolName: string;
   campaign: string;
   campaignName: string;
+  from?: string;
   fields: Record<string, string>;
   custom: Record<string, string>;
   status: "running" | "done" | "failed";
@@ -70,13 +84,19 @@ export interface SendState {
   summary: string;
 }
 
-const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist" };
+const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", outreach: "Outreach" };
 const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
+/** Outreach templates read only its own custom fields. */
+export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
+
+/** What the tool calls a campaign. */
+export const campaignWord = (tool: SendToolId | "") => (tool === "outreach" ? "sequence" : "campaign");
 
 /** Checks the form as the server would, so mistakes show before anything is sent. */
 export function buildSendRequest(form: SendForm): { ok: true; request: SendRequest } | { ok: false; error: string } {
   if (!form.tool) return { ok: false, error: "Pick a sending tool." };
   if (!form.campaign.trim()) return { ok: false, error: "Pick a campaign." };
+  if (form.tool === "outreach" && !form.from) return { ok: false, error: "Pick a mailbox to send from." };
   const fields: SendRequest["fields"] = {};
   for (const f of LEAD_FIELDS) {
     const col = form.fields[f.id];
@@ -89,12 +109,16 @@ export function buildSendRequest(form: SendForm): { ok: true; request: SendReque
     const name = v.name.trim();
     if (!name && !v.column) continue;
     if (!VARIABLE.test(name)) return { ok: false, error: `Custom variable names are letters, digits and underscores: ${name}` };
+    if (form.tool === "outreach" && !OUTREACH_CUSTOM.test(name))
+      return { ok: false, error: `Outreach fills its own custom fields: name the variable custom1 to custom150, not ${name}.` };
     if (!v.column) return { ok: false, error: `Pick a column for ${name}.` };
     if (seen.has(name.toLowerCase())) return { ok: false, error: `${name} is used twice.` };
     seen.add(name.toLowerCase());
     custom[name] = v.column;
   }
-  return { ok: true, request: { tool: form.tool, campaign: form.campaign.trim(), campaignName: form.campaignName, fields, custom } };
+  const request: SendRequest = { tool: form.tool, campaign: form.campaign.trim(), campaignName: form.campaignName, fields, custom };
+  if (form.tool === "outreach") request.from = form.from;
+  return { ok: true, request };
 }
 
 /** The dialog's first state: the last push's choices when its tool still has a key, minus columns
@@ -117,6 +141,7 @@ export function initialSendForm(
     tool,
     campaign: last.campaign,
     campaignName: last.campaignName,
+    ...(last.from ? { from: last.from } : {}),
     fields,
     custom: Object.entries(last.custom)
       .filter(([, column]) => exists.has(column))

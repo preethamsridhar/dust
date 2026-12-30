@@ -94,7 +94,7 @@ export async function startStack() {
     DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`,
     // Export to Postgres is recorded only when a throwaway database is given (see demos/README.md).
     ...(process.env.DEMO_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DEMO_POSTGRES_URL } : {}),
-    DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", SMARTLEAD_API_KEY: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
+    DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", SMARTLEAD_API_KEY: "demo", OUTREACH_CLIENT_ID: "demo-outreach-app", OUTREACH_CLIENT_SECRET: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
     HUBSPOT_ACCESS_TOKEN: "pat-na1-test", DUST_HUBSPOT_API_URL: HUBSPOT_URL,
     SALESFORCE_DOMAIN: "acme.my.salesforce.com", SALESFORCE_CLIENT_ID: "3MVG9test", SALESFORCE_CLIENT_SECRET: "test-secret", DUST_SALESFORCE_API_URL: SALESFORCE_URL,
   });
