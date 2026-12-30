@@ -1002,6 +1002,61 @@ const savedColumns: Scene = {
   },
 };
 
+const audiences: Scene = {
+  name: "audiences",
+  async play(page) {
+    const contacts = await importTable("HubSpot contacts", [
+      ["Email", "Name", "Company", "Lifecycle"],
+      ["ada@acme.example", "Ada Lovelace", "Acme", "lead"],
+      ["grace@globex.example", "Grace Hopper", "Globex", "customer"],
+      ["alan@initech.example", "Alan Turing", "Initech", "lead"],
+      ["edsger@hooli.example", "Edsger Dijkstra", "Hooli", "lead"],
+    ]);
+    await importTable("Job changes", [
+      ["email", "Name", "Signal"],
+      ["grace@globex.example", "Grace Hopper", "New role: CTO at Globex"],
+      ["katherine@umbrella.example", "Katherine Johnson", "New role: VP Ops at Umbrella"],
+    ]);
+    const ids = await columnIds(contacts.id);
+    await api("POST", `/tables/${contacts.id}/views`, { name: "Leads", view: { filters: [{ columnId: ids.Lifecycle, op: "equals", value: "lead" }] } });
+    await page.goto(`/#/t/${contacts.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "HubSpot contacts" })).toBeVisible();
+    await caption(page, "Leads from a CRM import, and people a signal flagged, in two tables");
+    await pause(page, 1800);
+
+    await click(page, page.getByRole("button", { name: "New audience" }));
+    const dialog = page.getByRole("dialog", { name: "New audience" });
+    await type(page, dialog.getByLabel("Audience name"), "Hot leads");
+    await caption(page, "An audience combines them: the contacts' Leads view, plus every job change");
+    await dialog.getByLabel("Source 1 table").selectOption({ label: "HubSpot contacts" });
+    await pause(page, 500);
+    await dialog.getByLabel("Source 1 rows").selectOption({ label: "Saved view: Leads" });
+    await pause(page, 500);
+    await click(page, dialog.getByRole("button", { name: "Add a source" }));
+    await dialog.getByLabel("Source 2 table").selectOption({ label: "Job changes" });
+    await expect(dialog.getByLabel("Match rows on")).toHaveValue("Email");
+    await caption(page, "Rows are merged on Email, the column both tables have");
+    await pause(page, 1800);
+    await click(page, dialog.getByRole("button", { name: "Make audience" }));
+    await expect(page.getByRole("heading", { level: 1, name: "Hot leads" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Audience" })).toContainText("5 rows");
+    await caption(page, "One table: the leads, and Grace and Katherine from the job changes");
+    await pause(page, 2600);
+
+    // The sources change: a new lead arrives, and Edsger becomes a customer.
+    await caption(page, "It stays live: a new lead in the CRM table comes in, a lead who became a customer leaves");
+    const snap = await api("GET", `/tables/${contacts.id}`);
+    const edsger = (snap.rows as { id: string }[])[3]!.id;
+    await api("POST", `/tables/${contacts.id}/rows`, { values: { Email: "hedy@wave.example", Name: "Hedy Lamarr", Company: "Wave", Lifecycle: "lead" } });
+    await api("PATCH", `/tables/${contacts.id}/rows/${edsger}`, { columnId: ids.Lifecycle, value: "customer" });
+    await expect(page.getByRole("gridcell", { name: "hedy@wave.example" })).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: "edsger@hooli.example" })).toHaveCount(0);
+    await pause(page, 3200);
+    await caption(page, "Push it to a CRM, a campaign or a warehouse like any table");
+    await pause(page, 2000);
+  },
+};
+
 const champions: Scene = {
   name: "champions",
   async play(page) {
@@ -1074,6 +1129,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, champions, crmSync];
 
 

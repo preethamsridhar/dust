@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Megaphone, Play, Plus, RefreshCw, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, Table2, Trash2, Upload, Users, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -32,6 +32,8 @@ import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, 
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
+import { AudienceDialog } from "./components/AudienceDialog.tsx";
+import { audienceSummary } from "./lib/audience.ts";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
@@ -66,6 +68,8 @@ export function App() {
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
+  /** "new" to make an audience, "edit" to change the open one. */
+  const [audienceOpen, setAudienceOpen] = useState<"new" | "edit" | null>(null);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -475,6 +479,7 @@ export function App() {
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
         onFind={() => setFindOpen(true)}
+        onAudience={() => setAudienceOpen("new")}
         onSettings={() => setSettingsOpen(true)}
         onSignals={() => setSignalsOpen(true)}
         signalCount={signalCount}
@@ -593,6 +598,51 @@ export function App() {
                 }
               />
             )}
+            {snap.audience && (
+              <div role="region" aria-label="Audience" className="flex items-center gap-2 border-b border-stone-200 bg-sky-50/60 px-4 py-1.5 text-xs text-stone-700">
+                <Users size={13} className="shrink-0 text-sky-700" />
+                <span className="font-medium text-stone-900">Audience</span>
+                <span className="truncate" title="Rows come and go as the sources change; columns you add here keep their values.">
+                  {audienceSummary(snap.audience)}
+                </span>
+                <span className="ml-auto flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      void api
+                        .refreshAudience(snap.table.id)
+                        .then((a) => {
+                          toast(`Refreshed: ${a.added} added, ${a.updated} updated, ${a.removed} removed.`);
+                          void loadSnap(snap.table.id);
+                        })
+                        .catch(handle)
+                    }
+                  >
+                    <RefreshCw size={12} /> Refresh
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setAudienceOpen("edit")}>
+                    <Pencil size={12} /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      if (!confirm(`Stop keeping “${snap.table.name}” in step with its sources? Its rows stay as they are.`)) return;
+                      void api
+                        .stopAudience(snap.table.id)
+                        .then(() => {
+                          toast(`${snap.table.name} is a plain table now.`);
+                          void loadSnap(snap.table.id);
+                        })
+                        .catch(handle);
+                    }}
+                  >
+                    Stop
+                  </Button>
+                </span>
+              </div>
+            )}
             <div className="flex min-h-0 flex-1">
               {snap.columns.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
@@ -696,6 +746,20 @@ export function App() {
           onOpenSettings={() => {
             setPgOpen(false);
             setSettingsOpen(true);
+          }}
+        />
+      )}
+      {audienceOpen && (
+        <AudienceDialog
+          tables={tables}
+          audience={audienceOpen === "edit" ? (snap?.audience ?? undefined) : undefined}
+          tableId={audienceOpen === "edit" ? snap?.table.id : undefined}
+          onClose={() => setAudienceOpen(null)}
+          onDone={(id, summary) => {
+            toast(summary);
+            void loadTables();
+            if (id === currentId) void loadSnap(id);
+            else location.hash = `#/t/${id}`;
           }}
         />
       )}

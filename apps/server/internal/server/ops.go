@@ -41,7 +41,9 @@ type Ops struct {
 	Sender *SendPusher
 	// CrmSync keeps tables and CRMs in step on a schedule (nil without CRM support).
 	CrmSync *CrmSyncer
-	Now     func() time.Time
+	// Audiences keeps audience tables in step with their sources.
+	Audiences *Audiences
+	Now       func() time.Time
 }
 
 func (d *Ops) now() time.Time {

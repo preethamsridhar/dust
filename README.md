@@ -186,6 +186,18 @@ stay as they are. API: `POST /api/tables/{id}/columns/{col}/save`, `GET /api/sav
 <p align="center"><img alt="A lead score saved from the Q1 VPs table with Save for other tables; in Inbound leads, Add column, Saved, the score picked, Title mapped to Job title, and every row scored" src="demos/gifs/saved-columns.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/saved-columns.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
+### 👥 Audiences: live segments across your tables
+
+**New audience** makes a table that keeps itself in step with the rows of other tables: your HubSpot import narrowed
+to its *Leads* saved view, say, plus everyone a signal flagged, merged on Email. Rows that match come in, rows that stop
+matching leave, and the first source's values win where two disagree. It refreshes on its own a moment after a source
+changes (and on **Refresh**); columns you add to it, like an enrichment or a score, keep their values for rows that
+stay. Because it is an ordinary table, it can be pushed to a CRM, kept in sync, sent to a campaign or exported. Agents
+use `create_audience` and `refresh_audience`; scripts `POST /api/audiences`.
+
+<p align="center"><img alt="New audience from HubSpot contacts narrowed by its Leads view and Job changes, matched on Email; the Hot leads table shows where its rows come from; a new lead appears a moment later, and a lead who became a customer drops out" src="demos/gifs/audiences.gif" width="860"></p>
+<p align="center"><sub>An audience following its sources. <a href="demos/videos/audiences.webm">Full-quality video</a></sub></p>
+
 ### 🔭 Find people and companies
 
 No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
@@ -482,6 +494,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `create_table`, `write_rows`, `update_cell` | Make a table, add rows or update them by a key column (blanks never clear a value), fix one cell |
 | `list_enrichments`, `add_column` | What can run, which providers have keys and the AI prompt presets; add a formula, enrichment, AI or HTTP column |
 | `save_column`, `list_saved_columns`, `add_saved_column` | Save a column for other tables and add it to any table, the columns it reads found by name or picked |
+| `create_audience`, `refresh_audience` | Make a table that follows the rows of other tables (each narrowed by a saved view), merged on a key, and bring it up to date |
 | `run_column`, `run_status` | Run a column on empty, all or failed cells, wait for it, and report filled / empty / failed |
 | `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
@@ -616,6 +629,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] A command-line tool: import, run and export tables from scripts and cron
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
+- [x] Audiences: live segments that combine tables, narrowed by saved views and merged on a key
 - [x] Export a table to Postgres
 - [x] Export a table to BigQuery
 - [x] Run conditions: a column runs only on rows that match its condition

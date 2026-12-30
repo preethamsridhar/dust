@@ -105,6 +105,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Audiences**, live segments: *New audience* makes a table that keeps itself in step with the rows of other
+  tables, each narrowed by one of its saved views, merged on a key column (Email, Domain) with the first source's
+  values winning. It refreshes on its own a moment after a source changes, or on *Refresh*: matching rows come in,
+  rows that stop matching leave, and columns added to the audience keep their values. *Stop* turns it back into a
+  plain table. Saved-view filters are now read the same way on the server as in the app. API `POST /api/audiences`,
+  `GET/PUT/DELETE /api/tables/{id}/audience`, `POST /api/tables/{id}/audience/refresh`; MCP tools
+  `create_audience` and `refresh_audience`.
 - **Export to BigQuery**: *Send → Export to BigQuery* (or `dust export-bq <table> [--to dataset.table]`) mirrors a
   table into BigQuery with the Google service account key Sheets uses, one STRING column per column keyed by
   `dust_row_id`. The dataset and table are made if missing; each export loads the rows into a staging table (free in

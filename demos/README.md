@@ -46,8 +46,9 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 20 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#20-add-leads-to-a-campaign) | ✅ Recorded |
 | 21 | [Connect Outreach by signing in and add leads to a sequence](#21-add-leads-to-an-outreach-sequence) | ✅ Recorded |
 | 22 | [Saved columns: reuse a lead score in another table](#22-saved-columns) | ✅ Recorded |
-| 23 | [Champion tracking: follow past buyers to their new company](#23-champion-tracking) | ✅ Recorded |
-| 24 | [Keep a table and HubSpot in sync on a schedule](#24-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 23 | [Audiences: a live segment across two tables](#23-audiences) | ✅ Recorded |
+| 24 | [Champion tracking: follow past buyers to their new company](#24-champion-tracking) | ✅ Recorded |
+| 25 | [Keep a table and HubSpot in sync on a schedule](#25-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -248,7 +249,16 @@ once.
 
 [Full-quality video](videos/saved-columns.webm)
 
-## 23. Champion tracking
+## 23. Audiences
+
+Combine a CRM table's *Leads* saved view with a table of job changes into one audience, merged on Email. A new lead
+then comes in on its own, and a lead who became a customer leaves.
+
+<img alt="New audience from HubSpot contacts narrowed by its Leads view and Job changes, matched on Email; the Hot leads table shows five rows; a new lead appears and a customer drops out on their own" src="gifs/audiences.gif" width="860">
+
+[Full-quality video](videos/audiences.webm)
+
+## 24. Champion tracking
 
 A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
 that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
@@ -258,7 +268,7 @@ old work email left behind, ready for an email waterfall to find the new one.
 
 [Full-quality video](videos/champions.webm)
 
-## 24. Keep in sync with a CRM
+## 25. Keep in sync with a CRM
 
 A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
 contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.

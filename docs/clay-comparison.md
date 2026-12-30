@@ -39,13 +39,13 @@ on **30 December 2026**.
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ✅ Saved columns: save an enrichment, AI prompt, HTTP call, formula or lookup once and add it to any table, its inputs matched by name or picked (also over the API and MCP). No multi-step functions: one column each |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
-| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 23 tools (read, write, add and run columns, duplicates, formulas, Google Sheets) |
+| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 25 tools (read, write, add and run columns, duplicates, formulas, Google Sheets) |
 
 ## Data sync and segments
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | 🟡 Saved views (named filters, sort and hidden columns) shared with everyone on the server and by link. No live segments that combine sources |
+| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ✅ Audiences: a table that follows the rows of other tables (CRM imports, signals, enriched lists, Sheets), each narrowed by a saved view, merged on Email or Domain and refreshed on its own when a source changes. It can be pushed to a CRM, a campaign or a warehouse like any table. No ad-platform audience sync |
 | **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
 | **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres and BigQuery (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Snowflake or Databricks |
 
@@ -80,7 +80,7 @@ import and push, webhooks, signals, scoring, and a CLI and MCP server for automa
 
 Already done, from earlier versions of this list: scheduled re-runs and signals; more providers (phones,
 firmographics, funding, tech stacks); CRM push and import; an MCP server and CLI; AI prompt presets, reasoning and
-prompt history; credit tracking and budgets; export to Postgres, BigQuery and Google Sheets.
+prompt history; credit tracking and budgets; export to Postgres, BigQuery and Google Sheets; audiences (live segments across tables).
 
 The gaps that matter most now are the ones behind Clay's most common uses, in this order:
 

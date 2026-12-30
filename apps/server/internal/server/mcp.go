@@ -371,6 +371,14 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"Adds a saved column to a table. The columns it needs are found by name; inputs picks a column for any the table has under another name ({\"Domain\": \"Website domain\"}). Adding it doesn't run it: use run_column.",
 		writes, tableProp+`, "saved": {"type": "string", "description": "The saved column, by name or id"}, "name": {"type": "string", "description": "The new column's name (default: the saved name)"},
 		"inputs": {"type": "object", "description": "Needed column -> this table's column name", "additionalProperties": {"type": "string"}}`, m.addSavedColumn)
+	add("create_audience", "Make an audience",
+		"Makes a new table that keeps itself in step with the rows of other tables (an audience, or live segment): each source is a table, optionally narrowed by one of its saved views, and rows are merged on key, a column every source has (an email or a domain). The first source's values win. It refreshes on its own a moment after a source changes; columns added to it keep their values.",
+		writes, `"name": {"type": "string"}, "key": {"type": "string", "description": "The column rows are matched on, in every source (any case)"},
+		"sources": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "object", "required": ["table"], "properties": {
+			"table": {"type": "string", "description": "Table name (case-insensitive) or id"}, "view": {"type": "string", "description": "A saved view of that table, by name or id; default: all its rows"}}}}`, m.createAudience)
+	add("refresh_audience", "Refresh an audience",
+		"Brings an audience in step with its sources now (it also does so on its own after they change) and says what changed.",
+		writes, tableProp, m.refreshAudience)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},

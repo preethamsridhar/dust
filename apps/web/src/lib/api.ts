@@ -7,6 +7,7 @@ import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
 import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
+import type { Audience } from "./audience.ts";
 
 const TOKEN_KEY = "dust.token";
 
@@ -117,6 +118,8 @@ export interface Snapshot {
   refresh?: Record<string, RefreshInfo>;
   /** Saved views, oldest first. */
   views?: SavedView[];
+  /** Where an audience table's rows come from; null for a plain table. */
+  audience?: Audience | null;
 }
 
 export interface RefreshInfo {
@@ -205,6 +208,12 @@ export const api = {
   exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
   bqExportInfo: (id: string) => request<BQExportInfo>("GET", `/tables/${id}/export/bigquery`),
   exportToBigQuery: (id: string, target: { project?: string; dataset: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/bigquery`, target),
+  views: (id: string) => request<SavedView[]>("GET", `/tables/${id}/views`),
+  createAudience: (body: { name: string; key: string; sources: { tableId: string; viewId?: string }[] }) =>
+    request<{ id: string; name: string; audience: Audience }>("POST", "/audiences", body),
+  updateAudience: (id: string, body: { key: string; sources: { tableId: string; viewId?: string }[] }) => request<Audience>("PUT", `/tables/${id}/audience`, body),
+  refreshAudience: (id: string) => request<Audience>("POST", `/tables/${id}/audience/refresh`),
+  stopAudience: (id: string) => request<void>("DELETE", `/tables/${id}/audience`),
   createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),
   updateView: (id: string, viewId: string, patch: { name?: string; view?: unknown }) => request<SavedView>("PATCH", `/tables/${id}/views/${viewId}`, patch),
   deleteView: (id: string, viewId: string) => request<void>("DELETE", `/tables/${id}/views/${viewId}`),

@@ -1160,6 +1160,56 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
   }
 });
 
+test("make an audience from two tables, one narrowed by a saved view, and watch it follow them", async ({ page }) => {
+  const stamp = Date.now();
+  const contactsName = `Contacts ${stamp}`;
+  const signalsName = `Signals ${stamp}`;
+  await importCsv(page, signalsName, "email,Name,Job change\ngrace@globex.example,G. Hopper,New role: CTO\n");
+  await importCsv(page, contactsName, "Email,Name,Lifecycle\nada@acme.example,Ada Lovelace,lead\ngrace@globex.example,Grace Hopper,customer\n");
+  const contactsId = new URL(page.url()).hash.split("/")[2]!;
+  const cols = (await (await page.request.get(`/api/tables/${contactsId}/columns`)).json()) as { id: string; name: string }[];
+  const col = (n: string) => cols.find((c) => c.name === n)!.id;
+  const made = await page.request.post(`/api/tables/${contactsId}/views`, {
+    data: { name: "Leads", view: { filters: [{ columnId: col("Lifecycle"), op: "equals", value: "lead" }] } },
+  });
+  expect(made.ok()).toBe(true);
+
+  await page.getByRole("button", { name: "New audience" }).click();
+  const dialog = page.getByRole("dialog", { name: "New audience" });
+  await dialog.getByRole("button", { name: "Make audience" }).click();
+  await expect(dialog.getByText("Name the audience.")).toBeVisible();
+  await dialog.getByLabel("Audience name").fill(`Hot leads ${stamp}`);
+  await dialog.getByLabel("Source 1 table").selectOption({ label: contactsName });
+  await dialog.getByLabel("Source 1 rows").selectOption({ label: "Saved view: Leads" });
+  await dialog.getByRole("button", { name: "Add a source" }).click();
+  await dialog.getByLabel("Source 2 table").selectOption({ label: signalsName });
+  await expect(dialog.getByLabel("Match rows on")).toHaveValue("Email"); // guessed: the column both have
+  const asked = Date.now();
+  await dialog.getByRole("button", { name: "Make audience" }).click();
+  await expect(page.getByText(`Made the audience Hot leads ${stamp}: 2 rows.`)).toBeVisible();
+  expect(Date.now() - asked, "audience made -> on screen").toBeLessThan(1500);
+  await expect(page.getByRole("heading", { level: 1, name: `Hot leads ${stamp}` })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Audience" })).toContainText(`${contactsName} (Leads) and ${signalsName}, matched on Email · 2 rows`);
+  await expect(cell(page, 1, 0)).toHaveText("ada@acme.example");
+  await expect(cell(page, 2, 1)).toHaveText("G. Hopper");
+
+  // A new lead in Contacts shows up in the audience on its own, in about a second.
+  const changed = Date.now();
+  expect(
+    (await page.request.post(`/api/tables/${contactsId}/rows`, { data: { values: { Email: "hedy@wave.example", Name: "Hedy Lamarr", Lifecycle: "lead" } } })).ok(),
+  ).toBe(true);
+  await expect(page.getByRole("gridcell", { name: "hedy@wave.example" })).toBeVisible();
+  expect(Date.now() - changed, "source change -> audience on screen").toBeLessThan(2500);
+  await expect(page.getByRole("region", { name: "Audience" })).toContainText("3 rows");
+
+  // Stopped, it is a plain table that keeps its rows.
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("region", { name: "Audience" }).getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText(`Hot leads ${stamp} is a plain table now.`)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Audience" })).toHaveCount(0);
+  await expect(page.getByRole("row")).toHaveCount(4);
+});
+
 test("find people with Apollo into a new table, ready to enrich", async ({ page }) => {
   // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);

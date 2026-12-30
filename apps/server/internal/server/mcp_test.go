@@ -210,7 +210,7 @@ func mustMatch(t *testing.T, what, got, pattern string) {
 	expectMatch(t, what, got, re(pattern))
 }
 
-var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm", "save_column", "list_saved_columns", "add_saved_column"}
+var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm", "save_column", "list_saved_columns", "add_saved_column", "create_audience", "refresh_audience"}
 
 func TestMCP(t *testing.T) {
 	t.Run("MCP server > lists every tool, marks the read-only ones, and answers fast", func(t *testing.T) {
@@ -239,7 +239,7 @@ func TestMCP(t *testing.T) {
 				t.Fatal(n, "should be read-only")
 			}
 		}
-		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "export_to_google_sheet", "find_prospects", "send_to_campaign", "sync_with_crm", "save_column", "add_saved_column"} {
+		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "export_to_google_sheet", "find_prospects", "send_to_campaign", "sync_with_crm", "save_column", "add_saved_column", "create_audience", "refresh_audience"} {
 			if byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should not be read-only")
 			}

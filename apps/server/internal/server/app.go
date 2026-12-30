@@ -48,6 +48,8 @@ type AppDeps struct {
 	CRM *CrmPusher
 	// CrmSync runs scheduled CRM syncs; nil makes one when CRM is set (main passes its own, started).
 	CrmSync *CrmSyncer
+	// Audiences keeps audience tables in step with their sources; nil makes one, started.
+	Audiences *Audiences
 	// Mount adds more routes, outside or under /api.
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
@@ -186,7 +188,11 @@ func NewApp(d AppDeps) http.Handler {
 	if d.CrmSync == nil && d.CRM != nil {
 		d.CrmSync = &CrmSyncer{Store: d.Store, CRM: d.CRM, Runner: d.Runner, Bus: d.Bus}
 	}
-	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync}}
+	if d.Audiences == nil {
+		d.Audiences = &Audiences{Ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus}}
+		d.Audiences.Sync()
+	}
+	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences}}
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -346,7 +352,12 @@ func NewApp(d AppDeps) http.Handler {
 		if err != nil {
 			return err
 		}
-		return WriteJSON(w, 200, map[string]any{"table": t, "columns": columns, "rows": rows, "runs": runs, "refresh": refresh, "views": views})
+		var audience *Audience
+		if au := a.Audiences.Get(t.ID); au != nil {
+			d := a.Audiences.Describe(*au)
+			audience = &d
+		}
+		return WriteJSON(w, 200, map[string]any{"table": t, "columns": columns, "rows": rows, "runs": runs, "refresh": refresh, "views": views, "audience": audience})
 	})
 
 	// Provider credits the table's columns have spent: totals per column and provider, and the
@@ -897,6 +908,7 @@ func NewApp(d AppDeps) http.Handler {
 	}
 	a.sendRoutes(api)
 	a.savedColumnRoutes(api)
+	a.audienceRoutes(api)
 	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
 	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {

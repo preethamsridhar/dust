@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch } from "./icons.tsx";
+import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch, Users } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -12,6 +12,7 @@ export function Sidebar({
   onImportCrm,
   onImportSheet,
   onFind,
+  onAudience,
   onSettings,
   onSignals,
   signalCount,
@@ -29,6 +30,7 @@ export function Sidebar({
   onImportCrm: () => void;
   onImportSheet: () => void;
   onFind: () => void;
+  onAudience: () => void;
   onSettings: () => void;
   /** Shrunk to an icon rail, so the table gets the width. */
   collapsed: boolean;
@@ -140,6 +142,17 @@ export function Sidebar({
         >
           <Table2 size={collapsed ? 16 : 13} />
           {!collapsed && "Import from Google Sheets"}
+        </button>
+        <button
+          onClick={onAudience}
+          {...named("New audience")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <Users size={collapsed ? 16 : 13} />
+          {!collapsed && "New audience"}
         </button>
       </div>
 
