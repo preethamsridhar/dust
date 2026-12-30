@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,7 +32,12 @@ func (f *fakeSmartlead) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[{"id":42,"name":"Q1 VPs","status":"ACTIVE"}]`)
 	case "/api/v1/campaigns/42/leads":
 		if f.hold != nil {
-			<-f.hold
+			select {
+			case <-f.hold:
+			case <-r.Context().Done():
+				w.WriteHeader(503)
+				return
+			}
 		}
 		raw, _ := io.ReadAll(r.Body)
 		var body struct {
@@ -228,4 +235,93 @@ func TestSendSummary(t *testing.T) {
 			t.Fatalf("got  %q\nwant %q", got, c.want)
 		}
 	}
+}
+
+// fakeLemlist adds every lead.
+type fakeLemlist struct{ calls atomic.Int32 }
+
+func (f *fakeLemlist) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/api/campaigns/cam_1/leads/"):
+		f.calls.Add(1)
+		fmt.Fprint(w, `{"_id":"lea_1"}`)
+	default:
+		w.WriteHeader(404)
+	}
+}
+
+func TestSendPusherReviewed(t *testing.T) {
+	t.Run("a campaign id that can't be one is refused before the push starts", func(t *testing.T) {
+		e := newSendEnv(t, map[string]string{"SMARTLEAD_API_KEY": "sl-key"}, &fakeSmartlead{})
+		start := time.Now()
+		res := e.call("POST", "/tables/"+e.table+"/send", map[string]any{"tool": "smartlead", "campaign": "Q1 VPs", "fields": map[string]any{"email": e.cols["Email"]}})
+		testutil.Within(t, "refusing a campaign name", time.Since(start), testutil.ColdCall)
+		if res.status != 400 || path(res.json, "error") != "pick a campaign" {
+			t.Fatal(res.status, res.text)
+		}
+		if e.sender.Last(e.table) != nil {
+			t.Fatal("a push was recorded")
+		}
+	})
+
+	t.Run("shutting down stops a running push and says so", func(t *testing.T) {
+		sl := &fakeSmartlead{hold: make(chan struct{})}
+		e := newSendEnv(t, map[string]string{"SMARTLEAD_API_KEY": "sl-key"}, sl)
+		if res := e.call("POST", "/tables/"+e.table+"/send", map[string]any{"tool": "smartlead", "campaign": "42", "fields": map[string]any{"email": e.cols["Email"]}}); res.status != 202 {
+			t.Fatal(res.status, res.text)
+		}
+		start := time.Now()
+		e.sender.Stop()
+		testutil.Within(t, "stopping a running push", time.Since(start), testutil.ColdCall)
+		last := e.sender.Last(e.table)
+		if last == nil || last.Status != "failed" || last.Error != "Stopped: the server shut down part way through. Push again to add the rest; leads already added are skipped." {
+			t.Fatalf("%+v", last)
+		}
+		// After a stop, new pushes are refused rather than left running.
+		if res := e.call("POST", "/tables/"+e.table+"/send", map[string]any{"tool": "smartlead", "campaign": "42", "fields": map[string]any{"email": e.cols["Email"]}}); res.status != 503 {
+			t.Fatal(res.status, res.text)
+		}
+	})
+
+	t.Run("a long one-by-one push sends progress at most a few times a second", func(t *testing.T) {
+		s := memStore(t)
+		settings := NewSettings(s, map[string]string{"LEMLIST_API_KEY": "lm-key"})
+		bus := NewEventBus()
+		ll := &fakeLemlist{}
+		runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fakeFetch(map[string]http.Handler{"https://api.lemlist.com/": ll})})
+		sender := &SendPusher{Store: s, Settings: settings, Bus: bus, Runner: runner}
+		ops := &Ops{Store: s, Runner: runner, Bus: bus}
+		rows := make([][]string, 15)
+		for i := range rows {
+			rows[i] = []string{fmt.Sprintf("p%d@acme.example", i)}
+		}
+		table, err := ops.TableFromRows("Leads", []string{"Email"}, rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mu sync.Mutex
+		events := 0
+		defer bus.Subscribe(table.ID, func(ev Event) {
+			if ev.Type == "send" {
+				mu.Lock()
+				events++
+				mu.Unlock()
+			}
+		})()
+		cols, _ := s.ListColumns(table.ID)
+		if _, err := sender.Start(table.ID, SendRequest{Tool: "lemlist", Campaign: "cam_1", Fields: map[string]string{"email": cols[0].ID}}); err != nil {
+			t.Fatal(err)
+		}
+		sender.Wait()
+		last := sender.Last(table.ID)
+		if last.Status != "done" || last.Added != 15 || ll.calls.Load() != 15 {
+			t.Fatalf("%+v", last)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		// 15 leads 110 ms apart take ~1.6 s: an event per 500 ms plus the start and the end, not one per lead.
+		if events > 7 {
+			t.Fatalf("%d progress events for 15 leads", events)
+		}
+	})
 }

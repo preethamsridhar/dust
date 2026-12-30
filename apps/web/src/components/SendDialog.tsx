@@ -1,7 +1,7 @@
 import type { Column } from "@dust/core";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
-import { buildSendRequest, LEAD_FIELDS, sendButtonLabel, type Campaign, type LeadField, type SendForm, type SendTool, type SendToolId } from "../lib/send.ts";
+import { buildSendRequest, initialSendForm, keepCampaign, LEAD_FIELDS, sendButtonLabel, type Campaign, type LeadField, type SendForm, type SendTool, type SendToolId } from "../lib/send.ts";
 import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
 
 /** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, matched by email. */
@@ -26,10 +26,13 @@ export function SendDialog({
 }) {
   const [tools, setTools] = useState<SendTool[] | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
+  const [campaignsFailed, setCampaignsFailed] = useState(false);
   const [form, setForm] = useState<SendForm>({ tool: "", campaign: "", campaignName: "", fields: {}, custom: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const columnIdsRef = useRef(columns.map((c) => c.id));
+  columnIdsRef.current = columns.map((c) => c.id);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
   // The tools, the columns guessed for each lead field, and the last push's choices.
@@ -38,15 +41,7 @@ export function SendDialog({
     Promise.all([api.sendTools(), api.sendFields(tableId), api.lastSend(tableId)]).then(([ts, guessed, last]) => {
       if (!live) return;
       setTools(ts);
-      const tool = (last && ts.find((t) => t.id === last.tool && t.configured)?.id) || ts.find((t) => t.configured)?.id || "";
-      const fromLast = last && last.tool === tool;
-      setForm({
-        tool,
-        campaign: fromLast ? last.campaign : "",
-        campaignName: fromLast ? last.campaignName : "",
-        fields: fromLast ? last.fields : guessed,
-        custom: fromLast ? Object.entries(last.custom).map(([name, column]) => ({ name, column })) : [],
-      });
+      setForm(initialSendForm(ts, guessed, last, columnIdsRef.current));
     }, fail);
     return () => {
       live = false;
@@ -57,7 +52,19 @@ export function SendDialog({
     if (!form.tool) return;
     let live = true;
     setCampaigns(null);
-    api.campaigns(form.tool).then((cs) => live && setCampaigns(cs), (e: unknown) => live && fail(e));
+    setCampaignsFailed(false);
+    api.campaigns(form.tool).then(
+      (cs) => {
+        if (!live) return;
+        setCampaigns(cs);
+        setForm((f) => keepCampaign(f, cs));
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setCampaignsFailed(true);
+        fail(e);
+      },
+    );
     return () => {
       live = false;
     };
@@ -100,7 +107,7 @@ export function SendDialog({
               Open Settings
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => void submit()} disabled={!tools || busy || rowCount === 0}>
+            <Button variant="primary" onClick={() => void submit()} disabled={!tools || !campaigns || campaignsFailed || busy || rowCount === 0}>
               {busy ? "Adding…" : sendButtonLabel(rowCount)}
             </Button>
           )}
@@ -130,7 +137,7 @@ export function SendDialog({
               <Select
                 aria-label="Campaign"
                 value={form.campaign}
-                placeholder={campaigns ? "Pick a campaign" : "Loading…"}
+                placeholder={campaignsFailed ? "Couldn't load campaigns" : campaigns ? "Pick a campaign" : "Loading…"}
                 onChange={(v) => set({ campaign: v, campaignName: campaigns?.find((c) => c.id === v)?.name ?? "" })}
                 options={(campaigns ?? []).map((c) => ({ value: c.id, label: c.status ? `${c.name} (${c.status})` : c.name }))}
               />

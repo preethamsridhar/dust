@@ -39,5 +39,10 @@ func TestSendOverMCP(t *testing.T) {
 
 	mustMatch(t, "no campaign", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "smartlead", "campaign": "Nope"}), `no Smartlead campaign "Nope". Campaigns: Q1 VPs`)
 	mustMatch(t, "no column", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "smartlead", "campaign": "42", "fields": map[string]any{"email": "Mail"}}), `no column "Mail"`)
+	// Without a tool, the one with a key is used.
+	start = time.Now()
+	again := e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "42"})
+	testutil.Within(t, "send_to_campaign without a tool", time.Since(start), 2*testutil.ColdCall)
+	expectMatch(t, "default tool", again, map[string]any{"tool": "smartlead", "status": "done"})
 	mustMatch(t, "no key", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "instantly", "campaign": "x"}), `Add an Instantly API key`)
 }

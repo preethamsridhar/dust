@@ -141,19 +141,27 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 	return out, nil
 }
 
-// Push adds leads to a campaign. onProgress gets the number of leads sent so far. If the tool
-// fails part way, or ctx ends, the counts so far come back with the error.
-func Push(ctx context.Context, pc *core.ProviderContext, tool, key, campaign string, leads []Lead, onProgress func(done int)) (Result, error) {
-	res := Result{Problems: []Problem{}}
+// CheckCampaign says whether campaign can be a campaign id of tool, before anything is sent.
+func CheckCampaign(tool, campaign string) error {
 	if err := known(tool); err != nil {
-		return res, err
+		return err
 	}
 	id := numericID
 	if tool != "smartlead" {
 		id = plainID
 	}
 	if !id.MatchString(campaign) {
-		return res, inputErr("pick a campaign")
+		return inputErr("pick a campaign")
+	}
+	return nil
+}
+
+// Push adds leads to a campaign. onProgress gets the number of leads sent so far. If the tool
+// fails part way, or ctx ends, the counts so far come back with the error.
+func Push(ctx context.Context, pc *core.ProviderContext, tool, key, campaign string, leads []Lead, onProgress func(done int)) (Result, error) {
+	res := Result{Problems: []Problem{}}
+	if err := CheckCampaign(tool, campaign); err != nil {
+		return res, err
 	}
 	var err error
 	switch tool {
@@ -181,6 +189,33 @@ func wrap(tool string, err error) error {
 	return fmt.Errorf("%s: %w", Name(tool), err)
 }
 
+// refusedBatch records count leads of the batch starting at lead from (0-based) as refused,
+// with the tool's reasons: Smartlead and Instantly give counts, not which leads.
+func (r *Result) refusedBatch(tool string, from, size, count int, reasons ...any) {
+	if count <= 0 {
+		return
+	}
+	r.Refused += count
+	var parts []string
+	for i := 0; i+1 < len(reasons); i += 2 {
+		n, what := reasons[i].(int), reasons[i+1].(string)
+		if n <= 0 {
+			continue
+		}
+		if n != 1 && strings.HasSuffix(what, "email") {
+			what += "s"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s", n, what))
+	}
+	reason := fmt.Sprintf("%s refused %d", Name(tool), count)
+	if len(parts) > 0 {
+		reason += ": " + strings.Join(parts, ", ")
+	}
+	if len(r.Problems) < maxProblems {
+		r.Problems = append(r.Problems, Problem{Email: fmt.Sprintf("leads %d–%d", from+1, from+size), Reason: reason})
+	}
+}
+
 func (r *Result) problem(email, reason string) {
 	r.Refused++
 	if len(r.Problems) < maxProblems {
@@ -188,7 +223,9 @@ func (r *Result) problem(email, reason string) {
 	}
 }
 
-// fetch retries rate limits and server errors, waiting what the tool asks for.
+// fetch retries rate limits and server errors, waiting what the tool asks for. A POST that adds
+// leads is retried only after a rate limit: after a timeout or a server error it may have been
+// stored, and sending it again would count those leads as already there.
 func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request, accept ...int) (core.JSONResponse, error) {
 	for try := 1; ; try++ {
 		if err := ctx.Err(); err != nil {
@@ -196,7 +233,7 @@ func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request, accept
 		}
 		res, err := core.GetJSON(ctx, pc, r, accept...)
 		var pe *core.ProviderError
-		if err == nil || try == attempts || !errors.As(err, &pe) || !pe.Retryable || ctx.Err() != nil {
+		if err == nil || try == attempts || !errors.As(err, &pe) || !pe.Retryable || ctx.Err() != nil || (r.Method == "POST" && pe.Status != 429) {
 			return res, err
 		}
 		wait := pe.RetryAfter
@@ -311,9 +348,9 @@ func smartleadPush(ctx context.Context, pc *core.ProviderContext, key, campaign 
 		}
 		added := min(c.Upload, len(batch))
 		refused := min(c.Invalid+c.Unsubscribed+c.Blocked, len(batch)-added)
+		r.refusedBatch("smartlead", r.Sent, len(batch), refused, c.Invalid, "invalid email", c.Unsubscribed, "unsubscribed", c.Blocked, "on the block list")
 		r.Sent += len(batch)
 		r.Added += added
-		r.Refused += refused
 		r.Already += len(batch) - added - refused
 		onProgress(r.Sent)
 	}
@@ -406,9 +443,9 @@ func instantlyPush(ctx context.Context, pc *core.ProviderContext, key, campaign 
 		}
 		added := min(c.Uploaded, len(batch))
 		refused := min(c.Blocked+c.Invalid+c.Incomplete, len(batch)-added)
+		r.refusedBatch("instantly", r.Sent, len(batch), refused, c.Blocked, "on the block list", c.Invalid, "invalid email", c.Incomplete, "incomplete")
 		r.Sent += len(batch)
 		r.Added += added
-		r.Refused += refused
 		r.Already += len(batch) - added - refused
 		onProgress(r.Sent)
 	}
@@ -474,7 +511,8 @@ func lemlistPush(ctx context.Context, pc *core.ProviderContext, key, campaign st
 		switch msg := lemlistMessage(res); {
 		case res.Status < 300:
 			r.Added++
-		case strings.Contains(msg, "ALREADY_IN"):
+		// A duplicate is a 409, or a 400 saying so (LEAD_ALREADY_IN_CAMPAIGN, "already in ...").
+		case res.Status == 409 || strings.Contains(strings.ToLower(msg), "already"):
 			r.Already++
 		default:
 			r.problem(l.Email, "Lemlist: "+msg)

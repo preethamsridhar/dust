@@ -206,7 +206,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		return err
 	}
 	crm.Wait()
-	sender.Wait()
+	sender.Stop()
 	signals.Flush()
 	return nil
 }

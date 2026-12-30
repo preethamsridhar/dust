@@ -141,7 +141,7 @@ func TestInstantly(t *testing.T) {
 	res := timed(t, "pushing 10 leads to Instantly", testutil.ColdCall, func() (Result, error) {
 		return Push(context.Background(), f.pc(), "instantly", "in-key", "c-1", leads(10), func(int) {})
 	})
-	equal(t, res, Result{Sent: 10, Added: 7, Already: 1, Refused: 2, Problems: []Problem{}})
+	equal(t, res, Result{Sent: 10, Added: 7, Already: 1, Refused: 2, Problems: []Problem{{Email: "leads 1–10", Reason: "Instantly refused 2: 1 on the block list, 1 invalid email"}}})
 	body := f.calls[2].body.(map[string]any)
 	equal[any](t, body["campaign_id"], "c-1")
 	equal[any](t, body["skip_if_in_campaign"], true)
@@ -225,4 +225,81 @@ func TestStopsWhenAskedAndKeepsCounts(t *testing.T) {
 	if err == nil || res.Added != 3 || res.Sent != 3 {
 		t.Fatal(err, res)
 	}
+}
+
+func TestReviewedSending(t *testing.T) {
+	t.Run("batch refusals say how many and why", func(t *testing.T) {
+		f := &fake{routes: map[string]func(c call) (int, string){
+			"server.smartlead.ai/api/v1/campaigns/42/leads": func(call) (int, string) {
+				return 200, `{"upload_count":2,"invalid_email_count":2,"unsubscribed_leads":1,"block_list_count":0}`
+			},
+			"api.instantly.ai/api/v2/leads/add": func(call) (int, string) {
+				return 200, `{"leads_uploaded":3,"in_blocklist":1,"invalid_email_count":0,"incomplete_count":1}`
+			},
+		}}
+		sl := timed(t, "a Smartlead batch with refusals", testutil.ColdCall, func() (Result, error) {
+			return Push(context.Background(), f.pc(), "smartlead", "k", "42", leads(5), func(int) {})
+		})
+		equal(t, sl, Result{Sent: 5, Added: 2, Refused: 3, Problems: []Problem{{Email: "leads 1–5", Reason: "Smartlead refused 3: 2 invalid emails, 1 unsubscribed"}}})
+		in, _ := Push(context.Background(), f.pc(), "instantly", "k", "c-1", leads(5), func(int) {})
+		equal(t, in, Result{Sent: 5, Added: 3, Refused: 2, Problems: []Problem{{Email: "leads 1–5", Reason: "Instantly refused 2: 1 on the block list, 1 incomplete"}}})
+	})
+
+	t.Run("Lemlist duplicates count as already there, however they're worded", func(t *testing.T) {
+		n := 0
+		f := &fake{routes: map[string]func(c call) (int, string){
+			"api.lemlist.com/api/campaigns/cam_1/leads/": func(call) (int, string) {
+				n++
+				switch n {
+				case 1:
+					return 409, `{"message":"Lead already in another campaign"}`
+				case 2:
+					return 400, `{"message":"Lead already in the campaign"}`
+				default:
+					return 400, `{"message":"Invalid email"}`
+				}
+			},
+		}}
+		res := timed(t, "three Lemlist leads", testutil.ColdCall, func() (Result, error) {
+			return Push(context.Background(), f.pc(), "lemlist", "k", "cam_1", leads(3), func(int) {})
+		})
+		equal(t, res, Result{Sent: 3, Already: 2, Refused: 1, Problems: []Problem{{Email: "person2@acme.example", Reason: "Lemlist: Invalid email"}}})
+	})
+
+	t.Run("an upload that may have gone through is not sent again", func(t *testing.T) {
+		calls := 0
+		f := &fake{routes: map[string]func(c call) (int, string){
+			"server.smartlead.ai/api/v1/campaigns/42/leads": func(call) (int, string) { calls++; return 502, `bad gateway` },
+		}}
+		start := time.Now()
+		_, err := Push(context.Background(), f.pc(), "smartlead", "k", "42", leads(2), func(int) {})
+		testutil.Within(t, "a failed upload", time.Since(start), testutil.ColdCall)
+		if err == nil || calls != 1 {
+			t.Fatal(calls, err)
+		}
+		// A rate limit means nothing was stored, so that is retried.
+		calls = 0
+		f.routes["server.smartlead.ai/api/v1/campaigns/42/leads"] = func(call) (int, string) {
+			if calls++; calls == 1 {
+				return 429, `{}`
+			}
+			return 200, `{"upload_count":2}`
+		}
+		if res, err := Push(context.Background(), f.pc(), "smartlead", "k", "42", leads(2), func(int) {}); err != nil || res.Added != 2 || calls != 2 {
+			t.Fatal(calls, res, err)
+		}
+	})
+
+	t.Run("campaign ids are checked before anything is sent", func(t *testing.T) {
+		start := time.Now()
+		got := []error{CheckCampaign("smartlead", "Q1 VPs"), CheckCampaign("smartlead", "42"), CheckCampaign("lemlist", "cam_1"), CheckCampaign("instantly", "a/b"), CheckCampaign("nope", "1")}
+		testutil.Within(t, "checking campaign ids", time.Since(start), time.Millisecond)
+		msgs := make([]string, len(got))
+		for i, e := range got {
+			if e != nil {
+				msgs[i] = e.Error()
+			}
+		}
+		equal(t, msgs, []string{"pick a campaign", "", "", "pick a campaign", "unknown sending tool nope (smartlead, instantly or lemlist)"})
+	})
 }

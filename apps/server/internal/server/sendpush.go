@@ -91,6 +91,35 @@ type SendPusher struct {
 	// done closes when the table's push ends.
 	done map[string]chan struct{}
 	wg   sync.WaitGroup
+	// base ends every push when the server shuts down (Stop).
+	base    context.Context
+	stopAll context.CancelFunc
+	stopped bool
+}
+
+// stopMessage is a push's error when the server shut down part way through it.
+const stopMessage = "Stopped: the server shut down part way through. Push again to add the rest; leads already added are skipped."
+
+// progressEvery is how often a running push reports progress.
+const progressEvery = 500 * time.Millisecond
+
+func (p *SendPusher) baseContext() context.Context {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base == nil {
+		p.base, p.stopAll = context.WithCancel(context.Background())
+	}
+	return p.base
+}
+
+// Stop ends running pushes, waits for them to record where they stopped, and refuses new ones.
+func (p *SendPusher) Stop() {
+	p.baseContext()
+	p.mu.Lock()
+	p.stopped = true
+	p.stopAll()
+	p.mu.Unlock()
+	p.wg.Wait()
 }
 
 // WaitTable waits until the table's push ends, or ctx does.
@@ -180,11 +209,17 @@ func (p *SendPusher) Start(tableID string, req SendRequest) (SendState, error) {
 	if p.running == nil {
 		p.running = map[string]bool{}
 	}
+	if p.stopped {
+		p.mu.Unlock()
+		return SendState{}, httpErr(503, "The server is shutting down: push again once it's back.")
+	}
 	if p.running[tableID] {
 		p.mu.Unlock()
 		return SendState{}, httpErr(409, "A push to a sending tool is already running for this table.")
 	}
 	p.running[tableID] = true
+	// Counted now, under the lock, so Stop waits for it however soon it comes.
+	p.wg.Add(1)
 	if p.done == nil {
 		p.done = map[string]chan struct{}{}
 	}
@@ -193,6 +228,7 @@ func (p *SendPusher) Start(tableID string, req SendRequest) (SendState, error) {
 	state, leads, err := p.prepare(tableID, req)
 	if err != nil {
 		p.release(tableID)
+		p.wg.Done()
 		return SendState{}, err
 	}
 	p.run(state, leads)
@@ -215,7 +251,7 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 		return none, nil, err
 	}
 	req.Campaign = strings.TrimSpace(req.Campaign)
-	if req.Campaign == "" || len(req.Campaign) > 100 {
+	if req.Campaign == "" || len(req.Campaign) > 100 || sending.CheckCampaign(req.Tool, req.Campaign) != nil {
 		return none, nil, httpErr(400, "pick a campaign")
 	}
 	columns, err := p.Store.ListColumns(tableID)
@@ -263,9 +299,13 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 		return none, nil, err
 	}
 	if req.RowIDs != nil {
+		want := make(map[string]bool, len(req.RowIDs))
+		for _, id := range req.RowIDs {
+			want[id] = true
+		}
 		picked := rows[:0:0]
 		for _, r := range rows {
-			if slices.Contains(req.RowIDs, r.ID) {
+			if want[r.ID] {
 				picked = append(picked, r)
 			}
 		}
@@ -328,7 +368,6 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 		_ = p.save(snap)
 		p.Bus.Emit(snap.TableID, Event{Type: "send", Send: &snap})
 	}
-	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
 		defer func() {
@@ -357,14 +396,20 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 			mu.Unlock()
 			return
 		}
-		// The push outlives the request that started it.
-		ctx, cancel := context.WithTimeout(context.Background(), SendTimeout)
+		// The push outlives the request that started it, but not the server.
+		base := p.baseContext()
+		ctx, cancel := context.WithTimeout(base, SendTimeout)
 		defer cancel()
+		lastEmit := time.Now()
 		res, err := sending.Push(ctx, p.providerContext(), state.Tool, key, state.Campaign, leads, func(done int) {
 			mu.Lock()
 			state.Sent = done
 			mu.Unlock()
-			emit()
+			// Lemlist reports every lead: tell the browser a few times a second, not each time.
+			if time.Since(lastEmit) >= progressEvery {
+				lastEmit = time.Now()
+				emit()
+			}
 		})
 		mu.Lock()
 		defer mu.Unlock()
@@ -374,6 +419,9 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 		}
 		if err != nil {
 			state.Status, state.Error = "failed", err.Error()
+			if base.Err() != nil {
+				state.Error = stopMessage
+			}
 			return
 		}
 		state.Status = "done"

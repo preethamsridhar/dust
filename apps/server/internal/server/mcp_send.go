@@ -57,6 +57,18 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 		return nil, err
 	}
 	tool := a.str("tool")
+	if tool == "" {
+		// The first tool with a key, as dust send does.
+		for _, s := range sending.Tools {
+			if m.settings.SendingKey(s.ID) != "" {
+				tool = s.ID
+				break
+			}
+		}
+		if tool == "" {
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key in Settings")
+		}
+	}
 	req := SendRequest{Tool: tool, Fields: GuessLeadFields(columns), Custom: map[string]string{}}
 	for field, ref := range a.obj("fields") {
 		name, _ := ref.(string)

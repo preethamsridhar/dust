@@ -97,6 +97,39 @@ export function buildSendRequest(form: SendForm): { ok: true; request: SendReque
   return { ok: true, request: { tool: form.tool, campaign: form.campaign.trim(), campaignName: form.campaignName, fields, custom } };
 }
 
+/** The dialog's first state: the last push's choices when its tool still has a key, minus columns
+ * deleted since (the guess fills those fields), else the first tool with a key and the guess. */
+export function initialSendForm(
+  tools: SendTool[],
+  guessed: Partial<Record<LeadField, string>>,
+  last: SendState | null,
+  columnIds: string[],
+): SendForm {
+  const exists = new Set(columnIds);
+  const tool = (last && tools.find((t) => t.id === last.tool && t.configured)?.id) || tools.find((t) => t.configured)?.id || "";
+  if (!last || last.tool !== tool) return { tool, campaign: "", campaignName: "", fields: guessed, custom: [] };
+  const fields: Partial<Record<LeadField, string>> = {};
+  for (const [field, column] of Object.entries({ ...guessed, ...last.fields }) as [LeadField, string][]) {
+    const pick = exists.has(column) ? column : guessed[field];
+    if (pick && exists.has(pick)) fields[field] = pick;
+  }
+  return {
+    tool,
+    campaign: last.campaign,
+    campaignName: last.campaignName,
+    fields,
+    custom: Object.entries(last.custom)
+      .filter(([, column]) => exists.has(column))
+      .map(([name, column]) => ({ name, column })),
+  };
+}
+
+/** The form without its campaign when the tool no longer has it. */
+export function keepCampaign(form: SendForm, campaigns: Campaign[]): SendForm {
+  if (!form.campaign || campaigns.some((c) => c.id === form.campaign)) return form;
+  return { ...form, campaign: "", campaignName: "" };
+}
+
 export function sendButtonLabel(rows: number): string {
   return rows === 1 ? "Add 1 row" : `Add ${rows.toLocaleString("en")} rows`;
 }

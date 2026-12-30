@@ -28,6 +28,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Pushes to sending tools: stopping the server no longer waits up to two hours for a running push; the push stops
+  and says so, and pushing again adds the rest. Smartlead and Instantly refusals are listed with their reasons
+  (invalid emails, unsubscribed, block list) instead of only counted. Lemlist duplicates reported as a 409, or in
+  other words, count as already there rather than refused. An upload that timed out or hit a server error is no
+  longer sent again (it may have been stored), so the counts stay right; rate limits are still retried. A campaign
+  name passed where an id belongs is refused up front, not after the push starts. *Add to a campaign* no longer
+  sends a column deleted since the last push, forgets a campaign that's gone from the tool, and says when the
+  campaigns can't be loaded. Lemlist progress is sent a few times a second, not once per lead, and pushing a large
+  selection no longer slows down with its size. MCP `send_to_campaign` without `tool` uses the tool with a key.
 - A lead score rule's points box took the whole row, squeezing the value box to a sliver and running past the
   dialog's edge.
 - The Google Sheets export dialog no longer breaks the service account's address in the middle of a word.
