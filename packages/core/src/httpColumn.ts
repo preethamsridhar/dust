@@ -4,6 +4,7 @@
 // never sit in the table or reach the browser.
 
 import type { RefreshEvery, SignalRule } from "./refresh.ts";
+import type { RunCondition } from "./types.ts";
 import { parseRetryAfter } from "./providers/http.ts";
 import { isSafeHost, readTextLimited } from "./providers/net.ts";
 import { ProviderError, type ProviderContext } from "./providers/types.ts";
@@ -27,6 +28,8 @@ export interface HttpConfig {
   signal?: SignalRule;
   /** Most provider credits the column may spend across all its runs. */
   budget?: number;
+  /** Runs only on rows that match. */
+  when?: RunCondition;
 }
 
 export interface HttpRunContext extends Pick<ProviderContext, "resolveHost"> {

@@ -22,8 +22,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Matching rows on a formula column (webhook or MCP `write_rows`) is refused: its values are computed, so nothing ever
   matched and every delivery added duplicates.
 - The cell panel names values written by an agent or a webhook in words instead of showing `mcp` or `webhook`.
+- Saving a column from its edit dialog no longer drops the credit budget set from its menu.
 
 ### Added
+
+- **Run conditions:** an enrichment, AI or HTTP column can run only on rows that match its condition (up to 10
+  rules on other columns: is, is not, contains, doesn't contain, is empty, is not empty, >, <; all or any must
+  match). Every run respects it, by hand, automatic or scheduled, and skips the rest without spending. Runs report
+  the rows skipped (`{queued, skipped}` from the run endpoint, `dust run`, and `skipped_by_run_condition` over MCP),
+  the column header shows the condition, and MCP `add_column` takes `only_when`. When a column a condition reads
+  changes, auto-run fills newly matching rows without re-running filled ones.
 
 - **Export to Postgres:** Send → Export to Postgres (or `dust export-pg <table> [--to schema.table]`) mirrors a table
   into a Postgres table, one text column per column keyed by `dust_row_id`. Exporting again updates it in one

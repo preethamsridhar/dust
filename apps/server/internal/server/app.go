@@ -675,7 +675,7 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		var cfg *core.ColumnConfig
 		if raw, ok := body["config"]; ok {
-			c, err := ValidateColumnConfig(raw, others)
+			c, err := ValidateColumnConfig(raw, others, col.ID)
 			if err != nil {
 				return httpErr(400, "%s", err.Error())
 			}
@@ -785,7 +785,7 @@ func NewApp(d AppDeps) http.Handler {
 				}
 			}
 		}
-		n, err := a.Runner.Run(t.ID, r.PathValue("colId"), RunOptions{Mode: mode, RowIDs: rowIDs})
+		started, err := a.Runner.Start(t.ID, r.PathValue("colId"), RunOptions{Mode: mode, RowIDs: rowIDs})
 		if err != nil {
 			status := 400
 			if errors.Is(err, ErrColumnBusy) || errors.As(err, new(*BudgetError)) {
@@ -795,7 +795,7 @@ func NewApp(d AppDeps) http.Handler {
 			}
 			return httpErr(status, "%s", err.Error())
 		}
-		return WriteJSON(w, 202, map[string]int{"queued": n})
+		return WriteJSON(w, 202, started)
 	})
 
 	// A column's run: whether it is running and how far it got, its latest run (with what it spent), and

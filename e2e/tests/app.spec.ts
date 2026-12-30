@@ -793,3 +793,49 @@ test("export a table to Postgres, then again to the same table", async ({ page }
   await dialog.getByRole("button", { name: "Export" }).click();
   await expect(page.getByText(/: 3 updated\./)).toBeVisible();
 });
+
+test("a run condition limits a column to matching rows, and editing the column keeps its budget", async ({ page }) => {
+  await importCsv(page, "Conditions", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Email check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck();
+  const condition = dialog.getByRole("group", { name: "Run condition" });
+  await condition.getByRole("button", { name: "Add a condition" }).click();
+  await condition.getByLabel("Rule 1 column").selectOption({ label: "Website" });
+  await condition.getByLabel("Rule 1 test").selectOption("contains");
+  // An empty value is caught before saving.
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(dialog).toContainText("Rule 1 of the run condition: fill in a value.");
+  await condition.getByLabel("Rule 1 value").fill("GLOBEX");
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+
+  // Only Grace's row (globex.example) runs; the other two are skipped, not "missing input".
+  await expect(cell(page, 2, 4)).toHaveText("invalid");
+  expect(Date.now() - started, "save -> the matching row enriched").toBeLessThan(3000);
+  await expect(page.getByText("Running on 1 row; 2 skipped by the run condition.")).toBeVisible();
+  await expect(cell(page, 1, 4)).toHaveText("—");
+  await expect(cell(page, 3, 4)).toHaveText("—");
+  await expect(page.getByLabel("runs only on some rows")).toHaveAttribute("title", "Runs only where Website contains “GLOBEX”");
+
+  // A budget set from the menu survives editing the column in its dialog.
+  const menu = page.getByRole("button", { name: "Email check column menu" });
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Credit budget" }).click();
+  const budget = page.getByRole("dialog", { name: "Credit budget for Email check" });
+  await budget.getByLabel("Most credits this column may spend").fill("25");
+  await budget.getByRole("button", { name: "Save" }).click();
+  await expect(budget).toBeHidden();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Edit column" }).click();
+  const edit = page.getByRole("dialog");
+  await expect(edit.getByLabel("Rule 1 value")).toHaveValue("GLOBEX");
+  await edit.getByLabel("Rule 1 test").selectOption("not_contains");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByLabel("runs only on some rows")).toHaveAttribute("title", "Runs only where Website doesn't contain “GLOBEX”");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Credit budget" }).click();
+  await expect(budget.getByLabel("Most credits this column may spend")).toHaveValue("25");
+});

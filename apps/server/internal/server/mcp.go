@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -271,6 +272,12 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 			"headers": {"type": "object", "additionalProperties": {"type": "string"}},
 			"body": {"type": "string"}, "extract": {"type": "string"}}},
 		"auto_run": {"type": "boolean"},
+		"only_when": {"type": "object", "description": "A run condition: the column only ever runs on rows that match all (or any) of these rules, and skips the rest for free", "required": ["rules"], "properties": {
+			"match": {"type": "string", "enum": ["all", "any"], "description": "Default: all"},
+			"rules": {"type": "array", "maxItems": 10, "items": {"type": "object", "required": ["column", "test"], "properties": {
+				"column": {"type": "string"},
+				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
+				"value": {"type": "string", "description": "Not used by is_empty and not_empty; a number for greater_than and less_than"}}}}}},
 		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]}`, m.addColumn)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
@@ -728,6 +735,9 @@ func (m *mcpTools) runStatus(a args, _ *core.JNode) (any, error) {
 		if b := cols[i].Config.Budget; b != nil {
 			item["credit_budget"] = *b
 		}
+		if w := cols[i].Config.When; w != nil {
+			item["runs_only_when"] = describeCondition(w, all)
+		}
 		for k, v := range cellCounts(&cols[i], rows) {
 			item[k] = v
 		}
@@ -847,9 +857,30 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 	}
 	typ := a.str("type")
 	need := func(what, example string) error { return toolErr(`a %s column needs "%s": %s`, typ, what, example) }
+	var when map[string]any
+	if w := a.obj("only_when"); w != nil {
+		when = map[string]any{"match": w.str("match")}
+		if when["match"] == "" {
+			when["match"] = "all"
+		}
+		rules := []any{}
+		list, _ := w["rules"].([]any)
+		for _, item := range list {
+			r, _ := item.(map[string]any)
+			id, err := ref(args(r).str("column"))
+			if err != nil {
+				return nil, err
+			}
+			rules = append(rules, map[string]any{"columnId": id, "op": args(r).str("test"), "value": r["value"]})
+		}
+		when["rules"] = rules
+	}
 	extra := func(cfg map[string]any) map[string]any {
 		if a["auto_run"] == true {
 			cfg["autoRun"] = true
+		}
+		if when != nil {
+			cfg["when"] = when
 		}
 		if a.has("schedule") {
 			cfg["refresh"] = a.str("schedule")
@@ -1029,7 +1060,8 @@ func (m *mcpTools) runColumn(a args, _ *core.JNode) (any, error) {
 	if a.has("rows") {
 		rowIDs = a.strs("rows")
 	}
-	queued, err := m.ops.Runner.Run(t.ID, col.ID, RunOptions{Mode: a.str("mode"), RowIDs: rowIDs})
+	started, err := m.ops.Runner.Start(t.ID, col.ID, RunOptions{Mode: a.str("mode"), RowIDs: rowIDs})
+	queued := started.Queued
 	if err != nil {
 		if strings.Contains(err.Error(), "already running") {
 			return nil, toolErr("%s is already running; check run_status", col.Name)
@@ -1053,6 +1085,9 @@ func (m *mcpTools) runColumn(a args, _ *core.JNode) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"column": col.Name, "queued": queued, "finished": !status.Running}
+	if started.Skipped > 0 {
+		out["skipped_by_run_condition"] = started.Skipped
+	}
 	if status.Running {
 		out["done"], out["total"], out["hint"] = status.Done, status.Total, "still running: call run_status to follow it"
 		out["credits"] = status.Credits
@@ -1082,4 +1117,28 @@ func (m *mcpTools) runColumn(a args, _ *core.JNode) (any, error) {
 		out["error_samples"] = samples
 	}
 	return out, nil
+}
+
+// describeCondition writes a run condition the way a person would say it.
+func describeCondition(c *core.RunCondition, cols []core.Column) string {
+	names := map[string]string{}
+	for _, col := range cols {
+		names[col.ID] = col.Name
+	}
+	words := map[string]string{
+		"equals": "is", "not_equals": "is not", "contains": "contains", "not_contains": "doesn't contain",
+		"is_empty": "is empty", "not_empty": "is not empty", "greater_than": ">", "less_than": "<",
+	}
+	parts := make([]string, len(c.Rules))
+	for i, r := range c.Rules {
+		parts[i] = names[r.ColumnID] + " " + words[r.Op]
+		if r.Value != "" {
+			parts[i] += " " + strconv.Quote(r.Value)
+		}
+	}
+	join := " and "
+	if c.Match == "any" {
+		join = " or "
+	}
+	return strings.Join(parts, join)
 }

@@ -64,6 +64,8 @@ type ColumnConfig struct {
 	Signal  *SignalRule
 	// Budget caps the credits the column may spend across all its runs (nil: no cap).
 	Budget *float64
+	// When limits runs to the rows that match it (nil: every row).
+	When *RunCondition
 }
 
 type rawConfig struct {
@@ -90,6 +92,7 @@ type rawConfig struct {
 	Refresh       string            `json:"refresh,omitempty"`
 	Signal        *SignalRule       `json:"signal,omitempty"`
 	Budget        *float64          `json:"budget,omitempty"`
+	When          *RunCondition     `json:"when,omitempty"`
 }
 
 func strp(s string) *string { return &s }
@@ -132,37 +135,40 @@ func (c ColumnConfig) MarshalJSON() ([]byte, error) {
 			Refresh       string            `json:"refresh,omitempty"`
 			Signal        *SignalRule       `json:"signal,omitempty"`
 			Budget        *float64          `json:"budget,omitempty"`
-		}{"enrich", c.Recipe, c.Output, inputs, providers, c.MinConfidence, c.AutoRun, c.Refresh, c.Signal, c.Budget})
+			When          *RunCondition     `json:"when,omitempty"`
+		}{"enrich", c.Recipe, c.Output, inputs, providers, c.MinConfidence, c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	case "ai":
 		return json.Marshal(struct {
-			Type      string      `json:"type"`
-			Prompt    string      `json:"prompt"`
-			WebSearch bool        `json:"webSearch"`
-			Model     string      `json:"model,omitempty"`
-			Effort    string      `json:"effort,omitempty"`
-			Reasoning *bool       `json:"reasoning,omitempty"`
-			AutoRun   bool        `json:"autoRun,omitempty"`
-			Refresh   string      `json:"refresh,omitempty"`
-			Signal    *SignalRule `json:"signal,omitempty"`
-			Budget    *float64    `json:"budget,omitempty"`
-		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.AutoRun, c.Refresh, c.Signal, c.Budget})
+			Type      string        `json:"type"`
+			Prompt    string        `json:"prompt"`
+			WebSearch bool          `json:"webSearch"`
+			Model     string        `json:"model,omitempty"`
+			Effort    string        `json:"effort,omitempty"`
+			Reasoning *bool         `json:"reasoning,omitempty"`
+			AutoRun   bool          `json:"autoRun,omitempty"`
+			Refresh   string        `json:"refresh,omitempty"`
+			Signal    *SignalRule   `json:"signal,omitempty"`
+			Budget    *float64      `json:"budget,omitempty"`
+			When      *RunCondition `json:"when,omitempty"`
+		}{"ai", c.Prompt, c.WebSearch, c.Model, c.Effort, c.reasoningJSON(), c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	case "http":
 		headers := c.Headers
 		if headers == nil {
 			headers = []HTTPHeader{}
 		}
 		return json.Marshal(struct {
-			Type    string       `json:"type"`
-			Method  string       `json:"method"`
-			URL     string       `json:"url"`
-			Headers []HTTPHeader `json:"headers"`
-			Body    *string      `json:"body,omitempty"`
-			Extract *string      `json:"extract,omitempty"`
-			AutoRun bool         `json:"autoRun,omitempty"`
-			Refresh string       `json:"refresh,omitempty"`
-			Signal  *SignalRule  `json:"signal,omitempty"`
-			Budget  *float64     `json:"budget,omitempty"`
-		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal, c.Budget})
+			Type    string        `json:"type"`
+			Method  string        `json:"method"`
+			URL     string        `json:"url"`
+			Headers []HTTPHeader  `json:"headers"`
+			Body    *string       `json:"body,omitempty"`
+			Extract *string       `json:"extract,omitempty"`
+			AutoRun bool          `json:"autoRun,omitempty"`
+			Refresh string        `json:"refresh,omitempty"`
+			Signal  *SignalRule   `json:"signal,omitempty"`
+			Budget  *float64      `json:"budget,omitempty"`
+			When    *RunCondition `json:"when,omitempty"`
+		}{"http", c.Method, c.URL, headers, c.Body, optp(c.Extract), c.AutoRun, c.Refresh, c.Signal, c.Budget, c.When})
 	}
 	return nil, fmt.Errorf("unknown column type %q", c.Type)
 }
@@ -185,7 +191,7 @@ func (c *ColumnConfig) UnmarshalJSON(b []byte) error {
 		Prompt: deref(r.Prompt), WebSearch: r.WebSearch != nil && *r.WebSearch, Model: r.Model, Effort: r.Effort,
 		NoReasoning: r.Reasoning != nil && !*r.Reasoning,
 		Method:      r.Method, URL: deref(r.URL), Headers: r.Headers, Body: r.Body, Extract: deref(r.Extract),
-		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget,
+		AutoRun: r.AutoRun, Refresh: r.Refresh, Signal: r.Signal, Budget: r.Budget, When: r.When,
 	}
 	return nil
 }

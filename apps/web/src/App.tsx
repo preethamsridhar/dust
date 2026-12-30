@@ -28,6 +28,7 @@ import { applyEvents } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
+import { runStartToast } from "./lib/condition.ts";
 
 const tableFromHash = () => parseHash(location.hash).tableId;
 
@@ -293,8 +294,8 @@ export function App() {
         api
           .runColumn(currentId, columnId, { mode, rowIds })
           .then((r) => {
-            if (r.queued === 0) toast(mode === "errors" ? "No errors to retry." : "Nothing to run: every row already has a value.");
-            else if (rowIds) toast(`Running on ${r.queued} of the ${rowIds.length} visible rows.`);
+            const text = runStartToast(r, mode ?? "empty", rowIds?.length);
+            if (text) toast(text);
           })
           .catch(handle);
       },
@@ -531,6 +532,7 @@ export function App() {
               ) : (
                 <Grid
                   columns={shownColumns}
+                  allColumns={snap.columns}
                   rows={viewRows}
                   runs={snap.runs}
                   spent={tableCredits?.columns}

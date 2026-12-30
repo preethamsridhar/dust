@@ -118,6 +118,23 @@ func TestCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("says how many rows a column's run condition skipped", func(t *testing.T) {
+		env, url := serveDust(t, nil)
+		id := strings.TrimSpace(dust(env, leadsCSV, "import", "-", "--name", "Leads").out)
+		snap := apiJSON(t, "GET", url+"/api/tables/"+id, nil)
+		company := columnID(snap, "Company")
+		apiJSON(t, "POST", url+"/api/tables/"+id+"/columns", map[string]any{"name": "Pitch", "config": map[string]any{"type": "ai", "prompt": "One line on {{Company}}", "webSearch": false,
+			"when": map[string]any{"rules": []any{map[string]any{"columnId": company, "op": "equals", "value": "acme"}}}}})
+		r := dust(env, "", "run", "Leads", "Pitch")
+		testutil.Within(t, "dust run with a condition", r.took, 2*time.Second)
+		if r.code != 0 || strings.TrimSpace(r.out) != "Pitch: ran 1 row · 0 filled, 2 empty, 1 failed · 0 credits · 2 rows skipped by its run condition" {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "run", "Leads", "Pitch", "--mode", "all", "--no-wait"); strings.TrimSpace(r.out) != "Pitch: started on 1 row · 2 rows skipped by its run condition" {
+			t.Fatalf("%q", r.out)
+		}
+	})
+
 	t.Run("runs a column by name, waits for it, and reports how it went", func(t *testing.T) {
 		env, url := serveDust(t, nil)
 		id := strings.TrimSpace(dust(env, leadsCSV, "import", "-", "--name", "Leads").out)
@@ -258,4 +275,14 @@ func TestCLIPostgres(t *testing.T) {
 			t.Fatal(r.code, r.err)
 		}
 	})
+}
+
+// columnID is the id of the column with this name in a table snapshot.
+func columnID(snap map[string]any, name string) string {
+	for _, c := range snap["columns"].([]any) {
+		if m := c.(map[string]any); m["name"] == name {
+			return m["id"].(string)
+		}
+	}
+	return ""
 }

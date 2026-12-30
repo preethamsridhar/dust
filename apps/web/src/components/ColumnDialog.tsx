@@ -2,6 +2,8 @@ import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SI
 import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { useMemo, useRef, useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
+import { checkCondition, toDraft, type ConditionDraft } from "../lib/condition.ts";
+import { ConditionFields } from "./ConditionFields.tsx";
 import { guessColumn } from "../lib/state.ts";
 import { EMPTY_HTTP, HttpFields, type HttpDraft } from "./HttpFields.tsx";
 import { Badge, Button, cx, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
@@ -94,6 +96,7 @@ export function ColumnDialog({
   const [autoRun, setAutoRun] = useState(cfg && isRunnable(cfg.type) && "autoRun" in cfg ? Boolean(cfg.autoRun) : false);
   const [refresh, setRefresh] = useState<string>(cfg && "refresh" in cfg && cfg.refresh ? cfg.refresh : "");
   const [signalWhen, setSignalWhen] = useState<string>(cfg && "signal" in cfg && cfg.signal ? cfg.signal.when : "");
+  const [condition, setCondition] = useState<ConditionDraft>(() => toDraft(cfg && "when" in cfg ? cfg.when : undefined));
   const [signalPct, setSignalPct] = useState(cfg && "signal" in cfg && cfg.signal?.minChangePct ? String(cfg.signal.minChangePct) : "");
   /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
   const [pickSignal, setPickSignal] = useState(false);
@@ -146,6 +149,12 @@ export function ColumnDialog({
     ? { when: signalWhen as SignalRule["when"], ...(signalWhen !== "changed" && signalPct.trim() && pct > 0 ? { minChangePct: pct } : {}) }
     : undefined;
   const schedule = refresh ? { refresh: refresh as "hourly" | "daily" | "weekly", ...(signal ? { signal } : {}) } : {};
+  // Settings made elsewhere (the budget dialog) and the run condition, kept with the rest.
+  const checked = checkCondition(condition);
+  const keep = {
+    ...(cfg && "budget" in cfg && cfg.budget !== undefined && cfg.type === kind ? { budget: cfg.budget } : {}),
+    ...("condition" in checked && checked.condition ? { when: checked.condition } : {}),
+  };
 
   /** A ready-made AI prompt, filled with this table's columns. */
   const [aiPreset, setAiPreset] = useState("");
@@ -195,6 +204,7 @@ export function ColumnDialog({
           ...(min !== undefined && !Number.isNaN(min) ? { minConfidence: min } : {}),
           autoRun,
           ...schedule,
+          ...keep,
         };
       }
       case "ai":
@@ -204,18 +214,20 @@ export function ColumnDialog({
           webSearch,
           autoRun,
           ...schedule,
+          ...keep,
           ...(model.trim() ? { model: model.trim() } : {}),
           ...(effort ? { effort: effort as "low" | "medium" | "high" } : {}),
           ...(reasoning ? {} : { reasoning: false as const }),
         };
       case "http":
-        return { type: "http", ...http, autoRun, ...schedule };
+        return { type: "http", ...http, autoRun, ...schedule, ...keep };
     }
   };
 
   const save = async () => {
     setError("");
     if (kind === "enrich" && !providers.some((p) => p.enabled)) return setError("Turn on at least one provider.");
+    if (isRunnable(kind) && "error" in checked) return setError(checked.error);
     setSaving(true);
     try {
       const finalName = name.trim() || suggestedName;
@@ -488,6 +500,8 @@ export function ColumnDialog({
           </span>
         </label>
       )}
+
+      {isRunnable(kind) && <ConditionFields columns={others} value={condition} onChange={setCondition} />}
 
       {isRunnable(kind) && (
         <div className="mt-2 flex items-start gap-3 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm">

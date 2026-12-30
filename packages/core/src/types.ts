@@ -20,6 +20,21 @@ export interface FormulaConfig {
   source?: string; // column id
 }
 
+/** A test on one column's value. `value` is unused by is_empty and not_empty. */
+export interface CondRule {
+  columnId: string;
+  op: CondOp;
+  value?: string;
+}
+
+export type CondOp = "equals" | "not_equals" | "contains" | "not_contains" | "is_empty" | "not_empty" | "greater_than" | "less_than";
+
+/** A column runs only on rows that match all (or any) of these rules. */
+export interface RunCondition {
+  match: "all" | "any";
+  rules: CondRule[];
+}
+
 export interface EnrichConfig {
   recipe: RecipeId;
   /** Which recipe output this column shows, e.g. "email" or "title". */
@@ -38,6 +53,8 @@ export interface EnrichConfig {
   signal?: SignalRule;
   /** Most provider credits the column may spend across all its runs; a run stops when it is reached. */
   budget?: number;
+  /** Runs only on rows that match (auto-run, scheduled re-runs and runs by hand alike). */
+  when?: RunCondition;
 }
 
 export interface AiConfig {
@@ -56,6 +73,8 @@ export interface AiConfig {
   signal?: SignalRule;
   /** Most provider credits the column may spend across all its runs; a run stops when it is reached. */
   budget?: number;
+  /** Runs only on rows that match (auto-run, scheduled re-runs and runs by hand alike). */
+  when?: RunCondition;
 }
 
 export type ColumnConfig =

@@ -158,7 +158,7 @@ export const api = {
     request<Column>("POST", `/tables/${id}/columns/${colId}/prompts/${version}/restore`),
   httpPreview: (id: string, config: unknown) => request<HttpPreview>("POST", `/tables/${id}/http-preview`, { config }),
   runColumn: (id: string, colId: string, opts: { mode?: "empty" | "all" | "errors"; rowIds?: string[] } = {}) =>
-    request<{ queued: number }>("POST", `/tables/${id}/columns/${colId}/run`, opts),
+    request<{ queued: number; skipped?: number }>("POST", `/tables/${id}/columns/${colId}/run`, opts),
   refreshColumn: (id: string, colId: string) => request<{ queued: number }>("POST", `/tables/${id}/columns/${colId}/refresh`),
   signals: (tableId?: string) => request<SignalItem[]>("GET", `/signals${tableId ? `?tableId=${encodeURIComponent(tableId)}` : ""}`),
   stopColumn: (id: string, colId: string) => request<void>("POST", `/tables/${id}/columns/${colId}/stop`),

@@ -130,6 +130,13 @@ hand are never touched, and a server that was off catches up once when it starts
 </tr>
 </table>
 
+### 🎯 Run conditions: spend only where it counts
+Give any enrichment, AI or HTTP column a condition such as **Employees > 50 and Email is empty**, or several
+rules where any one may match. The column then runs only on matching rows, whether you run it by hand, it runs
+automatically or on a schedule; the rest are skipped for free, and the run says how many. When a value the
+condition reads changes, auto-run fills the rows that now match without re-running the ones already filled.
+Agents can set one too (`add_column` takes `only_when`).
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -453,7 +460,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [x] Export a table to Postgres
-- [ ] Run conditions: a column runs only on rows that match its condition
+- [x] Run conditions: a column runs only on rows that match its condition
 - [ ] Lookup columns: pull a value from another table by a matching key
 - [ ] Find and merge duplicate rows
 - [ ] Lead score columns: weighted rules over other columns, explained per cell

@@ -453,10 +453,15 @@ func (c *client) run(args []string, out io.Writer) error {
 		return fmt.Errorf("%w in %s", err, t.Name)
 	}
 	var started struct {
-		Queued int `json:"queued"`
+		Queued  int `json:"queued"`
+		Skipped int `json:"skipped"`
 	}
 	if err := c.postJSON("/tables/"+t.ID+"/columns/"+col.ID+"/run", map[string]any{"mode": *mode}, &started); err != nil {
 		return err
+	}
+	skipped := ""
+	if started.Skipped > 0 {
+		skipped = " · " + rowsWord(started.Skipped) + " skipped by its run condition"
 	}
 	statusPath := "/tables/" + t.ID + "/columns/" + col.ID + "/run"
 	var s runStatus
@@ -464,11 +469,11 @@ func (c *client) run(args []string, out io.Writer) error {
 		if err := c.getJSON(statusPath, &s); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "%s: nothing to run (%d filled, %d empty, %d failed)\n", col.Name, s.Filled, s.Empty, s.Errors)
+		fmt.Fprintf(out, "%s: nothing to run (%d filled, %d empty, %d failed)%s\n", col.Name, s.Filled, s.Empty, s.Errors, skipped)
 		return nil
 	}
 	if *noWait {
-		fmt.Fprintf(out, "%s: started on %s\n", col.Name, rowsWord(started.Queued))
+		fmt.Fprintf(out, "%s: started on %s%s\n", col.Name, rowsWord(started.Queued), skipped)
 		return nil
 	}
 	for wait := 20 * time.Millisecond; ; wait = min(wait*2, 500*time.Millisecond) {
@@ -496,7 +501,7 @@ func (c *client) run(args []string, out io.Writer) error {
 	case "stopped":
 		return fmt.Errorf("%s: stopped after %d of %s · %s · %s", col.Name, l.Done, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
 	}
-	fmt.Fprintf(out, "%s: ran %s · %s · %s\n", col.Name, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
+	fmt.Fprintf(out, "%s: ran %s · %s · %s%s\n", col.Name, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider), skipped)
 	return nil
 }
 

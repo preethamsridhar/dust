@@ -365,13 +365,21 @@ func (r *Runner) AutoRun(tableID string, rowIDs []string, changed map[string]boo
 	}
 	rows := r.rows(tableID, rowIDs)
 	for _, col := range auto {
+		// condOnly: only a column the run condition reads changed, not an input. The column's
+		// answers aren't stale then; it only fills rows that have never run and now match.
+		condOnly := false
 		if changed != nil {
 			hit := false
 			for _, d := range Dependencies(col, columns) {
 				hit = hit || changed[d]
 			}
 			if !hit {
-				continue
+				for _, d := range col.Config.When.Columns() {
+					condOnly = condOnly || changed[d]
+				}
+				if !condOnly {
+					continue
+				}
 			}
 		}
 		var ids []string
@@ -381,6 +389,12 @@ func (r *Runner) AutoRun(tableID string, rowIDs []string, changed map[string]boo
 				continue
 			}
 			if !Ready(col, columns, row) {
+				continue
+			}
+			if !col.Config.When.Matches(row) {
+				continue
+			}
+			if condOnly && has && cell.Status != "" && cell.Status != "idle" {
 				continue
 			}
 			// New rows: only fill what's empty. Changed inputs: the old answer is stale.
@@ -476,34 +490,46 @@ func (r *Runner) RecomputeFormulas(tableID string, rowIDs []string) map[string]b
 var ErrColumnBusy = errors.New("this column is already running")
 
 // Run starts a run in the background and returns how many rows were queued.
+// RunStart is what starting a run did: the rows queued, and those its run condition left out.
+type RunStart struct {
+	Queued  int `json:"queued"`
+	Skipped int `json:"skipped"`
+}
+
 func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
+	s, err := r.Start(tableID, columnID, o)
+	return s.Queued, err
+}
+
+// Start runs a column on the rows the options pick that match its run condition.
+func (r *Runner) Start(tableID, columnID string, o RunOptions) (RunStart, error) {
 	column, _ := r.o.Store.GetColumn(columnID)
 	if column == nil || column.TableID != tableID {
-		return 0, errors.New("column not found")
+		return RunStart{}, errors.New("column not found")
 	}
 	switch column.Config.Type {
 	case "text":
-		return 0, errors.New("text columns have nothing to run")
+		return RunStart{}, errors.New("text columns have nothing to run")
 	case "formula":
 		r.RecomputeFormulas(tableID, o.RowIDs)
-		return 0, nil
+		return RunStart{}, nil
 	}
 	promptVersion, err := r.o.Store.RecordPrompt(column.ID, column.Config, 0)
 	if err != nil {
-		return 0, err
+		return RunStart{}, err
 	}
 	var budget, base float64
 	if b := column.Config.Budget; b != nil {
 		budget = *b
 		base, _ = r.o.Store.ColumnSpent(columnID)
 		if base >= budget {
-			return 0, &BudgetError{Column: column.Name, Budget: budget}
+			return RunStart{}, &BudgetError{Column: column.Name, Budget: budget}
 		}
 	}
 	r.mu.Lock()
 	if r.jobs[columnID] != nil {
 		r.mu.Unlock()
-		return 0, ErrColumnBusy
+		return RunStart{}, ErrColumnBusy
 	}
 	// Hold the slot while choosing rows, so two callers can't both start this column.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -524,6 +550,7 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 	}
 	all, _ := r.o.Store.ListRows(tableID)
 	var rows []core.Row
+	skipped := 0
 	for _, row := range all {
 		if wanted != nil && !wanted[row.ID] {
 			continue
@@ -540,6 +567,10 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 				continue
 			}
 		}
+		if !column.Config.When.Matches(row) {
+			skipped++
+			continue
+		}
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
@@ -548,7 +579,7 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 		r.mu.Unlock()
 		cancel()
 		close(j.end)
-		return 0, nil
+		return RunStart{Skipped: skipped}, nil
 	}
 
 	before := map[string]*string{}
@@ -571,7 +602,7 @@ func (r *Runner) Run(tableID, columnID string, o RunOptions) (int, error) {
 	r.emit(tableID, j.event(columnID, true))
 
 	go r.finish(tableID, *column, j, before)
-	return len(rows), nil
+	return RunStart{Queued: len(rows), Skipped: skipped}, nil
 }
 
 func (r *Runner) finish(tableID string, column core.Column, j *job, before map[string]*string) {

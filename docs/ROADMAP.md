@@ -13,7 +13,7 @@ with its tests passing (every test asserts a latency budget) and CI green.
 | N4 | AI columns show their reasoning, and keep earlier versions of their prompt                   | ✅     |
 | N5 | Saved views: named filter, sort and hidden-column sets, shareable by link                    | ✅     |
 | N6 | Export a table to Postgres                                                                   | ✅     |
-| N7 | Run conditions: a column runs only on rows that match its condition                         | ⬜     |
+| N7 | Run conditions: a column runs only on rows that match its condition                         | ✅     |
 | N8 | Lookup columns: pull a value from another table by a matching key                            | ⬜     |
 | N9 | Find and merge duplicate rows                                                                | ⬜     |
 | N10 | Lead score columns: weighted rules over other columns, explained per cell                   | ⬜     |

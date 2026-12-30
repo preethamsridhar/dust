@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Coins,
   EyeOff,
+  Filter,
   History,
   CircleAlert,
   Clock,
@@ -29,6 +30,7 @@ import {
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RefreshInfo, RunStatus } from "../lib/api.ts";
 import { changedRecently } from "../lib/view.ts";
+import { describeCondition } from "../lib/condition.ts";
 import { cx } from "./ui.tsx";
 import { budgetLine, formatCredits } from "../lib/credits.ts";
 
@@ -196,6 +198,7 @@ const GridCell = memo(function GridCell({ row, column, width, active, editing, o
 
 export function Grid({
   columns,
+  allColumns,
   rows,
   runs,
   spent,
@@ -210,6 +213,8 @@ export function Grid({
   emptyText?: string;
   sort?: GridSort;
   columns: Column[];
+  /** Every column, hidden ones too, to name the columns a run condition reads. */
+  allColumns?: Column[];
   rows: Row[];
   runs: Record<string, RunStatus>;
   /** Provider credits each column has spent, over all its runs. */
@@ -333,6 +338,9 @@ export function Grid({
                 <span className="truncate" title={c.name}>{c.name}</span>
                 {isRunnable(c.config.type) && "autoRun" in c.config && c.config.autoRun && (
                   <Zap size={11} aria-label="runs automatically" className="shrink-0 fill-amber-200 text-accent" title="Runs automatically on new and changed rows" />
+                )}
+                {"when" in c.config && c.config.when && (
+                  <Filter size={11} aria-label="runs only on some rows" className="shrink-0 text-violet-600" title={`Runs only where ${describeCondition(c.config.when, allColumns ?? columns)}`} />
                 )}
                 {"signal" in c.config && c.config.signal && (
                   <Bell size={11} aria-label="signal" className="shrink-0 fill-sky-100 text-sky-600" title={`Signal when ${c.config.signal.when === "changed" ? "the value changes" : `it goes ${c.config.signal.when === "increased" ? "up" : "down"}${c.config.signal.minChangePct ? ` by ${c.config.signal.minChangePct}%+` : ""}`}`} />

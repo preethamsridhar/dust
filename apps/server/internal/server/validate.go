@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
@@ -98,7 +99,8 @@ func jsString(v any) string {
 }
 
 // ValidateColumnConfig checks a column config from the browser and fills in defaults.
-func ValidateColumnConfig(raw any, columns []core.Column) (core.ColumnConfig, error) {
+// self is the id of the column being changed, if it exists already.
+func ValidateColumnConfig(raw any, columns []core.Column, self ...string) (core.ColumnConfig, error) {
 	c, ok := raw.(map[string]any)
 	if !ok {
 		return core.ColumnConfig{}, errors.New("config is required")
@@ -125,6 +127,13 @@ func ValidateColumnConfig(raw any, columns []core.Column) (core.ColumnConfig, er
 			return core.ColumnConfig{}, err
 		}
 		if cfg.Budget, err = budgetOf(c["budget"]); err != nil {
+			return core.ColumnConfig{}, err
+		}
+		selfID := ""
+		if len(self) > 0 {
+			selfID = self[0]
+		}
+		if cfg.When, err = conditionOf(c["when"], ids, selfID); err != nil {
 			return core.ColumnConfig{}, err
 		}
 		return cfg, nil
@@ -331,4 +340,72 @@ func utf16Len(s string) int {
 		}
 	}
 	return n
+}
+
+// conditionOf checks a run condition: {match: all|any, rules: [{columnId, op, value}]}.
+func conditionOf(v any, ids map[string]bool, self string) (*core.RunCondition, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("the run condition must be an object")
+	}
+	cond := &core.RunCondition{Match: "all"}
+	switch m["match"] {
+	case nil, "all":
+	case "any":
+		cond.Match = "any"
+	default:
+		return nil, errors.New("the run condition must match all or any of its rules")
+	}
+	list, _ := m["rules"].([]any)
+	if len(list) == 0 {
+		return nil, errors.New("a run condition needs at least one rule")
+	}
+	if len(list) > core.MaxCondRules {
+		return nil, fmt.Errorf("a run condition has %d rules at most", core.MaxCondRules)
+	}
+	for _, item := range list {
+		r, ok := item.(map[string]any)
+		if !ok {
+			return nil, errors.New("each rule of a run condition must be an object")
+		}
+		col, _ := r["columnId"].(string)
+		if self != "" && col == self {
+			return nil, errors.New("a run condition can't use the column's own value: use Run → empty rows for that")
+		}
+		if !ids[col] {
+			return nil, errors.New("a run condition's rule: pick a column")
+		}
+		op, _ := r["op"].(string)
+		needsValue, known := core.CondOps[op]
+		if !known {
+			return nil, fmt.Errorf("unknown run condition test: %v", r["op"])
+		}
+		rule := core.CondRule{ColumnID: col, Op: op}
+		if needsValue {
+			s, ok := r["value"].(string)
+			if !ok {
+				if n, isNum := r["value"].(float64); isNum {
+					s, ok = strconv.FormatFloat(n, 'f', -1, 64), true
+				}
+			}
+			s = strings.TrimSpace(s)
+			if !ok || s == "" {
+				return nil, fmt.Errorf("%s needs a value", op)
+			}
+			if len(s) > 500 {
+				return nil, errors.New("a rule's value is too long (500 characters at most)")
+			}
+			if op == "greater_than" || op == "less_than" {
+				if _, ok := core.CondNumber(s); !ok {
+					return nil, fmt.Errorf("%s needs a number, not %q", op, s)
+				}
+			}
+			rule.Value = s
+		}
+		cond.Rules = append(cond.Rules, rule)
+	}
+	return cond, nil
 }
