@@ -33,19 +33,27 @@ func TestNames(t *testing.T) {
 	})
 
 	t.Run("names columns in snake case, never twice, and never as Dust's own columns", func(t *testing.T) {
-		got := ColumnNames([]string{"First name", "first-name", "Email", "", "dust_row_id", "Dust exported at", "1st touch", "First name"})
+		got := ColumnNames(cols("First name", "first-name", "Email", "", "dust_row_id", "Dust exported at", "1st touch", "First name"))
 		want := []string{"first_name", "first_name_2", "email", "column", "dust_row_id_2", "dust_exported_at_2", "c_1st_touch", "first_name_3"}
 		if fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Fatalf("got %v\nwant %v", got, want)
 		}
 		_, d := testutil.Fastest(5, func() int {
-			many := make([]string, 500)
+			many := make([]Column, 500)
 			for i := range many {
-				many[i] = fmt.Sprintf("Column %d", i%50)
+				many[i] = Column{Key: fmt.Sprintf("col_%03d", i), Name: fmt.Sprintf("Column %d", i%50)}
 			}
 			return len(ColumnNames(many))
 		})
 		testutil.Within(t, "naming 500 columns", d, 5*time.Millisecond)
+	})
+
+	t.Run("two columns whose names clash keep their Postgres names when they swap places", func(t *testing.T) {
+		a, b := Column{Key: "col_a", Name: "Name"}, Column{Key: "col_b", Name: "name "}
+		before, after := ColumnNames([]Column{a, b}), ColumnNames([]Column{b, a})
+		if before[0] != after[1] || before[1] != after[0] {
+			t.Fatalf("before %v, after the swap %v", before, after)
+		}
 	})
 
 	t.Run("checks a target table and schema name someone typed", func(t *testing.T) {
@@ -79,7 +87,7 @@ func TestNames(t *testing.T) {
 		addr := l.Addr().String()
 		l.Close() // nothing listens there now
 		start := time.Now()
-		_, err = Export(context.Background(), "postgres://dust:secret@"+addr+"/crm?connect_timeout=1", Target{Table: "leads"}, []string{"Name"}, []Row{})
+		_, err = Export(context.Background(), "postgres://dust:secret@"+addr+"/crm?connect_timeout=1", Target{Table: "leads"}, cols("Name"), []Row{})
 		testutil.Within(t, "failing on a closed port", time.Since(start), 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "can't reach Postgres at "+addr) || strings.Contains(err.Error(), "secret") {
 			t.Fatal(err)
@@ -137,7 +145,7 @@ func TestExport(t *testing.T) {
 	t.Run("creates the table and copies 5,000 rows in under a second", func(t *testing.T) {
 		url := postgresURL(t)
 		sc, conn := schema(t, url)
-		header := []string{"First name", "Email", "Employees"}
+		header := cols("First name", "Email", "Employees")
 		rows := make([]Row, 5000)
 		for i := range rows {
 			email := s(fmt.Sprintf("p%d@acme.example", i))
@@ -166,7 +174,7 @@ func TestExport(t *testing.T) {
 		sc, conn := schema(t, url)
 		target := Target{Schema: sc, Table: "accounts"}
 		first := []Row{{ID: "r1", Values: []*string{s("Acme")}}, {ID: "r2", Values: []*string{s("Globex")}}, {ID: "r3", Values: []*string{s("Initech")}}}
-		if _, err := Export(context.Background(), url, target, []string{"Company"}, first); err != nil {
+		if _, err := Export(context.Background(), url, target, cols("Company"), first); err != nil {
 			t.Fatal(err)
 		}
 		// A column someone added in Postgres stays, and so does its data.
@@ -175,7 +183,7 @@ func TestExport(t *testing.T) {
 		}
 		second := []Row{{ID: "r1", Values: []*string{s("Acme Corp"), s("acme.example")}}, {ID: "r3", Values: []*string{s("Initech"), nil}}, {ID: "r4", Values: []*string{s("Hooli"), s("hooli.example")}}}
 		start := time.Now()
-		res, err := Export(context.Background(), url, target, []string{"Company", "Domain"}, second)
+		res, err := Export(context.Background(), url, target, cols("Company", "Domain"), second)
 		testutil.Within(t, "a re-export with a new column", time.Since(start), 500*time.Millisecond)
 		if err != nil {
 			t.Fatal(err)
@@ -195,7 +203,7 @@ func TestExport(t *testing.T) {
 		if _, err := conn.Exec(context.Background(), "CREATE SCHEMA "+sc+"; CREATE TABLE "+sc+".orders (id int primary key, total numeric)"); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Export(context.Background(), url, Target{Schema: sc, Table: "orders"}, []string{"Name"}, []Row{{ID: "r1", Values: []*string{s("x")}}})
+		_, err := Export(context.Background(), url, Target{Schema: sc, Table: "orders"}, cols("Name"), []Row{{ID: "r1", Values: []*string{s("x")}}})
 		if err == nil || !strings.Contains(err.Error(), sc+".orders already exists and wasn't made by Dust (it has no dust_row_id column): pick another table name") {
 			t.Fatal(err)
 		}
@@ -222,4 +230,13 @@ func TestExport(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// cols names columns in order, with keys that sort the same way.
+func cols(names ...string) []Column {
+	out := make([]Column, len(names))
+	for i, n := range names {
+		out[i] = Column{Key: fmt.Sprintf("col_%03d", i), Name: n}
+	}
+	return out
 }

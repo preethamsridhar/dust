@@ -61,6 +61,18 @@ func (s *Store) RecordPrompt(columnID string, config core.ColumnConfig, restored
 	if config.Type != "ai" {
 		return 0, nil
 	}
+	// Read the latest version and add the next in one transaction, so two runs starting together
+	// can't both add the same version.
+	version := 0
+	err := s.Tx(func(tx *Store) error {
+		v, err := tx.recordPrompt(columnID, config, restoredFrom)
+		version = v
+		return err
+	})
+	return version, err
+}
+
+func (s *Store) recordPrompt(columnID string, config core.ColumnConfig, restoredFrom int) (int, error) {
 	latest, err := s.latestPrompt(columnID)
 	if err != nil {
 		return 0, err

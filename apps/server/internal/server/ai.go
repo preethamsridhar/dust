@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
@@ -74,6 +75,8 @@ func ExplainAuthError(err error) error {
 // ClaudeResearcher answers with Claude, optionally searching the web.
 type ClaudeResearcher struct {
 	client anthropic.Client
+	// noThinking holds the models that refused adaptive thinking: their cells are asked without it.
+	noThinking sync.Map
 }
 
 // NewClaudeResearcher uses apiKey, or without one ANTHROPIC_API_KEY. Extra options are for tests.
@@ -98,7 +101,11 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 	if req.WebSearch {
 		params.Tools = []anthropic.BetaToolUnionParam{{OfWebSearchTool20260318: &anthropic.BetaWebSearchTool20260318Param{MaxUses: param.NewOpt[int64](5)}}}
 	}
-	if req.Reasoning {
+	reasoning := req.Reasoning
+	if _, refused := r.noThinking.Load(req.Model); refused {
+		reasoning = false
+	}
+	if reasoning {
 		params.Thinking = anthropic.BetaThinkingConfigParamUnion{OfAdaptive: &anthropic.BetaThinkingConfigAdaptiveParam{Display: anthropic.BetaThinkingConfigAdaptiveDisplaySummarized}}
 	}
 	if req.Effort != "" {
@@ -115,6 +122,12 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 		return msg, ExplainAuthError(err)
 	}
 	msg, err := send()
+	// An older model may not take adaptive thinking: ask again without it, and remember the model.
+	if reasoning && refusesThinking(err) && ctx.Err() == nil {
+		r.noThinking.Store(req.Model, true)
+		params.Thinking = anthropic.BetaThinkingConfigParamUnion{}
+		msg, err = send()
+	}
 	// Server tools can pause a long turn; send it back unchanged to resume.
 	for i := 0; err == nil && i < 5 && msg.StopReason == anthropic.BetaStopReasonPauseTurn; i++ {
 		if msg.Container.ID != "" {
@@ -174,4 +187,10 @@ func ellipsize(s string, n int) string {
 		return s
 	}
 	return strings.TrimRight(string(r[:n]), " \n") + "…"
+}
+
+// refusesThinking is true for a 400 that is about the thinking setting.
+func refusesThinking(err error) bool {
+	var apiErr *anthropic.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(apiErr.Error()), "thinking")
 }

@@ -72,12 +72,14 @@ type job struct {
 	run store.ColumnRun
 	// budget is the column's credit cap (0: none), and base what it had spent before this run.
 	budget, base float64
+	// paid lets one paid provider call through at a time when there is a budget; gated is what
+	// those calls spent, counted as each one returns.
+	paid  chan struct{}
+	gated float64
 	// overBudget is set once the column reached its budget; the rows left go back untouched.
 	overBudget bool
 	// promptVersion is the AI column's prompt version this run fills cells with.
 	promptVersion int
-	// lookup is the other table of a lookup column, read once at the start of the run.
-	lookup *lookupIndex
 }
 
 func (j *job) progress() int {
@@ -107,10 +109,30 @@ func (j *job) event(columnID string, running bool) Event {
 func (j *job) exhausted() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.budget > 0 && j.base+j.run.Credits >= j.budget {
+	if j.budget > 0 && j.base+max(j.run.Credits, j.gated) >= j.budget {
 		j.overBudget = true
 	}
 	return j.overBudget
+}
+
+// gate lets a paid call through only while the budget has room, one call at a time, so a run
+// with several rows in flight goes past its budget by one call at most.
+func (j *job) gate(ctx context.Context, _ string) (func(float64), bool) {
+	select {
+	case j.paid <- struct{}{}:
+	case <-ctx.Done():
+		return nil, false
+	}
+	if j.exhausted() {
+		<-j.paid
+		return nil, false
+	}
+	return func(spent float64) {
+		j.mu.Lock()
+		j.gated += spent
+		j.mu.Unlock()
+		<-j.paid
+	}, true
 }
 
 func (j *job) reachedBudget() bool {
@@ -542,7 +564,9 @@ func (r *Runner) Start(tableID, columnID string, o RunOptions) (RunStart, error)
 	var budget, base float64
 	if b := column.Config.Budget; b != nil {
 		budget = *b
-		base, _ = r.o.Store.ColumnSpent(columnID)
+		if base, err = r.o.Store.ColumnSpent(columnID); err != nil {
+			return RunStart{}, fmt.Errorf("reading what %s has spent: %w", column.Name, err)
+		}
 		if base >= budget {
 			return RunStart{}, &BudgetError{Column: column.Name, Budget: budget}
 		}
@@ -554,7 +578,7 @@ func (r *Runner) Start(tableID, columnID string, o RunOptions) (RunStart, error)
 	}
 	// Hold the slot while choosing rows, so two callers can't both start this column.
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{}), budget: budget, base: base, promptVersion: promptVersion}
+	j := &job{depth: o.Depth, refresh: o.Refresh, cancel: cancel, ctx: ctx, end: make(chan struct{}), budget: budget, base: base, promptVersion: promptVersion, paid: make(chan struct{}, 1)}
 	r.jobs[columnID] = j
 	r.mu.Unlock()
 
@@ -938,18 +962,6 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 
 	cfg := column.Config
 	switch cfg.Type {
-	case "lookup":
-		if j.lookup.err != nil {
-			fail(j.lookup.err)
-			return
-		}
-		key := row.Cells[cfg.LookupKey]
-		if strings.TrimSpace(key.Str()) == "" {
-			put(core.Cell{Status: "empty", Meta: &core.CellMeta{Error: "missing input", UpdatedAt: updatedAt}})
-			return
-		}
-		put(lookupCell(cfg, j.lookup, key.Str(), updatedAt, started))
-
 	case "enrich":
 		input := map[string]string{}
 		for name, colID := range cfg.Inputs {
@@ -957,13 +969,18 @@ func (r *Runner) processRow(tableID string, column core.Column, rowID string, j 
 			input[name] = c.Str()
 		}
 		pc := r.providerContext()
-		res := core.RunWaterfall(ctx, core.WaterfallOptions{
+		opts := core.WaterfallOptions{
 			Recipe: cfg.Recipe, Output: cfg.Output, Input: input, Providers: cfg.Providers, MinConfidence: cfg.MinConfidence,
 			PC: &pc, Cache: cacheAdapter{r, j.refresh}, Limiter: r.limiter,
-		})
+		}
+		if j.budget > 0 {
+			opts.Gate = j.gate
+		}
+		res := core.RunWaterfall(ctx, opts)
 		// Credits are spent once a provider answered, even when the run was stopped meanwhile.
 		r.spend(j, res.Attempts)
-		if ctx.Err() != nil {
+		// A row the budget stopped before it found anything goes back untouched, like the rows after it.
+		if ctx.Err() != nil || res.Value == "" && j.reachedBudget() {
 			r.restore(tableID, rowID, column.ID, old)
 			return
 		}

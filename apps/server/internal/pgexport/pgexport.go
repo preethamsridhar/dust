@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -87,12 +88,22 @@ func TableName(name string) string {
 	return cut(n, maxName)
 }
 
+// Column is a Dust column to export: Key is its id, which never changes, and Name its name.
+type Column struct{ Key, Name string }
+
 // ColumnNames turns Dust column names into Postgres ones: snake case, unique, and never one of
-// Dust's own columns (a clash gets _2, _3…).
-func ColumnNames(names []string) []string {
+// Dust's own columns (a clash gets _2, _3…). Clashes are settled in key order, not table order,
+// so moving columns around never sends a value to another Postgres column on the next export.
+func ColumnNames(cols []Column) []string {
 	taken := map[string]bool{RowIDColumn: true, ExportedAtColumn: true}
-	out := make([]string, len(names))
-	for i, name := range names {
+	out := make([]string, len(cols))
+	order := make([]int, len(cols))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return cols[order[a]].Key < cols[order[b]].Key })
+	for _, i := range order {
+		name := cols[i].Name
 		base := snake(name)
 		if base == "" {
 			base = "column"
@@ -156,7 +167,7 @@ func scrub(msg, url string) string {
 
 // Export writes rows into target, creating or updating the table. header names the columns in
 // the order of each row's values.
-func Export(ctx context.Context, url string, target Target, header []string, rows []Row) (Result, error) {
+func Export(ctx context.Context, url string, target Target, header []Column, rows []Row) (Result, error) {
 	start := time.Now()
 	if target.Schema == "" {
 		target.Schema = "public"

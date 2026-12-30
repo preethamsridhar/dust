@@ -89,9 +89,9 @@ func (a *app) pgExport(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	header := make([]string, len(columns))
+	header := make([]pgexport.Column, len(columns))
 	for i, c := range columns {
-		header[i] = c.Name
+		header[i] = pgexport.Column{Key: c.ID, Name: c.Name}
 	}
 	out := make([]pgexport.Row, len(rows))
 	for i, row := range rows {

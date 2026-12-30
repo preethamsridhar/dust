@@ -33,6 +33,10 @@ type WaterfallOptions struct {
 	Backoff time.Duration
 	Sleep   func(ctx context.Context, d time.Duration) error
 	Now     func() time.Time
+	// Gate, when set, is asked before each paid call (a provider that needs a key, answer not
+	// cached). It returns false to skip the call and stop the waterfall, or done, which must be
+	// told what the call spent. A credit budget uses it to stop between two paid calls.
+	Gate func(ctx context.Context, provider string) (done func(credits float64), ok bool)
 }
 
 const maxRetryWait = 15 * time.Second
@@ -167,6 +171,15 @@ func RunWaterfall(ctx context.Context, o WaterfallOptions) WaterfallResult {
 			res, cached = o.Cache.Get(key)
 		}
 		if !cached {
+			var done func(float64)
+			if o.Gate != nil && p.Info().KeyEnv != "" {
+				d, ok := o.Gate(ctx, id)
+				if !ok {
+					attempts = append(attempts, Attempt{Provider: id, Outcome: "skipped", Note: "the column's credit budget is used up"})
+					break
+				}
+				done = d
+			}
 			err := withRetries(ctx, &o, func() error {
 				call := func() error {
 					var err error
@@ -178,6 +191,13 @@ func RunWaterfall(ctx context.Context, o WaterfallOptions) WaterfallResult {
 				}
 				return call()
 			})
+			if done != nil {
+				spent := 0.0
+				if err == nil {
+					spent = res.Credits
+				}
+				done(spent)
+			}
 			if err != nil {
 				attempts = append(attempts, Attempt{Provider: id, Outcome: "error", Ms: ms(start), Note: err.Error()})
 				continue

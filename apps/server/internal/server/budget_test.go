@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,23 @@ func TestCreditBudget(t *testing.T) {
 		}
 		if idle == 0 {
 			t.Fatal("no row was left for later")
+		}
+	})
+
+	t.Run("with 8 rows running at once, paid calls still stop at the budget", func(t *testing.T) {
+		e := newAppEnv(t, "", map[string]string{"HUNTER_API_KEY": "test-key"})
+		tb := e.newEmailTable(false)
+		for i := range 20 {
+			e.addPerson(tb, fmt.Sprintf("Person%d", i), "Example", "https://acme.io")
+		}
+		e.setBudget(tb, 2, false)
+		start := time.Now()
+		e.run(tb.id, tb.emailID, map[string]any{})
+		testutil.Within(t, "a parallel run that stops at its budget", time.Since(start), time.Second)
+		credits := e.call("GET", "/tables/"+tb.id+"/credits", nil).obj()
+		expectMatch(t, "the column", path(credits, "columns", tb.emailID), map[string]any{"credits": 2, "budget": 2})
+		if n := e.hunters(); n > 3 {
+			t.Fatalf("%d paid calls past a 2-credit budget", n)
 		}
 	})
 

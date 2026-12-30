@@ -205,7 +205,10 @@ export function parseHash(hash: string): { tableId: string | null; viewId: strin
 
 /** The link that opens a table with a saved view. */
 export function viewLink(base: string, tableId: string, viewId: string): string {
-  return `${base.replace(/#.*$/, "").replace(/\/?$/, "/")}#/t/${tableId}/v/${viewId}`;
+  // Only the part after # changes: the path, file name and query stay as they are.
+  const url = new URL(base);
+  url.hash = `/t/${tableId}/v/${viewId}`;
+  return url.toString();
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

@@ -81,7 +81,8 @@ type lookupIndex struct {
 	err                          error
 }
 
-func lookupKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+// lookupKey is a value as lookups compare it: case and extra spaces, inside too, set aside.
+func lookupKey(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 func (r *Runner) buildLookup(cfg core.ColumnConfig) *lookupIndex {
 	t, err := r.o.Store.GetTable(cfg.LookupTable)

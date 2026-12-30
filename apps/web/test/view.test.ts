@@ -165,6 +165,10 @@ describe("hidden columns and shared views", () => {
     expect(parseHash("#/t/tbl_1/v/view_9")).toEqual({ tableId: "tbl_1", viewId: "view_9" });
     expect(parseHash("")).toEqual({ tableId: null, viewId: null });
     expect(viewLink("https://dust.example:8787/", "tbl_1", "view_9")).toBe("https://dust.example:8787/#/t/tbl_1/v/view_9");
+    // The address keeps its query and file name as they are; only the part after # changes.
+    expect(viewLink("https://dust.example/?token=x#/t/tbl_1", "tbl_1", "view_9")).toBe("https://dust.example/?token=x#/t/tbl_1/v/view_9");
+    expect(viewLink("https://dust.example/app/index.html#/t/x", "tbl_1", "view_9")).toBe("https://dust.example/app/index.html#/t/tbl_1/v/view_9");
+    expect(viewLink("https://dust.example", "tbl_1", "view_9")).toBe("https://dust.example/#/t/tbl_1/v/view_9");
   });
 
   it("sums a view up in a few words", () => {

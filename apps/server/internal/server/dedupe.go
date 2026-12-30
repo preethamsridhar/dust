@@ -26,7 +26,7 @@ func dupKey(v string) string {
 	}
 	// A bare domain with a path, like acme.io/about, is that domain.
 	host, _, hasPath := strings.Cut(s, "/")
-	bareDomain := hasPath && strings.Contains(host, ".") && !strings.ContainsAny(host, ":?#")
+	bareDomain := hasPath && looksLikeDomain(host)
 	if strings.Contains(s, "://") || strings.HasPrefix(s, "www.") || bareDomain {
 		raw := s
 		if !strings.Contains(raw, "://") {
@@ -229,12 +229,13 @@ func (d *Ops) MergeDuplicates(t *core.Table, keys []string, picked [][]string) (
 			}
 		}
 		var chosen []DupGroup
+		taken := map[string]bool{}
 		for _, ids := range picked {
 			if len(ids) < 2 {
 				return MergeResult{}, errNotDuplicates
 			}
 			g, ok := current[ids[0]]
-			if !ok || len(ids) != len(g.Rows) {
+			if !ok || len(ids) != len(g.Rows) || taken[g.Keep] {
 				return MergeResult{}, errNotDuplicates
 			}
 			for _, id := range ids {
@@ -242,6 +243,7 @@ func (d *Ops) MergeDuplicates(t *core.Table, keys []string, picked [][]string) (
 					return MergeResult{}, errNotDuplicates
 				}
 			}
+			taken[g.Keep] = true
 			chosen = append(chosen, g)
 		}
 		groups = chosen
@@ -297,13 +299,24 @@ func (a *app) mergeDuplicates(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var picked [][]string
-	if raw, ok := body["groups"].([]any); ok {
+	if v, present := body["groups"]; present && v != nil {
+		bad := httpErr(400, "groups must be a list of groups, each a list of row ids")
+		raw, ok := v.([]any)
+		if !ok {
+			return bad
+		}
 		picked = [][]string{}
 		for _, item := range raw {
-			list, _ := item.([]any)
+			list, ok := item.([]any)
+			if !ok {
+				return bad
+			}
 			ids := []string{}
 			for _, v := range list {
-				id, _ := v.(string)
+				id, ok := v.(string)
+				if !ok {
+					return bad
+				}
 				ids = append(ids, id)
 			}
 			picked = append(picked, ids)
@@ -314,4 +327,20 @@ func (a *app) mergeDuplicates(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return WriteJSON(w, 200, res)
+}
+
+// looksLikeDomain is true for acme.io or sub.acme.co.uk: dotted labels ending in a letters-only
+// TLD. 4.5 and v1.2 are not.
+func looksLikeDomain(host string) bool {
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || strings.Trim(l, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+			return false
+		}
+	}
+	tld := labels[len(labels)-1]
+	return len(tld) >= 2 && strings.Trim(tld, "abcdefghijklmnopqrstuvwxyz") == ""
 }

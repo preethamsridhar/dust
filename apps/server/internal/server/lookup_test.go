@@ -221,3 +221,17 @@ func TestListColumns(t *testing.T) {
 		t.Fatal(res.status, res.text)
 	}
 }
+
+func TestLookupKeyIgnoresSpaces(t *testing.T) {
+	if lookupKey(" Acme  Inc ") != lookupKey("acme inc") || lookupKey("Acme Inc") == lookupKey("AcmeInc") {
+		t.Fatal(lookupKey(" Acme  Inc "), lookupKey("acme inc"))
+	}
+	_, took := testutil.Fastest(5, func() string {
+		k := ""
+		for range 100_000 {
+			k = lookupKey(" Acme  Inc ")
+		}
+		return k
+	})
+	testutil.Within(t, "100,000 lookup keys", took, 150*time.Millisecond)
+}

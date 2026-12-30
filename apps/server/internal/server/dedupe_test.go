@@ -110,6 +110,13 @@ func TestDuplicates(t *testing.T) {
 				t.Fatal(g, res.status, res.text)
 			}
 		}
+		// Groups in the wrong shape, or the same group twice, are refused rather than read as "all".
+		for _, groups := range []any{"all", []any{"x"}, [][]string{{r[0], r[1]}, {r[1], r[0]}}} {
+			res := e.call("POST", "/tables/"+tb.id+"/duplicates/merge", map[string]any{"columns": []string{tb.col("Name")}, "groups": groups})
+			if res.status != 400 && res.status != 409 {
+				t.Fatal(groups, res.status, res.text)
+			}
+		}
 		if len(ids(e, tb)) != 4 {
 			t.Fatal("a refused merge deleted rows")
 		}
@@ -211,6 +218,10 @@ func TestDupKey(t *testing.T) {
 		"Ada  Lovelace ":                 "ada lovelace",
 		"+1 555 0100":                    "+1 555 0100",
 		"1/2":                            "1/2",
+		"4.5/5":                          "4.5/5",
+		"4.5/10":                         "4.5/10",
+		"v1.2/beta":                      "v1.2/beta",
+		"sub.acme.co.uk/team":            "sub.acme.co.uk",
 		"":                               "",
 	} {
 		if got := dupKey(in); got != want {

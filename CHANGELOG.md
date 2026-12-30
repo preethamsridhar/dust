@@ -21,6 +21,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Credit budgets hold with rows running in parallel:** paid provider calls of a column with a budget now go
+  through one at a time, each checked against the budget first, so a run stops within one call of it. Before,
+  8 rows in flight could spend several times the budget. A failure to read past spend now refuses the run
+  instead of skipping the check.
+- **AI columns on models without adaptive thinking still answer:** the cell is asked again without it, and later
+  cells on that model skip it from the start.
+- **Runs starting together no longer fail on a prompt version clash** (two runs of a new AI column at once).
+- **Find duplicates only treats real domains with a path as domains,** so values like 4.5/5 and 4.5/10 or
+  v1.2/beta and v1.2/rc are no longer grouped and merged. A merge refuses groups sent in the wrong shape or twice
+  instead of merging everything.
+- **Lookups ignore extra spaces inside values,** as they said they did.
+- **Saved-view links keep the page's query and file name** instead of adding a stray slash to them.
+- **Postgres exports keep each column in its place:** names that clash are settled by column id, so reordering
+  columns never moves values to another Postgres column on the next export.
 - Matching rows on a formula column (webhook or MCP `write_rows`) is refused: its values are computed, so nothing ever
   matched and every delivery added duplicates.
 - The cell panel names values written by an agent or a webhook in words instead of showing `mcp` or `webhook`.

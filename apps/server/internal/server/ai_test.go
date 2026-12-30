@@ -208,3 +208,39 @@ func TestClaudeResearcherReasoning(t *testing.T) {
 		t.Fatalf("%d runes, ends %q", n, out.Reasoning[len(out.Reasoning)-10:])
 	}
 }
+
+// A model that doesn't take adaptive thinking still answers: the cell is asked again without it,
+// and later cells on that model skip it from the start.
+func TestClaudeResearcherWithoutThinkingSupport(t *testing.T) {
+	var mu sync.Mutex
+	var withThinking, without int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		if _, ok := body["thinking"]; ok {
+			withThinking++
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"thinking.type: adaptive thinking is not supported on this model"}}`)
+			return
+		}
+		without++
+		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-old","content":[{"type":"text","text":"2019"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+	r := must(NewClaudeResearcher("sk-ant-test", option.WithBaseURL(srv.URL), option.WithMaxRetries(0)))
+	for i := range 3 {
+		start := time.Now()
+		out, err := r.Research(context.Background(), ResearchRequest{Prompt: "Founding year of Acme", Model: "claude-old", Reasoning: true})
+		testutil.Within(t, "research on a model without thinking", time.Since(start), testutil.ColdCall)
+		if err != nil || out.Text != "2019" || out.Reasoning != "" {
+			t.Fatal(i, err, out)
+		}
+	}
+	if withThinking != 1 || without != 3 {
+		t.Fatalf("%d requests with thinking, %d without", withThinking, without)
+	}
+}
