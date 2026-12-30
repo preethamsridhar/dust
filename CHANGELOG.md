@@ -111,7 +111,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   rows that stop matching leave, and columns added to the audience keep their values. *Stop* turns it back into a
   plain table. Saved-view filters are now read the same way on the server as in the app. API `POST /api/audiences`,
   `GET/PUT/DELETE /api/tables/{id}/audience`, `POST /api/tables/{id}/audience/refresh`; MCP tools
-  `create_audience` and `refresh_audience`.
+  `create_audience` and `refresh_audience`. A table an audience takes its rows from can't be deleted until that audience
+  is edited or stopped.
 - **Export to BigQuery**: *Send → Export to BigQuery* (or `dust export-bq <table> [--to dataset.table]`) mirrors a
   table into BigQuery with the Google service account key Sheets uses, one STRING column per column keyed by
   `dust_row_id`. The dataset and table are made if missing; each export loads the rows into a staging table (free in

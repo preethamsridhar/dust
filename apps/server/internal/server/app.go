@@ -437,12 +437,30 @@ func NewApp(d AppDeps) http.Handler {
 			}
 			return httpErr(409, "%s: change or delete those columns first", strings.Join(parts, "; "))
 		}
+		var wasAudience bool
+		if aud := a.ops.Audiences; aud != nil {
+			names, err := aud.Dependents(t.ID)
+			if err != nil {
+				return err
+			}
+			if len(names) > 0 {
+				verb := "takes its"
+				if len(names) > 1 {
+					verb = "take their"
+				}
+				return httpErr(409, "%s %s rows from this table: edit or stop that audience first", strings.Join(names, ", "), verb)
+			}
+			wasAudience = aud.Get(t.ID) != nil
+		}
 		columns, _ := a.Store.ListColumns(t.ID)
 		for _, c := range columns {
 			a.Runner.Stop(c.ID)
 		}
 		if err := a.Store.DeleteTable(t.ID); err != nil {
 			return err
+		}
+		if wasAudience {
+			a.ops.Audiences.Sync() // stop following its sources
 		}
 		return noContent(w)
 	})

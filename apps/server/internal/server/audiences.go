@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -186,6 +187,25 @@ func (a *Audiences) reaches(from, to string, seen map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// Dependents names the audiences that take rows straight from tableID, sorted.
+func (a *Audiences) Dependents(tableID string) ([]string, error) {
+	tables, err := a.Ops.Store.ListTables()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, t := range tables {
+		if t.ID == tableID {
+			continue
+		}
+		if au := a.Get(t.ID); au != nil && slices.ContainsFunc(au.Sources, func(s AudienceSource) bool { return s.TableID == tableID }) {
+			out = append(out, t.Name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // Create makes a new table that is an audience, and fills it.

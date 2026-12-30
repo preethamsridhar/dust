@@ -175,5 +175,14 @@ func TestAudiences(t *testing.T) {
 		if rows := e.audienceRows(audID); rows["alan@initech.example"] == nil {
 			t.Fatal("a plain table changed with its old source", rows)
 		}
+
+		// Downstream still takes its rows from Hot leads, which can't be deleted from under it.
+		if res := e.call("DELETE", "/tables/"+audID, nil); res.status != 409 || !strings.Contains(res.text, "Downstream takes its rows from this table: edit or stop that audience first") {
+			t.Fatal(res.status, res.text)
+		}
+		e.call("DELETE", "/tables/"+other.obj()["id"].(string)+"/audience", nil)
+		if res := e.call("DELETE", "/tables/"+audID, nil); res.status != 204 {
+			t.Fatal(res.status, res.text)
+		}
 	})
 }
