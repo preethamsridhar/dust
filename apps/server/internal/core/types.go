@@ -293,6 +293,8 @@ type CellMeta struct {
 	Fields map[string]string `json:"fields,omitempty"`
 	// Proposal is a new answer waiting for approval (columns that ask before changing a value).
 	Proposal *Proposal `json:"proposal,omitempty"`
+	// Rejected is the last proposed answer someone rejected, so it isn't proposed again.
+	Rejected string `json:"rejected,omitempty"`
 }
 
 // Proposal is an answer a run found, kept beside the cell's value until it is approved or rejected.

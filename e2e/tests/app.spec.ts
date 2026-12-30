@@ -1573,12 +1573,21 @@ test("an AI column that asks first: new answers wait for review, and a re-run th
     await expect(cell(page, 2, 4)).toHaveText("no result"); // rejected: Grace's cell stays empty
     await expect(cell(page, 3, 4)).toHaveText("Answer: News about initech.example");
 
-    // A re-run sees what it found; nothing new keeps the approved answers and asks nothing.
+    // A re-run sees what it found: nothing new keeps the approved answers, and Grace's rejected
+    // answer isn't proposed again, so there's nothing to review.
+    const tableId = new URL(page.url()).hash.replace("#/t/", "");
+    const snap = await (await page.request.get(`/api/tables/${tableId}`)).json();
+    const news = snap.columns.find((c: { name: string }) => c.name === "News").id;
+    const runsOf = async (row: number) =>
+      (await (await page.request.get(`/api/tables/${tableId}/rows/${snap.rows[row].id}/history?column=${news}`)).json()).runs.length;
+    const before = [await runsOf(0), await runsOf(1)];
     await page.getByRole("button", { name: "News column menu" }).click();
     await page.getByRole("menuitem", { name: "Re-run every row" }).click();
-    await expect(bar).toContainText("1 change to review", { timeout: 5000 }); // only Grace's, which had no answer to remember
+    await expect.poll(async () => [await runsOf(0), await runsOf(1)], { timeout: 5000 }).toEqual([before[0]! + 1, before[1]! + 1]);
     await expect(cell(page, 1, 4)).toHaveText("Answer: News about https://www.acme.example/about");
+    await expect(cell(page, 2, 4)).toHaveText("no result");
     await expect(cell(page, 3, 4)).toHaveText("Answer: News about initech.example");
+    await expect(bar).toBeHidden();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
   }

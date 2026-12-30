@@ -10,9 +10,31 @@ import (
 )
 
 // propose turns a run's result into a proposal when it would change the cell's value: the cell
-// keeps what it had (and is no longer queued or running), with the new answer beside it. Errors,
-// empty answers and unchanged ones pass through.
+// keeps what it had (and is no longer queued or running), with the new answer beside it. A cell
+// with a value keeps it when a run fails or finds nothing (that would change it too), and an
+// answer someone rejected isn't proposed again. Anything else passes through.
 func propose(old *core.Cell, next core.Cell, at string) core.Cell {
+	if old.Str() != "" && (next.Status != "done" || next.Str() == "") {
+		m := core.CellMeta{}
+		if old.Meta != nil {
+			m = *old.Meta
+		}
+		m.RefreshError = "no result"
+		if next.Meta != nil && next.Meta.Error != "" {
+			m.RefreshError = next.Meta.Error
+		}
+		m.CheckedAt = at
+		return core.Cell{Value: old.Value, Status: "done", Meta: &m}
+	}
+	if next.Str() != "" && old != nil && old.Meta != nil && next.Str() == old.Meta.Rejected {
+		m := *old.Meta
+		m.CheckedAt = at
+		kept := core.Cell{Value: old.Value, Status: "empty", Meta: &m}
+		if kept.Value != nil {
+			kept.Status = "done"
+		}
+		return kept
+	}
 	if next.Status != "done" || next.Str() == "" || next.Str() == old.Str() {
 		if next.Str() == old.Str() && next.Meta != nil && old != nil && old.Meta != nil && old.Meta.Proposal != nil {
 			// Unchanged: a proposal from an earlier run still waits.
@@ -87,7 +109,9 @@ func (d *Ops) DecideProposals(tableID string, picks []CellRef, column string, ap
 			m.Proposal = nil
 			v := p.Value
 			kind := "rejected"
+			m.Rejected = v
 			if approve {
+				m.Rejected = ""
 				kind = "approved"
 				if c.Str() != "" {
 					m.Previous, m.ChangedAt = c.Str(), now

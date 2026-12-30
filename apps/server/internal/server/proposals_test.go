@@ -140,3 +140,45 @@ func TestProposeKeepsWhatWasApprovedMeanwhile(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestProposalsKeepTheApprovedValue(t *testing.T) {
+	e := newHistoryEnv(t)
+	ai := &memoryResearcher{answer: "Series A"}
+	e.runner.o.MakeResearcher = func(string) (Researcher, error) { return ai, nil }
+	tbl := must(e.store.CreateTable("Accounts"))
+	company := must(e.store.AddColumn(tbl.ID, "Company", core.ColumnConfig{Type: "text"}))
+	news := must(e.store.AddColumn(tbl.ID, "News", core.ColumnConfig{Type: "ai", Prompt: "News about {{Company}}", Approve: true}))
+	rows := must(e.store.AddRows(tbl.ID, []map[string]core.Cell{{company.ID: core.Text("Acme")}}))
+	cell := func() core.Cell { r, _ := e.store.GetRow(rows[0].ID); return r.Cells[news.ID] }
+	decide := func(action string) {
+		res := e.call("POST", "/tables/"+tbl.ID+"/proposals", map[string]any{"action": action})
+		if res.status != 200 {
+			t.Fatal(res.text)
+		}
+	}
+	e.run(tbl.ID, news.ID, false)
+	decide("approve")
+
+	// A by-hand re-run that finds nothing, or fails, doesn't blank the approved answer.
+	start := time.Now()
+	ai.say("")
+	e.run(tbl.ID, news.ID, false)
+	testutil.Within(t, "a re-run that finds nothing", time.Since(start), testutil.ColdCall)
+	if c := cell(); c.Str() != "Series A" || c.Status != "done" || c.Meta.RefreshError == "" || c.Meta.Proposal != nil {
+		t.Fatalf("%+v %+v", c, c.Meta)
+	}
+
+	// A rejected answer isn't proposed again; a different one is.
+	ai.say("Series B")
+	e.run(tbl.ID, news.ID, false)
+	decide("reject")
+	e.run(tbl.ID, news.ID, false)
+	if c := cell(); c.Meta.Proposal != nil || c.Str() != "Series A" {
+		t.Fatalf("rejected answer came back: %+v", c.Meta.Proposal)
+	}
+	ai.say("Series C")
+	e.run(tbl.ID, news.ID, false)
+	if c := cell(); c.Meta.Proposal == nil || c.Meta.Proposal.Value != "Series C" {
+		t.Fatalf("%+v", c.Meta)
+	}
+}
