@@ -1,4 +1,5 @@
 import type { DupPreview, MergeResult } from "./dedupe.ts";
+import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 
@@ -142,6 +143,7 @@ export const api = {
 
   addRows: (id: string, count = 1) => request<Row[]>("POST", `/tables/${id}/rows`, { count }),
   deleteRows: (id: string, ids: string[]) => request<void>("DELETE", `/tables/${id}/rows`, { ids }),
+  suggestFormula: (id: string, description: string) => request<FormulaSuggestion>("POST", `/tables/${id}/formula/suggest`, { description }),
   duplicates: (id: string, columns: string[]) => request<DupPreview>("POST", `/tables/${id}/duplicates`, { columns }),
   mergeDuplicates: (id: string, columns: string[], groups?: string[][]) =>
     request<MergeResult>("POST", `/tables/${id}/duplicates/merge`, { columns, groups }),

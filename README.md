@@ -160,6 +160,13 @@ counted. Scores update the moment a cell they read changes, sort as numbers, can
 only the leads that score 40 or more), and cost nothing. Up to 30 rules a score; 10,000 rows score in about
 0.3 s. Over MCP, `add_column` takes `{type: formula, formula: {op: score, rules: [{column, test, value, points}]}}`.
 
+### 🪄 Describe a formula, and Claude writes it
+In the column dialog, pick *Formula* and type what you want (*full name*, *the domain of their email*, *score VPs
+at companies over 500 people higher*) and press *Write it*. Claude writes the formula with your Anthropic key,
+then Dust checks it exactly as it would a formula you wrote (every column it names must exist; anything wrong goes
+back to Claude once, with what was wrong) and shows what it gives on your first rows. *Use this formula* fills the
+form; nothing is saved until you add the column. API: `POST /api/tables/{id}/formula/suggest {description}`.
+
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
@@ -487,7 +494,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows
 - [x] Lead score columns: weighted rules over other columns, explained per cell
-- [ ] AI formula helper: describe a formula in plain words and check it before saving
+- [x] AI formula helper: describe a formula in plain words and check it before saving
 - [ ] Google Sheets import and export
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.

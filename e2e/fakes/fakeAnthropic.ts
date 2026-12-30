@@ -8,6 +8,14 @@ type Body = { messages?: { content?: { type: string; text?: string }[] | string 
 export function answer(body: Body) {
   const first = body.messages?.[0]?.content;
   const prompt = typeof first === "string" ? first : (first?.find((b) => b.type === "text")?.text ?? "");
+  // The formula helper: a formula as JSON, for the few descriptions the tests use.
+  if (prompt.startsWith("You write formula columns for Dust")) {
+    const wanted = prompt.split("The formula wanted: ")[1] ?? "";
+    const formula = /full name/i.test(wanted)
+      ? { formula: { op: "template", template: "{{First name}} {{Last name}}" }, explanation: "Joins the first and last name." }
+      : { formula: { op: "domain", source: "No such column" }, explanation: "?" };
+    return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: JSON.stringify(formula) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
+  }
   const content: object[] = [];
   if (body.thinking?.display === "summarized") {
     content.push({ type: "thinking", thinking: `The request: ${prompt}\n\nThe company's About page gives the year it was founded.`, signature: "fake" });

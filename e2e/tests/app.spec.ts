@@ -929,3 +929,33 @@ test("a lead score adds up points per rule, explains each cell, and updates when
   await expect(cell(page, 2, 3)).toHaveText("30");
   expect(Date.now() - edited, "edit -> new score on screen").toBeLessThan(1000);
 });
+
+test("the formula helper writes a formula from plain words, shows what it gives, and fills the dialog", async ({ page }) => {
+  expect((await page.request.put("/api/settings", { data: { keys: { anthropic: "sk-ant-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Helper", CSV);
+    const dialog = await addColumn(page, "Formula", "Full name");
+    const helper = dialog.getByRole("group", { name: "Write it for me" });
+    await helper.getByLabel("Describe what it should give").fill("full name");
+    const asked = Date.now();
+    await helper.getByRole("button", { name: "Write it" }).click();
+    await expect(helper).toContainText("Joins the first and last name.");
+    expect(Date.now() - asked, "description -> checked formula on screen (fake Claude)").toBeLessThan(1500);
+    await expect(helper).toContainText("On the first rows: Ada Lovelace · Grace Hopper · Alan");
+    await helper.getByRole("button", { name: "Use this formula" }).click();
+    await expect(dialog.getByLabel("Formula")).toHaveValue("template");
+    await expect(dialog.getByLabel("Template")).toHaveValue("{{First name}} {{Last name}}");
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 4)).toHaveText("Ada Lovelace");
+
+    // Something it can't turn into a formula: it says so, and nothing is filled in.
+    const again = await addColumn(page, "Formula", "Weather");
+    const h2 = again.getByRole("group", { name: "Write it for me" });
+    await h2.getByLabel("Describe what it should give").fill("the weather in Paris");
+    await h2.getByRole("button", { name: "Write it" }).click();
+    await expect(h2).toContainText("Couldn't turn that into a formula");
+    await expect(h2.getByRole("button", { name: "Use this formula" })).toHaveCount(0);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});

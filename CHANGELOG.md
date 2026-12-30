@@ -43,6 +43,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **AI formula helper:** describe a formula in plain words in the column dialog and Claude writes it (domain,
+  first or last name, lowercase, trim, a template or a lead score). The server checks it like a saved formula,
+  gives Claude one more try with the problem when it doesn't check out, and previews it on the first 5 rows;
+  it fills the form only when you choose to. `POST /api/tables/{id}/formula/suggest`.
 - **Lead score columns:** a formula (`op: score`) that adds up points for the rules a row passes (the same tests as
   run conditions, up to 30 rules, points from -10,000 to 10,000). Each cell keeps its breakdown, shown in the cell
   panel as the rules that counted, and the header's tooltip lists the rules. Scores recompute when a cell they read

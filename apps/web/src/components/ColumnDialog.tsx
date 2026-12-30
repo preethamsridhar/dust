@@ -6,6 +6,8 @@ import { api, type Meta } from "../lib/api.ts";
 import { checkCondition, toDraft, type ConditionDraft } from "../lib/condition.ts";
 import { checkScore, toScoreDraft, type ScoreRuleDraft } from "../lib/score.ts";
 import { ScoreFields } from "./ScoreFields.tsx";
+import { FormulaHelper } from "./FormulaHelper.tsx";
+import { formFromSuggestion } from "../lib/formulaHelper.ts";
 import { ConditionFields } from "./ConditionFields.tsx";
 import { guessColumn } from "../lib/state.ts";
 import { EMPTY_HTTP, HttpFields, type HttpDraft } from "./HttpFields.tsx";
@@ -341,6 +343,16 @@ export function ColumnDialog({
 
       {kind === "formula" && (
         <>
+          <FormulaHelper
+            tableId={tableId}
+            onUse={(s) => {
+              const f = formFromSuggestion(s.config);
+              setOp(f.op);
+              setSource(f.source);
+              setTemplate(f.template);
+              setScoreRules(f.rules);
+            }}
+          />
           <Field label="Formula">
             <Select value={op} onChange={(v) => setOp(v as FormulaConfig["op"])} options={FORMULAS} />
           </Field>

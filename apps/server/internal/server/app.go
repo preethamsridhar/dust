@@ -728,6 +728,9 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, updated)
 	})
 
+	// The AI formula helper: a formula described in words, written by Claude and checked.
+	api("POST /tables/{id}/formula/suggest", a.suggestFormula)
+
 	// Duplicates: preview them by some columns, and merge them.
 	api("POST /tables/{id}/duplicates", a.listDuplicates)
 	api("POST /tables/{id}/duplicates/merge", a.mergeDuplicates)

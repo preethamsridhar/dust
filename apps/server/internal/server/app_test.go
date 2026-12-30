@@ -33,6 +33,8 @@ type appEnv struct {
 	companyHits int
 	webhooks    []map[string]any
 	prompts     []ResearchRequest
+	// aiReply, when set, is what the fake Claude answers.
+	aiReply func(ResearchRequest) (string, error)
 	// world is what the fake company API answers; tests change it to simulate the world changing.
 	employees int
 	down      bool
@@ -128,6 +130,10 @@ func (f fakeResearcher) Research(ctx context.Context, req ResearchRequest) (Rese
 	f.e.mu.Lock()
 	f.e.prompts = append(f.e.prompts, req)
 	f.e.mu.Unlock()
+	if f.e.aiReply != nil {
+		text, err := f.e.aiReply(req)
+		return ResearchResult{Text: text}, err
+	}
 	text := "Series B, 2025"
 	if strings.Contains(req.Prompt, "Beta") {
 		text = "Not found"
