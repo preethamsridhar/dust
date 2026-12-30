@@ -770,6 +770,36 @@ const postgres: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp];
+const settingsAndTheme: Scene = {
+  name: "settings",
+  async play(page) {
+    const table = await importTable("Leads");
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
+    await caption(page, "Bring your own keys: providers you pay for directly, no markup");
+    await click(page, page.getByRole("button", { name: /Settings/ }));
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await pause(page, 1800);
+    await caption(page, "Keys set on the server say so; a key saved here is never shown again");
+    await type(page, dialog.getByLabel("Prospeo API key"), "pk_demo_not_a_real_key");
+    await click(page, dialog.getByRole("button", { name: "Save" }));
+    await expect(page.getByText("Settings saved.")).toBeVisible();
+    await click(page, page.getByRole("button", { name: /Settings/ }));
+    await expect(page.getByLabel("Prospeo API key")).toHaveValue("");
+    await moveTo(page, page.getByLabel("Prospeo API key"));
+    await pause(page, 2400);
+    await page.keyboard.press("Escape");
+
+    await caption(page, "And a dark theme, picked in the header (or following your system)");
+    await click(page, page.getByRole("button", { name: "Theme" }));
+    await click(page, page.getByRole("menuitemradio", { name: "Dark" }));
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await pause(page, 1200);
+    await click(page, cell(page, 1, 3));
+    await pause(page, 2600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme];
 
 

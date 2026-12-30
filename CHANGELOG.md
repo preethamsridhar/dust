@@ -63,9 +63,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **A demos page, [`demos/README.md`](demos/README.md):** every user scenario listed, each with a GIF that plays on
-  GitHub and a full-quality video, starting with the command line and an agent working over MCP (real commands and
-  real MCP calls beside the live app). `pnpm demo:record [scene…]` records them against the built app, and
+- **A demos page, [`demos/README.md`](demos/README.md):** all 17 user scenarios recorded, each with a GIF that plays on
+  GitHub and a full-quality video: from a first table, enrichment waterfalls, AI and HTTP columns, signals, run
+  conditions and budgets, lookups, duplicates and lead scores to Google Sheets, HubSpot and Salesforce, webhooks,
+  Postgres, settings, the command line and an agent working over MCP (real commands and real MCP calls beside the
+  live app). The stand-in Claude gains plausible demo answers (`FAKE_DEMO=1`), and a stand-in for the enrichment
+  providers and the APIs the demos call joins the fakes. `pnpm demo:record [scene…]` records them against the built app, and
   `DUST_STANDIN_URL` sends every provider, HTTP column and signal call to one local stand-in (for demos and tests
   only; the server warns when it's set). The README's demos moved from `docs/` to `demos/`.
 - **The formula helper and Google Sheets from the command line and MCP:** `dust formula <table> "<description>"

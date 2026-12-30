@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -24,23 +24,23 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 
 | # | Scenario | Demo |
 | --- | --- | --- |
-| 1 | [Your first table: import a CSV, sort, filter, search and save a view](#1-your-first-table) | Coming next |
-| 2 | [Find work emails with an enrichment waterfall, and see where each came from](#2-enrichment-waterfall) | Coming next |
-| 3 | [AI research columns: presets, web search, the model's reasoning and earlier prompts](#3-ai-research-columns) | Coming next |
-| 4 | [Call any API with an HTTP column](#4-call-any-api) | Coming next |
-| 5 | [Keep data fresh: scheduled re-runs and signals when something changes](#5-schedules-and-signals) | Coming next |
-| 6 | [Spend only where it counts: run conditions and credit budgets](#6-run-conditions-and-credit-budgets) | Coming next |
-| 7 | [Lookup columns: pull a value from another table](#7-lookup-columns) | Coming next |
-| 8 | [Find and merge duplicate rows](#8-duplicates) | Coming next |
-| 9 | [Lead scores that explain themselves](#9-lead-scores) | Coming next |
+| 1 | [Your first table: import a CSV, sort, filter, search and save a view](#1-your-first-table) | ✅ Recorded |
+| 2 | [Find work emails with an enrichment waterfall, and see where each came from](#2-enrichment-waterfall) | ✅ Recorded |
+| 3 | [AI research columns: presets, web search, the model's reasoning and earlier prompts](#3-ai-research-columns) | ✅ Recorded |
+| 4 | [Call any API with an HTTP column](#4-call-any-api) | ✅ Recorded |
+| 5 | [Keep data fresh: scheduled re-runs and signals when something changes](#5-schedules-and-signals) | ✅ Recorded |
+| 6 | [Spend only where it counts: run conditions and credit budgets](#6-run-conditions-and-credit-budgets) | ✅ Recorded |
+| 7 | [Lookup columns: pull a value from another table](#7-lookup-columns) | ✅ Recorded |
+| 8 | [Find and merge duplicate rows](#8-duplicates) | ✅ Recorded |
+| 9 | [Lead scores that explain themselves](#9-lead-scores) | ✅ Recorded |
 | 10 | [Describe a formula, and Claude writes it](#10-the-formula-helper) | ✅ Recorded |
 | 11 | [Google Sheets in and out](#11-google-sheets) | ✅ Recorded |
-| 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | Coming next |
-| 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | Coming next |
-| 14 | [Export a table to Postgres](#14-export-to-postgres) | Coming next |
+| 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | ✅ Recorded |
+| 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
+| 14 | [Export a table to Postgres](#14-export-to-postgres) | ✅ Recorded |
 | 15 | [Script it from the command line](#15-the-command-line) | ✅ Recorded |
 | 16 | [Let an agent work in your tables over MCP](#16-agents-over-mcp) | ✅ Recorded |
-| 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | Coming next |
+| 17 | [Settings: bring your own keys, and a dark theme](#17-settings-and-theme) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -186,4 +186,7 @@ when you ask it in plain words.
 ## 17. Settings and theme
 
 Save provider and Claude keys in Settings (they are never shown again), and switch to the dark theme.
-*Recording coming next.*
+
+<img alt="Settings: provider keys set on the server are labelled, a key saved in Settings is masked and never shown again; then the dark theme picked from the header" src="gifs/settings.gif" width="860">
+
+[Full-quality video](videos/settings.webm)
