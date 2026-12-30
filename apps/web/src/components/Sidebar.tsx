@@ -56,12 +56,12 @@ export function Sidebar({
     >
       {collapsed ? (
         <div className="flex flex-col items-center gap-2 py-3">
-          <img src="/favicon.svg" alt="Dust" className="h-6 w-6 rounded-md dark:ring-1 dark:ring-stone-300" />
+          <img src="/favicon.svg" alt="Dust" className="h-6 w-6" />
           {toggle}
         </div>
       ) : (
         <div className="flex items-center gap-2 py-3 pr-2.5 pl-4">
-          <img src="/favicon.svg" alt="" className="h-6 w-6 rounded-md dark:ring-1 dark:ring-stone-300" />
+          <img src="/favicon.svg" alt="" className="h-6 w-6" />
           <span className="text-[15px] font-semibold tracking-tight">Dust</span>
           <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-stone-600">open source</span>
           <span className="ml-auto" />
