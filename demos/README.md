@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -93,18 +93,28 @@ overspends.
 
 ## 7. Lookup columns
 
-For each row, the matching rows of another table: the first value, all of them, or how many. *Recording coming
-next.*
+For each row, the matching rows of another table: the first value, all of them, or how many.
+
+<img alt="A lookup column added to a table of leads: it finds each lead's domain in an Accounts table and shows the account owner; a lead with no account says no row matched" src="gifs/lookups.gif" width="860">
+
+[Full-quality video](videos/lookups.webm)
 
 ## 8. Duplicates
 
 Find rows that match on some columns (ignoring case, `www.` and URL paths), see what a merge keeps and drops,
-and merge them. *Recording coming next.*
+and merge them.
+
+<img alt="Find duplicates on a contacts table: matching on Email finds two groups, the preview shows what each merge keeps, fills and drops, and both are merged" src="gifs/duplicates.gif" width="860">
+
+[Full-quality video](videos/duplicates.webm)
 
 ## 9. Lead scores
 
 Points per rule, added up per row, recomputed whenever a cell changes, and a breakdown in every cell.
-*Recording coming next.*
+
+<img alt="A lead score built from three rules (Title contains VP +30, Employees over 500 +20, no email -10); a cell's breakdown, and a score that updates as soon as Employees is edited" src="gifs/lead-scores.gif" width="860">
+
+[Full-quality video](videos/lead-scores.webm)
 
 ## 10. The formula helper
 

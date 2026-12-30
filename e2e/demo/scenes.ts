@@ -506,6 +506,129 @@ const runConditions: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, formulaHelper, googleSheets, cli, mcp];
+const lookups: Scene = {
+  name: "lookups",
+  async play(page) {
+    await importTable("Accounts", [
+      ["Domain", "Owner", "Stage"],
+      ["acme.example", "Sam Rivera", "Customer"],
+      ["initech.example", "Priya Natarajan", "Trial"],
+      ["hooli.example", "Sam Rivera", "Prospect"],
+    ]);
+    const table = await importTable("New leads", LEADS.map((r) => [r[0]!, r[1]!, r[3]!]));
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: ids.Website } });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "New leads" })).toBeVisible();
+    await caption(page, "Lookup columns: pull a value from another table by a matching key");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Lookup/ }));
+    await dialog.getByLabel("Column name").fill("Account owner");
+    await dialog.getByLabel("Look up in table").selectOption({ label: "Accounts" });
+    await pause(page, 500);
+    await dialog.getByLabel("This table's column").selectOption({ label: "Domain" });
+    await caption(page, "The other table's column with the same name is picked for you");
+    await expect(dialog.getByLabel("Find it in").locator("option:checked")).toHaveText("Domain");
+    await pause(page, 900);
+    await dialog.getByLabel("Of the column").selectOption({ label: "Owner" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(cell(page, 1, 4)).toHaveText("Sam Rivera");
+    await expect(cell(page, 3, 4)).toHaveText("Priya Natarajan");
+    await expect(cell(page, 2, 4)).toHaveText("no result");
+    await caption(page, "Each lead now shows who owns its account; no match says so, and why");
+    await pause(page, 1500);
+    await click(page, cell(page, 2, 4));
+    await expect(page.getByRole("complementary", { name: "Cell details" })).toContainText("no row of Accounts has Domain globex.example");
+    await pause(page, 2800);
+  },
+};
+
+const duplicates: Scene = {
+  name: "duplicates",
+  async play(page) {
+    const table = await importTable("Contacts", [
+      ["Name", "Email", "Phone", "Company"],
+      ["Ada Lovelace", "ada@acme.example", "", "Acme"],
+      ["Grace Hopper", "grace@globex.example", "+1 555 0142", "Globex"],
+      ["Ada L.", "ADA@acme.example ", "+1 555 0100", "Acme"],
+      ["Alan Turing", "alan@initech.example", "", "Initech"],
+      ["Katherine Johnson", "katherine@umbrella.example", "", "Umbrella"],
+      ["Alan", "alan@initech.example", "+1 555 0177", ""],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Contacts" })).toBeVisible();
+    await caption(page, "Find duplicate rows, ignoring case and extra spaces");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Find duplicates" }));
+    const dialog = page.getByRole("dialog", { name: "Find duplicates" });
+    await expect(dialog.getByRole("group", { name: "Match on" }).getByLabel("Email")).toBeChecked();
+    await expect(dialog).toContainText("2 duplicate rows in 2 groups");
+    await caption(page, "See what each merge keeps, fills in and drops, before anything changes");
+    await pause(page, 3200);
+    await caption(page, "Merge the groups you pick: the first row is kept and its gaps filled");
+    await click(page, dialog.getByRole("button", { name: "Merge 2 groups" }));
+    await expect(page.getByText(/Merged 2 groups: 2 rows removed/)).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("gridcell", { name: "Ada L.", exact: true })).toHaveCount(0);
+    await expect(cell(page, 1, 2)).toHaveText("+1 555 0100");
+    await pause(page, 3000);
+  },
+};
+
+const leadScores: Scene = {
+  name: "lead-scores",
+  async play(page) {
+    const table = await importTable("Pipeline");
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Pipeline" })).toBeVisible();
+    await caption(page, "A lead score: points per rule, added up for every row");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Formula/ }));
+    await dialog.getByLabel("Column name").fill("Score");
+    await dialog.getByLabel("Formula").selectOption({ label: "Lead score: points per rule" });
+    const rules = dialog.getByRole("group", { name: "Score rules" });
+    for (const [i, column, test, value, points] of [
+      [1, "Title", "contains", "VP", "30"],
+      [2, "Employees", "greater_than", "500", "20"],
+      [3, "Email", "is_empty", "", "-10"],
+    ] as const) {
+      await click(page, rules.getByRole("button", { name: "Add a rule" }));
+      await rules.getByLabel(`Rule ${i} column`).selectOption({ label: column });
+      await rules.getByLabel(`Rule ${i} test`).selectOption(test);
+      if (value) await type(page, rules.getByLabel(`Rule ${i} value`), value);
+      await rules.getByLabel(`Rule ${i} points`).fill("");
+      await type(page, rules.getByLabel(`Rule ${i} points`), points);
+    }
+    await rules.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await pause(page, 2200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(cell(page, 1, 6)).toHaveText("50");
+    await expect(cell(page, 2, 6)).toHaveText("-10");
+    await caption(page, "Every score explains itself");
+    await click(page, cell(page, 1, 6));
+    await expect(page.getByLabel("Score breakdown")).toBeVisible();
+    await pause(page, 2800);
+
+    await caption(page, "Change a cell and the score follows at once");
+    const employees = cell(page, 2, 5);
+    await click(page, employees);
+    await pause(page, 400);
+    await employees.dblclick();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("5000", { delay: 80 });
+    await page.keyboard.press("Enter");
+    await expect(cell(page, 2, 6)).toHaveText("10");
+    await pause(page, 2800);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, cli, mcp];
 
 
