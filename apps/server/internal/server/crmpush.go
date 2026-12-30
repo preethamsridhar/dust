@@ -48,6 +48,10 @@ type crmKind struct {
 	fields   func(ctx context.Context, object string) ([]crm.Property, error)
 	value    func(field crm.Property, raw string) (any, bool)
 	push     func(ctx context.Context, object string, records []crm.Record, fields []crm.Property, onProgress func(done int)) ([]crm.Outcome, error)
+	// list reads records for an import.
+	list func(ctx context.Context, object string, fields []string, limit int) ([]crm.Pulled, error)
+	// defaults are the fields an import reads when none are picked.
+	defaults map[string][]string
 	// account identifies the account, for the field cache.
 	account string
 }
@@ -102,6 +106,13 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 			push: func(ctx context.Context, object string, records []crm.Record, _ []crm.Property, onProgress func(int)) ([]crm.Outcome, error) {
 				return crm.HubspotPush(ctx, c, object, records, func(done, _ int) { onProgress(done) })
 			},
+			list: func(ctx context.Context, object string, fields []string, limit int) ([]crm.Pulled, error) {
+				return crm.HubspotList(ctx, c, object, fields, limit)
+			},
+			defaults: map[string][]string{
+				"contacts":  {"email", "firstname", "lastname", "jobtitle", "company", "website", "phone"},
+				"companies": {"name", "domain", "industry", "numberofemployees", "city", "country"},
+			},
 			account: fingerprint("hubspot", token),
 		}, nil
 	}
@@ -142,6 +153,14 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 		},
 		push: func(ctx context.Context, object string, records []crm.Record, fields []crm.Property, onProgress func(int)) ([]crm.Outcome, error) {
 			return crm.SalesforcePush(ctx, c, object, records, fields, onProgress)
+		},
+		list: func(ctx context.Context, object string, fields []string, limit int) ([]crm.Pulled, error) {
+			return crm.SalesforceList(ctx, c, object, fields, limit)
+		},
+		defaults: map[string][]string{
+			"leads":    {"FirstName", "LastName", "Email", "Company", "Title", "Website", "Phone"},
+			"contacts": {"FirstName", "LastName", "Email", "Title", "Phone"},
+			"accounts": {"Name", "Website", "Industry", "NumberOfEmployees", "BillingCity", "BillingCountry"},
 		},
 		account: account,
 	}, nil
@@ -573,6 +592,21 @@ func (a *app) crmRoutes(api func(string, Handler)) {
 		id, object := r.PathValue("crm"), r.PathValue("object")
 		return p, id, object, p.Resolve(id, object)
 	}
+	api("POST /crm/{crm}/{object}/import", func(w http.ResponseWriter, r *http.Request) error {
+		p, id, object, err := target(r)
+		if err != nil {
+			return err
+		}
+		req, err := readImportRequest(r)
+		if err != nil {
+			return err
+		}
+		res, err := p.Import(r.Context(), id, object, req)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 201, res)
+	})
 	api("GET /crm/{crm}/properties/{object}", func(w http.ResponseWriter, r *http.Request) error {
 		p, id, object, err := target(r)
 		if err != nil {

@@ -140,6 +140,9 @@ func (f *fakeHubspot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFake(w, 200, map[string]any{"results": out})
 		return
 	}
+	if f.serveList(w, r) {
+		return
+	}
 	switch p {
 	case "/crm/objects/2026-09/contacts/batch/upsert":
 		if !validate("contacts") {
@@ -273,6 +276,8 @@ type fakeSalesforce struct {
 	records                map[string]*sfRecords
 	logins, seq            int
 	token                  string
+	// pending holds the rows of the last plain SELECT, for its next pages.
+	pending []map[string]any
 }
 
 func newFakeSalesforce() *fakeSalesforce {
@@ -332,6 +337,9 @@ func (f *fakeSalesforce) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fields = append(fields, fd)
 		}
 		writeFake(w, 200, map[string]any{"name": m[1], "fields": fields})
+		return
+	}
+	if f.serveSelect(w, r, p) {
 		return
 	}
 	if p == "/query" && r.Method == "GET" {

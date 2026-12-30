@@ -433,6 +433,36 @@ test("push rows to HubSpot, then push again to update them", async ({ page, requ
   await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
 });
 
+test("import HubSpot contacts into a new table, with the fields picked", async ({ page, request }) => {
+  const hubspot = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 1}`;
+  await request.post(`${hubspot}/_seed`, {
+    data: {
+      contacts: [
+        { email: "linus@initech.example", firstname: "Linus", lastname: "Example", jobtitle: "CTO", phone: "+1 555 0100" },
+        { email: "margaret@initech.example", firstname: "Margaret", lastname: "Example", jobtitle: "VP Engineering" },
+      ],
+    },
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import from CRM" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import from a CRM" });
+  await dialog.getByLabel("CRM", { exact: true }).selectOption("hubspot");
+  await dialog.getByLabel("Records", { exact: true }).selectOption("contacts");
+  // The usual fields start ticked; untick the phone number.
+  await expect(dialog.getByRole("checkbox", { name: "Email" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Job Title" })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: "Phone Number" }).uncheck();
+  await expect(dialog.getByLabel("Table name")).toHaveValue("HubSpot contacts");
+
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: /HubSpot contact ID/ })).toBeVisible();
+  await expect(page.getByRole("grid")).toContainText("linus@initech.example");
+  expect(Date.now() - started, "import click -> new table on screen").toBeLessThan(2000);
+  await expect(page.getByRole("grid")).toContainText("VP Engineering");
+  await expect(page.getByRole("columnheader", { name: /Phone Number/ })).toHaveCount(0);
+});
+
 test("an outside tool posts signed rows to the table's webhook and they appear live", async ({ page, request }) => {
   await importCsv(page, "Inbound", "Email,First name\nada@acme.example,Ada\n");
   await page.getByRole("button", { name: "Send" }).click();

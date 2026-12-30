@@ -145,7 +145,13 @@ least N%*. **Refresh now** in a column's menu runs a check on the spot.
 </tr>
 </table>
 
-### 📤 Push to HubSpot or Salesforce
+### 📤 Import from and push to HubSpot or Salesforce
+
+**Import from CRM** in the left menu reads HubSpot contacts or companies, or Salesforce leads, contacts or accounts,
+into a new table: pick the fields (the usual ones start ticked) and how many records, up to 10,000. Each row keeps
+its record ID, so when you push the enriched rows back they update those same records, even a company whose domain
+changed. Salesforce imports the newest records first and leaves out converted leads. Over the API:
+`POST /api/crm/hubspot/contacts/import` with `{"fields": ["email", "jobtitle"], "limit": 500, "name": "…"}`.
 
 **Send → Push to HubSpot** or **Push to Salesforce** sends the table's rows (or just the selected or filtered ones) to
 your CRM: HubSpot **contacts** or **companies**, Salesforce **leads**, **contacts** or **accounts**. Columns are matched
@@ -156,7 +162,7 @@ be saved in a column. Empty cells are left out, so a push never clears anything 
 
 **HubSpot:** create a **service key** (*Development → Keys → Service keys*) with the scopes
 `crm.objects.contacts.write`, `crm.objects.companies.write`, `crm.schemas.contacts.read` and
-`crm.schemas.companies.read`, then paste it in Settings or set `HUBSPOT_ACCESS_TOKEN`.
+`crm.schemas.companies.read` (and `crm.objects.contacts.read`, `crm.objects.companies.read` to import), then paste it in Settings or set `HUBSPOT_ACCESS_TOKEN`.
 
 **Salesforce:** in Setup → **External Client Apps Manager**, create an app with OAuth on, the `api` scope and
 **Enable Client Credentials Flow**, and in its policies pick a **Run As** user who can edit leads, contacts and
@@ -412,7 +418,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] AI prompt presets and per-cell run history
 - [x] Credits spent per column and per run
 - [x] A credit budget per column that stops a run when it is reached
-- [ ] Import contacts and companies from HubSpot and Salesforce
+- [x] Import contacts and companies from HubSpot and Salesforce
 - [ ] A command-line tool: import, run and export tables from scripts and cron
 - [ ] AI columns show their reasoning, and keep earlier versions of their prompt
 - [ ] Saved views: named filter, sort and hidden-column sets, shareable by link

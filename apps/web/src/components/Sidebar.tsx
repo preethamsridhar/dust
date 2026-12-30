@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, FileUp, PanelLeft, Plus, Settings, Table2 } from "./icons.tsx";
+import { Bell, Download, FileUp, PanelLeft, Plus, Settings, Table2 } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -9,6 +9,7 @@ export function Sidebar({
   onSelect,
   onCreate,
   onImport,
+  onImportCrm,
   onSettings,
   onSignals,
   signalCount,
@@ -23,6 +24,7 @@ export function Sidebar({
   onSelect: (id: string) => void;
   onCreate: () => void;
   onImport: (file: File) => void;
+  onImportCrm: () => void;
   onSettings: () => void;
   /** Shrunk to an icon rail, so the table gets the width. */
   collapsed: boolean;
@@ -67,7 +69,7 @@ export function Sidebar({
         </div>
       )}
 
-      <div className={cx("flex gap-1.5 pb-3", collapsed ? "flex-col items-center" : "px-3")}>
+      <div className={cx("flex gap-1.5 pb-3", collapsed ? "flex-col items-center" : "flex-wrap px-3")}>
         <button
           onClick={onCreate}
           {...named("New table")}
@@ -102,6 +104,17 @@ export function Sidebar({
             e.target.value = "";
           }}
         />
+        <button
+          onClick={onImportCrm}
+          {...named("Import from CRM")}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <Download size={collapsed ? 16 : 13} />
+          {!collapsed && "Import from CRM"}
+        </button>
       </div>
 
       <div className={cx("flex-1 overflow-x-hidden overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>

@@ -147,3 +147,36 @@ export function pushProgress(p: CrmPushSummary): string {
   const parts = (["created", "updated", "failed", "skipped"] as const).filter((k) => p[k] > 0).map((k) => `${p[k]} ${k}`);
   return parts.join(", ") || "Nothing to push";
 }
+
+/** Fields an import reads unless you pick others (the server's defaults are the same). */
+export const IMPORT_DEFAULTS: Record<CrmId, Partial<Record<CrmObjectName, string[]>>> = {
+  hubspot: {
+    contacts: ["email", "firstname", "lastname", "jobtitle", "company", "website", "phone"],
+    companies: ["name", "domain", "industry", "numberofemployees", "city", "country"],
+  },
+  salesforce: {
+    leads: ["FirstName", "LastName", "Email", "Company", "Title", "Website", "Phone"],
+    contacts: ["FirstName", "LastName", "Email", "Title", "Phone"],
+    accounts: ["Name", "Website", "Industry", "NumberOfEmployees", "BillingCity", "BillingCountry"],
+  },
+};
+
+/** The default fields this account has, in the default order. */
+export function importDefaults(crm: CrmId, object: CrmObjectName, properties: CrmPropertyInfo[]): string[] {
+  const has = new Set(properties.map((p) => p.name));
+  return (IMPORT_DEFAULTS[crm][object] ?? []).filter((n) => has.has(n));
+}
+
+/** "HubSpot contacts", "Salesforce leads". */
+export function importTableName(crm: CrmId, object: CrmObjectName): string {
+  return `${CRM_SPECS[crm].name} ${object}`;
+}
+
+export const MAX_IMPORT = 10_000;
+
+/** Reads the number of records to import. */
+export function parseImportLimit(text: string): { limit: number } | { error: string } {
+  const n = Number(text.trim().replace(/,/g, ""));
+  if (!text.trim() || !Number.isInteger(n) || n < 1 || n > MAX_IMPORT) return { error: "Import from 1 to 10,000 records." };
+  return { limit: n };
+}

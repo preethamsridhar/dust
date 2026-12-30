@@ -14,6 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   with their time budgets; CI fails if any stops passing. The browser tests run against the Go binary. Building
   from source now needs Go 1.26+ as well as Node 24+ (for the web app). The Docker image no longer ships Node.
 - The MCP server uses the official Go MCP SDK. `pnpm dev` and `pnpm start` still read `.env`.
+- **Inbound webhooks parse 2.6x faster:** rows are read straight from the request body instead of through a full
+  JSON tree, cutting memory per 1,000-row request from 8.5 MB to 2 MB.
 
 ### Fixed
 
@@ -22,6 +24,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The cell panel names values written by an agent or a webhook in words instead of showing `mcp` or `webhook`.
 
 ### Added
+
+- **Import from HubSpot and Salesforce:** "Import from CRM" in the left menu reads HubSpot contacts or companies,
+  or Salesforce leads, contacts or accounts, into a new table, with the fields you pick and up to 10,000 records
+  (`POST /api/crm/{crm}/{object}/import`). Each row keeps its record ID, so pushing the enriched rows back updates
+  those records instead of creating new ones.
 
 - **A credit budget per column:** set one from the column menu ("Credit budget…") and a run stops once the column
   has spent it, across all its runs, scheduled re-runs and auto-runs included. Rows it didn't reach stay as they

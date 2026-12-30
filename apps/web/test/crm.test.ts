@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { pushProgress, suggestMapping } from "../src/lib/crm.ts";
+import { importDefaults, importTableName, parseImportLimit, pushProgress, suggestMapping } from "../src/lib/crm.ts";
 
 const P = (...names: string[]) => names.map((n) => ({ name: n, label: n, type: "string" }));
 const contactProps = [
@@ -84,5 +84,39 @@ describe("suggestMapping for Salesforce", () => {
   it("maps an Account's website and name, and skips its own ID column", () => {
     const columns = cols("Company website", "Company", "Salesforce account ID");
     expect(suggestMapping(columns, "accounts", sfProps(["Name", "Account Name"], ["Website", "Website"]), "salesforce")).toEqual({ c0: "Website", c1: "Name" });
+  });
+});
+
+describe("importing from a CRM", () => {
+  const contactProps = [
+    { name: "email", label: "Email", type: "string" },
+    { name: "firstname", label: "First Name", type: "string" },
+    { name: "lastname", label: "Last Name", type: "string" },
+    { name: "jobtitle", label: "Job Title", type: "string" },
+    { name: "hs_lead_status", label: "Lead Status", type: "enumeration" },
+  ];
+
+  it("picks the usual fields the account has, in a sensible order", () => {
+    expect(importDefaults("hubspot", "contacts", contactProps)).toEqual(["email", "firstname", "lastname", "jobtitle"]);
+    expect(importDefaults("salesforce", "accounts", [{ name: "Website", label: "Website", type: "url" }, { name: "Name", label: "Account Name", type: "string" }])).toEqual([
+      "Name",
+      "Website",
+    ]);
+    expect(importDefaults("hubspot", "companies", [])).toEqual([]);
+  });
+
+  it("names the new table, and reads the row limit typed in", () => {
+    expect(importTableName("hubspot", "contacts")).toBe("HubSpot contacts");
+    expect(importTableName("salesforce", "leads")).toBe("Salesforce leads");
+    expect(parseImportLimit("1,000")).toEqual({ limit: 1000 });
+    expect(parseImportLimit(" 250 ")).toEqual({ limit: 250 });
+    for (const bad of ["", "0", "-3", "1.5", "lots", "10001"]) expect(parseImportLimit(bad)).toEqual({ error: "Import from 1 to 10,000 records." });
+  });
+
+  it("picks defaults among 2,000 properties in under 5 ms", async () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({ name: `custom_${i}`, label: `Custom ${i}`, type: "string" })).concat(contactProps);
+    const { value, ms } = await fastest(() => importDefaults("hubspot", "contacts", many));
+    expect(value).toHaveLength(4);
+    expect(ms).toBeLessThan(5);
   });
 });

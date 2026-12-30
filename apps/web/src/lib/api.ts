@@ -157,6 +157,8 @@ export const api = {
   pushToCrm: (id: string, crm: CrmId, object: CrmObjectName, body: { mapping: Record<string, string>; rowIds?: string[]; writeBack: boolean }) =>
     request<CrmPushSummary>("POST", `/tables/${id}/crm/${crm}/${object}/push`, body),
   crmPush: (pushId: string) => request<CrmPushSummary>("GET", `/crm/pushes/${pushId}`),
+  importFromCrm: (crm: CrmId, object: CrmObjectName, body: { name?: string; fields?: string[]; limit?: number }) =>
+    request<{ table: Table; rows: number }>("POST", `/crm/${crm}/${object}/import`, body),
 
   hook: (id: string) => request<HookInfo>("GET", `/tables/${id}/hook`),
   enableHook: (id: string) => request<HookInfo>("POST", `/tables/${id}/hook`, {}),

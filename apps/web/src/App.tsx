@@ -7,6 +7,7 @@ import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
 import { BudgetDialog } from "./components/BudgetDialog.tsx";
 import { CreditsDialog } from "./components/CreditsDialog.tsx";
+import { ImportCrmDialog } from "./components/ImportCrmDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
 import { pushProgress } from "./lib/crm.ts";
 import { Grid, type GridActions } from "./components/Grid.tsx";
@@ -44,6 +45,7 @@ export function App() {
   const [panel, setPanel] = useState<{ rowId: string; columnId: string } | null>(null);
   const [columnDialog, setColumnDialog] = useState<{ existing?: Column } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importCrmOpen, setImportCrmOpen] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
@@ -366,6 +368,7 @@ export function App() {
         onSelect={(id) => (location.hash = `#/t/${id}`)}
         onCreate={createTable}
         onImport={importFile}
+        onImportCrm={() => setImportCrmOpen(true)}
         onSettings={() => setSettingsOpen(true)}
         onSignals={() => setSignalsOpen(true)}
         signalCount={signalCount}
@@ -531,6 +534,22 @@ export function App() {
             await loadSnap(currentId);
             setTableCredits(await api.credits(currentId));
             toast(budget === undefined ? `${budgetFor.name}: budget removed.` : `${budgetFor.name}: runs stop at ${formatCredits(budget)}.`);
+          }}
+        />
+      )}
+      {importCrmOpen && (
+        <ImportCrmDialog
+          crmInfo={meta?.crm ?? []}
+          onClose={() => setImportCrmOpen(false)}
+          onOpenSettings={() => {
+            setImportCrmOpen(false);
+            setSettingsOpen(true);
+          }}
+          onImported={(tableId, rows, label) => {
+            setImportCrmOpen(false);
+            void loadTables();
+            location.hash = `#/t/${tableId}`;
+            toast(`Imported ${rows.toLocaleString("en")} ${label}.`);
           }}
         />
       )}

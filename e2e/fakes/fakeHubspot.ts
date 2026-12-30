@@ -86,6 +86,23 @@ export function createFakeHubspot(token = "pat-na1-test"): FakeHubspot {
     const props = /^\/crm\/properties\/2026-09\/(contacts|companies)$/.exec(url.pathname);
     if (props && req.method === "GET") return json({ results: FAKE_PROPERTIES[props[1]!] });
 
+    // Lists records, at most 100 at a time, with the properties asked for and a cursor.
+    const list = /^\/crm\/objects\/2026-09\/(contacts|companies)$/.exec(url.pathname);
+    if (list && req.method === "GET") {
+      const limit = Number(url.searchParams.get("limit"));
+      if (!(limit >= 1 && limit <= 100)) return json({ status: "error", message: "limit must be 1 to 100" }, 400);
+      const all = [...(list[1] === "contacts" ? state.contacts : state.companies).values()];
+      const after = Number(url.searchParams.get("after") ?? 0);
+      const wanted = (url.searchParams.get("properties") ?? "").split(",").filter(Boolean);
+      const results = all.slice(after, after + limit).map((r) => ({
+        id: r.id,
+        properties: Object.fromEntries([["hs_object_id", r.id], ...wanted.map((p) => [p, r.properties[p] ?? null])]),
+        archived: false,
+      }));
+      const end = after + results.length;
+      return json({ results, ...(end < all.length ? { paging: { next: { after: String(end) } } } : {}) });
+    }
+
     if (url.pathname === "/crm/objects/2026-09/contacts/batch/upsert") {
       const bad = body!.inputs!.flatMap((i) => invalid("contacts", i.properties));
       if (bad.length) return json({ status: "error", category: "VALIDATION_ERROR", message: `Property values were not valid: ${bad.join(", ")}` }, 400);
@@ -151,6 +168,12 @@ if (import.meta.main) {
     if (req.url === "/_contacts") return res.end(JSON.stringify(Object.fromEntries(fake.contacts)));
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
+    // The browser tests add contacts to import with POST /_seed {"contacts": [{email, …}]}.
+    if (req.url === "/_seed" && req.method === "POST") {
+      const { contacts } = JSON.parse(Buffer.concat(chunks).toString()) as { contacts: Props[] };
+      for (const p of contacts) fake.contacts.set(p.email!.toLowerCase(), { id: String(9000 + fake.contacts.size), properties: p });
+      return res.end("ok");
+    }
     const request = new Request(`http://127.0.0.1:${port}${req.url}`, {
       method: req.method,
       headers: req.headers as Record<string, string>,
