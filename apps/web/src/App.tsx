@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Megaphone, Play, Plus, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Megaphone, Play, Plus, RefreshCw, Send, Table2, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -26,12 +26,13 @@ import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
-import { applyEvents } from "./lib/state.ts";
+import { applyEvents, LiveSnapshot } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
+import { SyncDialog } from "./components/SyncDialog.tsx";
 import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
 import { runStartToast } from "./lib/condition.ts";
 
@@ -63,6 +64,7 @@ export function App() {
   const [pgOpen, setPgOpen] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
@@ -167,16 +169,27 @@ export function App() {
     if (!currentId && tables[0]) location.hash = `#/t/${tables[0].id}`;
   }, [currentId, tables]);
 
+  /** Events that land while a snapshot is being fetched are replayed onto it (see LiveSnapshot). */
+  const liveRef = useRef(new LiveSnapshot());
   const loadSnap = useCallback(
-    (id: string) =>
-      api
-        .table(id)
-        // Ignore a slow response for a table the user has already left.
-        .then((s) => tableFromHash() === id && setSnap(s))
-        .catch((e) => {
-          if (e instanceof ApiError && e.status === 404) location.hash = "";
-          handle(e);
-        }),
+    (id: string) => {
+      const live = liveRef.current;
+      live.begin();
+      return (
+        api
+          .table(id)
+          // Ignore a slow response for a table the user has already left.
+          .then((s) => {
+            const fresh = live.end(s);
+            if (tableFromHash() === id) setSnap(fresh);
+          })
+          .catch((e) => {
+            live.fail();
+            if (e instanceof ApiError && e.status === 404) location.hash = "";
+            handle(e);
+          })
+      );
+    },
     [handle],
   );
 
@@ -188,6 +201,8 @@ export function App() {
     setPanel(null);
     setViewState(currentId ? loadView(currentId) : EMPTY_VIEW);
     if (!currentId) return;
+    liveRef.current = new LiveSnapshot();
+    const live = liveRef.current;
     setLoading(true);
     void loadSnap(currentId).finally(() => setLoading(false));
     setTableCredits(null);
@@ -216,6 +231,11 @@ export function App() {
           toastRef.current(`${e.push.crm === "salesforce" ? "Salesforce" : "HubSpot"} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
           continue;
         }
+        // A scheduled sync says what it did; one run from the dialog shows there.
+        if (e.type === "crm_sync" && e.crmSync.last) {
+          toastRef.current(e.crmSync.last.summary, e.crmSync.last.status === "failed" ? "error" : undefined);
+          continue;
+        }
         if (e.type === "send" && e.send.status !== "running") {
           toastRef.current(e.send.summary, e.send.status === "failed" ? "error" : undefined);
           continue;
@@ -231,6 +251,7 @@ export function App() {
         void refreshTableList.current();
         return;
       }
+      live.keep(batch);
       setSnap((s) => (s && s.table.id === currentId ? applyEvents(s, batch) : s));
     };
     void subscribeSse(
@@ -489,6 +510,7 @@ export function App() {
                     { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
+                    { label: "Keep in sync with a CRM", icon: RefreshCw, onSelect: () => setSyncOpen(true) },
                     { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
@@ -748,6 +770,19 @@ export function App() {
         />
       )}
       {creditsOpen && snap && <CreditsDialog credits={tableCredits} columns={snap.columns} providers={meta?.providers ?? []} onClose={() => setCreditsOpen(false)} />}
+      {syncOpen && snap && meta && (
+        <SyncDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          crms={meta.crm ?? []}
+          onChanged={(m) => toast(m)}
+          onClose={() => setSyncOpen(false)}
+          onOpenSettings={() => {
+            setSyncOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
       {sendOpen && snap && (
         <SendDialog
           tableId={snap.table.id}

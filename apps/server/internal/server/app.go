@@ -46,6 +46,8 @@ type AppDeps struct {
 	Hooks *InboundHooks
 	// CRM pushes rows to HubSpot or Salesforce; nil turns CRM push off.
 	CRM *CrmPusher
+	// CrmSync runs scheduled CRM syncs; nil makes one when CRM is set (main passes its own, started).
+	CrmSync *CrmSyncer
 	// Mount adds more routes, outside or under /api.
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
@@ -181,7 +183,10 @@ func NewApp(d AppDeps) http.Handler {
 	if d.Sender == nil {
 		d.Sender = &SendPusher{Store: d.Store, Settings: d.Settings, Bus: d.Bus, Runner: d.Runner}
 	}
-	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender}}
+	if d.CrmSync == nil && d.CRM != nil {
+		d.CrmSync = &CrmSyncer{Store: d.Store, CRM: d.CRM, Runner: d.Runner, Bus: d.Bus}
+	}
+	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync}}
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -885,6 +890,9 @@ func NewApp(d AppDeps) http.Handler {
 	})
 
 	a.crmRoutes(api)
+	if a.ops.CrmSync != nil {
+		a.crmSyncRoutes(api)
+	}
 	a.sendRoutes(api)
 	if !d.DisableMCP {
 		// Same token as /api; see mcp.go for the no-token rules.

@@ -912,6 +912,39 @@ const champions: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, champions];
+const crmSync: Scene = {
+  name: "crm-sync",
+  async play(page) {
+    await fetch(`${HUBSPOT_URL}/_seed`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ contacts: [
+      { email: "riley@initech.example", firstname: "Riley", lastname: "Park", jobtitle: "CTO" },
+      { email: "quinn@hooli.example", firstname: "Quinn", lastname: "Adams", jobtitle: "VP Sales" },
+    ] }) });
+    const { table } = await api("POST", "/crm/hubspot/contacts/import", { name: "HubSpot contacts, in sync", fields: ["email", "firstname", "lastname", "jobtitle"] });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "HubSpot contacts, in sync" })).toBeVisible();
+    await caption(page, "Imported from HubSpot once: now keep it in step, without importing again");
+    await pause(page, 1400);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Keep in sync with a CRM" }));
+    const dialog = page.getByRole("dialog", { name: "Keep in sync with a CRM" });
+    await caption(page, "Pull new and changed contacts in, push the table out, or both");
+    await moveTo(page, dialog.getByRole("checkbox", { name: /Pull new and changed contacts/ }));
+    await pause(page, 1600);
+    await dialog.getByLabel("Sync every").selectOption("hourly");
+    await pause(page, 700);
+    await click(page, dialog.getByRole("button", { name: "Turn on" }));
+    await expect(dialog.getByLabel("Sync status")).toContainText("Pulls from HubSpot contacts every hour.");
+    await pause(page, 1600);
+
+    await fetch(`${HUBSPOT_URL}/_seed`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ contacts: [{ email: "avery@umbrella.example", firstname: "Avery", lastname: "Brooks", jobtitle: "Head of Ops" }] }) });
+    await caption(page, "A new contact lands in HubSpot; each sync brings it in, ready for auto-run enrichments");
+    await click(page, dialog.getByRole("button", { name: "Sync now" }));
+    await expect(dialog.getByLabel("Sync status")).toContainText("Pulled 1 new HubSpot contact.");
+    await expect(page.getByRole("grid")).toContainText("avery@umbrella.example");
+    await pause(page, 3600);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, champions, crmSync];
 
 

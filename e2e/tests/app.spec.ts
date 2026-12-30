@@ -508,6 +508,38 @@ test("import HubSpot contacts into a new table, with the fields picked", async (
   await expect(page.getByRole("columnheader", { name: /Phone Number/ })).toHaveCount(0);
 });
 
+test("keep a table in sync with HubSpot: new contacts come in on the next sync", async ({ page, request }) => {
+  const hubspot = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 1}`;
+  await request.post(`${hubspot}/_seed`, { data: { contacts: [{ email: "hedy@umbrella.example", firstname: "Hedy", lastname: "Example", jobtitle: "CTO" }] } });
+  const imported = await request.post("/api/crm/hubspot/contacts/import", { data: { name: "Synced contacts", fields: ["email", "firstname", "jobtitle"] } });
+  expect(imported.ok()).toBe(true);
+  const { table } = (await imported.json()) as { table: { id: string } };
+  await page.goto(`/#/t/${table.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Synced contacts" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Keep in sync with a CRM" }).click();
+  const dialog = page.getByRole("dialog", { name: "Keep in sync with a CRM" });
+  // Imported from HubSpot contacts, so that's the guess, pulling by the record ID column.
+  await expect(dialog.getByLabel("CRM", { exact: true })).toHaveValue("hubspot");
+  await expect(dialog.getByLabel("CRM object")).toHaveValue("contacts");
+  await expect(dialog.getByRole("checkbox", { name: /Pull new and changed contacts/ })).toBeChecked();
+  await dialog.getByLabel("Sync every").selectOption("hourly");
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect(dialog.getByLabel("Sync status")).toContainText("Pulls from HubSpot contacts every hour.");
+
+  // Someone adds a contact in HubSpot; the next sync brings it in.
+  await request.post(`${hubspot}/_seed`, { data: { contacts: [{ email: "joan@umbrella.example", firstname: "Joan", lastname: "Example", jobtitle: "VP Sales" }] } });
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Sync now" }).click();
+  await expect(dialog.getByLabel("Sync status")).toContainText("Pulled 1 new HubSpot contact.");
+  await expect(page.getByRole("grid")).toContainText("joan@umbrella.example");
+  expect(Date.now() - started, "sync now -> new contact on screen").toBeLessThan(2000);
+
+  await dialog.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByRole("status")).toContainText("CRM sync off.");
+});
+
 test("an outside tool posts signed rows to the table's webhook and they appear live", async ({ page, request }) => {
   await importCsv(page, "Inbound", "Email,First name\nada@acme.example,Ada\n");
   await page.getByRole("button", { name: "Send" }).click();

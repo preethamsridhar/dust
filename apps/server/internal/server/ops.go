@@ -39,7 +39,9 @@ type Ops struct {
 	Scheduler *Scheduler
 	// Sender pushes rows to sending tools.
 	Sender *SendPusher
-	Now    func() time.Time
+	// CrmSync keeps tables and CRMs in step on a schedule (nil without CRM support).
+	CrmSync *CrmSyncer
+	Now     func() time.Time
 }
 
 func (d *Ops) now() time.Time {

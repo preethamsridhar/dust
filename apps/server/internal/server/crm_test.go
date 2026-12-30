@@ -27,18 +27,36 @@ type crmEnv struct {
 	bus     *EventBus
 	evMu    sync.Mutex
 	events  []Event
+	// sync keeps tables and CRMs in step; its clock is now.
+	sync  *CrmSyncer
+	nowMu sync.Mutex
+	now   time.Time
+}
+
+func (e *crmEnv) clock() time.Time {
+	e.nowMu.Lock()
+	defer e.nowMu.Unlock()
+	return e.now
+}
+
+func (e *crmEnv) advance(d time.Duration) {
+	e.nowMu.Lock()
+	e.now = e.now.Add(d)
+	e.nowMu.Unlock()
 }
 
 func newCrmEnv(t *testing.T, env map[string]string) *crmEnv {
 	s := memStore(t)
 	settings := NewSettings(s, env)
 	bus := NewEventBus()
-	e := &crmEnv{t: t, store: s, hubspot: newFakeHubspot(hubspotToken), sf: newFakeSalesforce(), bus: bus}
+	e := &crmEnv{t: t, store: s, hubspot: newFakeHubspot(hubspotToken), sf: newFakeSalesforce(), bus: bus, now: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)}
 	fetch := fakeFetch(map[string]http.Handler{"https://api.hubapi.com/": e.hubspot, "https://acme.my.salesforce.com/": e.sf})
 	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fetch})
 	e.crm = &CrmPusher{Store: s, Settings: settings, Bus: bus, Fetch: fetch, Sleep: func(context.Context, time.Duration) error { return nil }}
 	t.Cleanup(e.crm.Wait)
-	e.caller = caller{t, NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus, CRM: e.crm})}
+	e.sync = &CrmSyncer{Store: s, CRM: e.crm, Runner: runner, Bus: bus, Now: e.clock}
+	t.Cleanup(e.sync.Stop)
+	e.caller = caller{t, NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus, CRM: e.crm, CrmSync: e.sync})}
 	return e
 }
 

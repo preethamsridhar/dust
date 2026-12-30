@@ -30,6 +30,7 @@ type mcpEnv struct {
 	prompts []string
 	// aiReply, when set, is what the stub Claude answers (the formula helper's tests).
 	aiReply func(ResearchRequest) (string, error)
+	crm     *CrmPusher
 }
 
 type mcpOpts struct {
@@ -38,6 +39,7 @@ type mcpOpts struct {
 	off          bool
 	env          map[string]string                           // more server settings, e.g. a stand-in Google
 	fetch        func(*http.Request) (*http.Response, error) // stands in for outside APIs, e.g. Apollo
+	crm          bool                                        // CRM push, import and sync, through fetch
 }
 
 type stubResearcher struct{ e *mcpEnv }
@@ -63,7 +65,11 @@ func newMCPEnv(t *testing.T, o mcpOpts) *mcpEnv {
 	bus := NewEventBus()
 	e := &mcpEnv{t: t, store: s}
 	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: o.fetch, MakeResearcher: func(string) (Researcher, error) { return stubResearcher{e}, nil }})
-	e.app = NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus, Token: o.token, AllowedHosts: o.allowedHosts, DisableMCP: o.off})
+	if o.crm {
+		e.crm = &CrmPusher{Store: s, Settings: settings, Bus: bus, Fetch: o.fetch, Sleep: func(context.Context, time.Duration) error { return nil }}
+		t.Cleanup(e.crm.Wait)
+	}
+	e.app = NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus, Token: o.token, AllowedHosts: o.allowedHosts, DisableMCP: o.off, CRM: e.crm})
 	return e
 }
 
@@ -204,7 +210,7 @@ func mustMatch(t *testing.T, what, got, pattern string) {
 	expectMatch(t, what, got, re(pattern))
 }
 
-var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign"}
+var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm"}
 
 func TestMCP(t *testing.T) {
 	t.Run("MCP server > lists every tool, marks the read-only ones, and answers fast", func(t *testing.T) {
@@ -233,7 +239,7 @@ func TestMCP(t *testing.T) {
 				t.Fatal(n, "should be read-only")
 			}
 		}
-		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "export_to_google_sheet", "find_prospects", "send_to_campaign"} {
+		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "export_to_google_sheet", "find_prospects", "send_to_campaign", "sync_with_crm"} {
 			if byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should not be read-only")
 			}
@@ -246,8 +252,12 @@ func TestMCP(t *testing.T) {
 		if d := byName["export_to_google_sheet"].Annotations.DestructiveHint; d == nil || !*d {
 			t.Fatal("export_to_google_sheet should be marked destructive")
 		}
-		// These reach Claude, Google or a data provider.
-		for _, n := range []string{"suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign"} {
+		// A sync can push the table over the CRM's values.
+		if d := byName["sync_with_crm"].Annotations.DestructiveHint; d == nil || !*d {
+			t.Fatal("sync_with_crm should be marked destructive")
+		}
+		// These reach Claude, Google, a data provider or a CRM.
+		for _, n := range []string{"suggest_formula", "import_google_sheet", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm"} {
 			if ow := byName[n].Annotations.OpenWorldHint; ow == nil || !*ow {
 				t.Fatal(n, "should be open-world")
 			}

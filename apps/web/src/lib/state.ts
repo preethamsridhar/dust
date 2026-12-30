@@ -23,6 +23,49 @@ export function applyEvents(snap: Snapshot, events: TableEvent[]): Snapshot {
   return { ...snap, rows, runs };
 }
 
+/**
+ * Live events and snapshot fetches together. A fetch (after a column is added, say) returns a
+ * snapshot the server made when the request arrived, but its response can land after events that
+ * happened since: those are kept from the moment a fetch begins and replayed onto its result, so a
+ * new column's first values aren't lost.
+ */
+export class LiveSnapshot {
+  private kept: TableEvent[] | null = null;
+  private inFlight = 0;
+
+  /** A snapshot fetch begins. */
+  begin(): void {
+    if (this.inFlight++ === 0) this.kept = [];
+  }
+
+  /** Events arrived: kept while a fetch is in flight. */
+  keep(batch: TableEvent[]): void {
+    if (this.kept) this.kept.push(...batch.filter((e) => e.type !== "reload"));
+  }
+
+  /** Events arrived: kept while a fetch is in flight, and applied to the current snapshot. */
+  events(snap: Snapshot, batch: TableEvent[]): Snapshot {
+    this.keep(batch);
+    return applyEvents(snap, batch);
+  }
+
+  /** A fetch returned fresh: what arrived since it began, replayed in order. */
+  end(fresh: Snapshot): Snapshot {
+    const out = applyEvents(fresh, this.kept ?? []);
+    this.settle();
+    return out;
+  }
+
+  /** A fetch failed. */
+  fail(): void {
+    this.settle();
+  }
+
+  private settle() {
+    if (this.inFlight > 0 && --this.inFlight === 0) this.kept = null;
+  }
+}
+
 /** Best-guess column for a recipe input, by name ("First name" -> first_name). */
 export function guessColumn(input: string, columns: { id: string; name: string }[]): string | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");

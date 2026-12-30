@@ -44,6 +44,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
 | 19 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#19-add-leads-to-a-campaign) | ✅ Recorded |
 | 20 | [Champion tracking: follow past buyers to their new company](#20-champion-tracking) | ✅ Recorded |
+| 21 | [Keep a table and HubSpot in sync on a schedule](#21-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -223,3 +224,12 @@ old work email left behind, ready for an email waterfall to find the new one.
 <img alt="Add column, Signal, Job change with When they move set to add them at the new company; after a refresh finds Katherine at JPL, a second Katherine row appears with JPL's domain and Nasa as her previous company" src="gifs/champions.gif" width="860">
 
 [Full-quality video](videos/champions.webm)
+
+## 21. Keep in sync with a CRM
+
+A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
+contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.
+
+<img alt="Send, Keep in sync with a CRM: HubSpot contacts, pull ticked, every hour, turned on; after a contact is added in HubSpot, Sync now pulls 1 new contact and it appears in the table" src="gifs/crm-sync.gif" width="860">
+
+[Full-quality video](videos/crm-sync.webm)

@@ -154,6 +154,8 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	}
 	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"]}
 	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner}
+	crmSync := &server.CrmSyncer{Store: st, CRM: crm, Runner: runner, Bus: bus}
+	crmSync.Start()
 	hooks := &server.InboundHooks{Ops: &server.Ops{Store: st, Runner: runner, Bus: bus, Scheduler: scheduler}}
 	signals.Champions = &server.ChampionTracker{Ops: hooks.Ops}
 	mcp := !mcpOff.MatchString(env["DUST_MCP"])
@@ -164,7 +166,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		}
 	}
 	app := server.NewApp(server.AppDeps{
-		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, Hooks: hooks, Sender: sender,
+		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, CrmSync: crmSync, Hooks: hooks, Sender: sender,
 		Token: token, WebDir: webDir, DisableMCP: !mcp, AllowedHosts: allowed,
 	})
 
@@ -205,6 +207,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	crmSync.Stop()
 	crm.Wait()
 	sender.Stop()
 	signals.Flush()

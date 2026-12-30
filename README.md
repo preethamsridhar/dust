@@ -263,6 +263,13 @@ leads are left alone, because Salesforce won't update them.
 </tr>
 </table>
 
+**Keep in sync.** *Send → Keep in sync with a CRM* runs on a schedule (every hour, day or week) so a table and a
+HubSpot or Salesforce object stay in step without importing or pushing by hand. **Pull** reads the CRM's records
+into a table imported from it, matched by its record ID column: new records become rows, so auto-run columns enrich
+them as they arrive, and changed values are updated; a blank never clears a cell. **Push** sends the table with the
+column mapping saved by its last push. **Sync now** runs it on the spot, and each run says what it did. Also
+`PUT /api/tables/{id}/crm-sync`, `dust sync` and the MCP tool `sync_with_crm`.
+
 ### 📨 Add leads to Smartlead, Instantly or Lemlist
 
 Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
@@ -405,6 +412,7 @@ dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
+dust sync "HubSpot contacts" --crm hubspot --object contacts --every daily --pull   # keep it in step
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
 dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
 dust export-sheet Leads --url "https://docs.google.com/spreadsheets/d/…/edit" --tab Scored
@@ -444,6 +452,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
 | `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
+| `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot or Salesforce (pull, push or both) |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or
@@ -504,7 +513,7 @@ A new provider is about 50 lines of Go plus tests: see **[docs/providers.md](doc
 | Your data | Stays in your SQLite file | Stored by the vendor |
 | Provider billing | Your own accounts, at the providers' prices | Through the platform's credits |
 | Source code | MIT, every line readable | Closed |
-| Breadth | 11 providers, AI research and any HTTP API today | Many more integrations, two-way CRM sync, automations, teams |
+| Breadth | 11 providers, AI research and any HTTP API today | Many more integrations, automations, teams |
 
 Dust is deliberately small: the core loop of import, enrich in a waterfall, research with AI, and export, done well
 and owned by you. See the [roadmap](#roadmap) for what's next.
@@ -578,7 +587,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist), matched by email; Outreach, which needs an OAuth app, is still to come
 - [x] Champion tracking: when someone changes jobs, add them at their new company
-- [ ] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
+- [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

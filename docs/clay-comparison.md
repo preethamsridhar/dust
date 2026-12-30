@@ -46,7 +46,7 @@ on **30 December 2026**.
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | 🟡 Saved views (named filters, sort and hidden columns) shared with everyone on the server and by link. No live segments that combine sources |
-| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. Done on demand or from cron with the CLI; no automatic two-way sync |
+| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
 | **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Snowflake, BigQuery or Databricks |
 
 ## Signals
@@ -91,8 +91,8 @@ The gaps that matter most now are the ones behind Clay's most common uses, in th
    sequencing itself stays out of scope.
 3. ~~**Champion tracking.**~~ Done: *When they move* on a job-change column adds the person at their new company as
    a new row (or in a chosen table), with the company's domain, so auto-run columns can find their new email.
-4. **Automatic CRM sync.** Keep a table and a HubSpot or Salesforce list in step on a schedule, instead of importing
-   and pushing by hand or from cron.
+4. ~~**Automatic CRM sync.**~~ Done: *Keep in sync with a CRM* pulls new and changed records into a table and pushes
+   the table back on a schedule (hourly, daily or weekly).
 
 Workflows on a canvas, outreach sequencing, ad syncing and website de-anonymization are deliberately left to other
 tools: they would turn a focused enrichment tool into a platform.

@@ -1,3 +1,4 @@
+import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
 import type { Campaign, LeadField, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
 import type { FindCounts, FindProvider, FindRequest } from "./find.ts";
@@ -168,6 +169,10 @@ export const api = {
   sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
   campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),
   sendFields: (id: string) => request<Partial<Record<LeadField, string>>>("GET", `/tables/${id}/send/fields`),
+  crmSync: (id: string) => request<CrmSyncInfo | null>("GET", `/tables/${id}/crm-sync`),
+  setCrmSync: (id: string, body: CrmSyncForm) => request<CrmSyncInfo>("PUT", `/tables/${id}/crm-sync`, body),
+  clearCrmSync: (id: string) => request<void>("DELETE", `/tables/${id}/crm-sync`),
+  runCrmSync: (id: string) => request<CrmSyncInfo>("POST", `/tables/${id}/crm-sync/run`),
   lastSend: (id: string) => request<SendState | null>("GET", `/tables/${id}/send`),
   send: (id: string, body: SendRequest) => request<SendState>("POST", `/tables/${id}/send`, body),
   find: (body: FindRequest) => request<FindCounts & { table: Table | null }>("POST", "/tables/find", body),

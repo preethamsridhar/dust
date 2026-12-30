@@ -28,6 +28,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A new column's first values sometimes never appeared until the page was reloaded: the table was fetched again
+  when the column was added, and values that arrived while that fetch was on its way were overwritten by it. They
+  are now replayed onto the fetched table.
 - Pushes to sending tools: stopping the server no longer waits up to two hours for a running push; the push stops
   and says so, and pushing again adds the rest. Smartlead and Instantly refusals are listed with their reasons
   (invalid emails, unsubscribed, block list) instead of only counted. Lemlist duplicates reported as a 409, or in
@@ -78,6 +81,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Automatic CRM sync**: *Send → Keep in sync with a CRM* keeps a table and a HubSpot or Salesforce object in step
+  every hour, day or week. Pull reads the CRM's records into a table imported from it, matched by the record ID
+  column: new records become rows (so auto-run columns enrich them) and changed values are updated, without ever
+  clearing a cell. Push sends the table with the mapping saved by its last push. *Sync now* runs it on the spot and
+  each run says what it did; a failed run says why and the next one still happens. Also
+  `GET/PUT/DELETE /api/tables/{id}/crm-sync`, `POST /api/tables/{id}/crm-sync/run`, `dust sync` and the MCP tool
+  `sync_with_crm`.
 - **Champion tracking**: on a job-change column (*Add column → Signal → Job change*), *When they move* adds the
   person at their new company as a new row, in the same table or one you pick, when the weekly check finds they
   moved. The row gets their name, LinkedIn URL, the new company and its domain (Apollo and People Data Labs now

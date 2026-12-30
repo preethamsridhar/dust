@@ -52,7 +52,8 @@ creates the column, run_column runs it and waits for the result. suggest_formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
 tables in and out of Google Sheets. find_prospects builds a new table of people or companies from
 scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
-to a Smartlead, Instantly or Lemlist campaign, matched by email.
+to a Smartlead, Instantly or Lemlist campaign, matched by email. sync_with_crm keeps a table and a
+HubSpot or Salesforce object in step on a schedule.
 
 Running enrichment, AI or HTTP columns, and find_prospects, call outside services and can spend the
 user's provider credits: check with the user before running a column on many rows or searching.
@@ -345,6 +346,14 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"custom": {"type": "object", "description": "Template variable -> column name, e.g. {\"opener\": \"AI opener\"}", "additionalProperties": {"type": "string"}},
 		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids"},
 		"wait_seconds": {"type": "number", "minimum": 0, "maximum": 300, "default": 60}`, m.sendToCampaign)
+	addCtx("sync_with_crm", "Keep a table and a CRM in step",
+		"Sets up, changes, runs or turns off a table's scheduled sync with HubSpot or Salesforce. pull reads the CRM's records into the table, matched by its record ID column (tables imported from the CRM have one): new records become rows, so auto-run columns enrich them, and changed values are updated; a blank never clears a cell. push sends the table to the CRM with the column mapping saved by the table's last push, which overwrites the CRM's values for those fields: confirm with the user first. every is hourly, daily or weekly, or off to stop syncing. run_now runs the sync straight away and returns what it did. With only table, returns the current sync (or that there is none).",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "crm": {"type": "string", "enum": ["hubspot", "salesforce"]},
+		"object": {"type": "string", "description": "contacts or companies (HubSpot); leads, contacts or accounts (Salesforce)"},
+		"every": {"type": "string", "enum": ["hourly", "daily", "weekly", "off"]},
+		"pull": {"type": "boolean"}, "push": {"type": "boolean"},
+		"run_now": {"type": "boolean", "description": "Run the sync now (after any change) and report what it did"}`, m.syncWithCrm)
 	addCtx("export_to_google_sheet", "Export a table to a Google Sheet",
 		"Writes every row of a table into a tab of a Google Sheet, column names first, as plain values (a value starting with = stays text). The tab is created if it doesn't exist; if it does, what it held is replaced, which can't be undone: confirm with the user first. Needs the server's Google service account (Settings), and the sheet shared with its address as an editor. url and tab default to the table's last export, the tab to the table's name.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},

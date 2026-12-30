@@ -18,6 +18,8 @@ type Event struct {
 	Push *core.CrmPushSummary
 	// send
 	Send *SendState
+	// crm_sync
+	CrmSync *CrmSync
 	// cell
 	RowID string
 	Cell  *core.Cell
@@ -50,6 +52,11 @@ func (e Event) MarshalJSON() ([]byte, error) {
 			Type string               `json:"type"`
 			Push *core.CrmPushSummary `json:"push"`
 		}{e.Type, e.Push})
+	case "crm_sync":
+		return json.Marshal(struct {
+			Type    string   `json:"type"`
+			CrmSync *CrmSync `json:"crmSync"`
+		}{e.Type, e.CrmSync})
 	case "send":
 		return json.Marshal(struct {
 			Type string     `json:"type"`

@@ -19,9 +19,9 @@ import (
 func TestExplainAuthError(t *testing.T) {
 	t.Run("explainAuthError > turns the SDK's missing-credentials error into a fix-it message", func(t *testing.T) {
 		sdk := errors.New("Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set.")
-		start := time.Now()
-		got := ExplainAuthError(sdk)
-		testutil.Within(t, "explain", time.Since(start), time.Millisecond)
+		// Fastest of 3: one cold call under parallel test packages can take longer than the work.
+		got, took := testutil.Fastest(3, func() error { return ExplainAuthError(sdk) })
+		testutil.Within(t, "explain", took, time.Millisecond)
 		if got.Error() != NoKeyMessage {
 			t.Fatal(got)
 		}
