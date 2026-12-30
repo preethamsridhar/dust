@@ -1,10 +1,12 @@
-import { isRunnable, type Column, type TableEvent } from "@dust/core";
-import { Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { isRunnable, type Column, type TableCredits, type TableEvent } from "@dust/core";
+import { Coins, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
+import { CreditsDialog } from "./components/CreditsDialog.tsx";
+import { formatCredits, runToast } from "./lib/credits.ts";
 import { pushProgress } from "./lib/crm.ts";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
@@ -44,6 +46,9 @@ export function App() {
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
+  /** What this table's columns have spent; refetched when a run ends. */
+  const [tableCredits, setTableCredits] = useState<TableCredits | null>(null);
   const [signalCount, setSignalCount] = useState(0);
   const [themePref, setThemePref] = useState<ThemePref>(loadTheme);
   const [prefersDark, setPrefersDark] = useState(() => prefersDarkQuery().matches);
@@ -157,6 +162,13 @@ export function App() {
     if (!currentId) return;
     setLoading(true);
     void loadSnap(currentId).finally(() => setLoading(false));
+    setTableCredits(null);
+    const loadCredits = () =>
+      api
+        .credits(currentId)
+        .then((c) => tableFromHash() === currentId && setTableCredits(c))
+        .catch(() => undefined);
+    void loadCredits();
     const ctrl = new AbortController();
     let pending: TableEvent[] = [];
     let frame = 0;
@@ -164,7 +176,14 @@ export function App() {
       frame = 0;
       const batch = pending;
       pending = [];
+      let runEnded = false;
       for (const e of batch) {
+        if (e.type === "run" && !e.running && e.runId) {
+          runEnded = true;
+          const text = runToast(columnNameRef.current(e.columnId), e.credits, e.byProvider, providersRef.current);
+          if (text) toastRef.current(text);
+          continue;
+        }
         if (e.type === "push" && e.push.status !== "running") {
           toastRef.current(`${e.push.crm === "salesforce" ? "Salesforce" : "HubSpot"} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
           continue;
@@ -173,6 +192,7 @@ export function App() {
         setSignalCount((n) => n + 1);
         toastRef.current(`Signal: ${e.signal.rowLabel} · ${e.signal.columnName}: ${describeChange(e.signal.previous, e.signal.value)}`);
       }
+      if (runEnded) void loadCredits();
       if (batch.some((e) => e.type === "reload")) {
         // Shape changed (another tab, the API, or this tab): refetch once for the whole batch.
         void loadSnap(currentId);
@@ -202,13 +222,11 @@ export function App() {
   toastRef.current = toast;
   const refreshTableList = useRef(loadTables);
   refreshTableList.current = loadTables;
+  const providersRef = useRef<{ id: string; name: string }[]>([]);
+  providersRef.current = meta?.providers ?? [];
+  const columnNameRef = useRef((id: string) => id);
+  columnNameRef.current = (id) => snap?.columns.find((c) => c.id === id)?.name ?? "A column";
 
-  const credits = useMemo(() => {
-    if (!snap) return 0;
-    let n = 0;
-    for (const r of snap.rows) for (const c of Object.values(r.cells)) n += c.meta?.credits ?? 0;
-    return n;
-  }, [snap]);
   const viewRows = useMemo(() => (snap ? applyView(snap.rows, snap.columns, deferredView) : []), [snap, deferredView]);
   const filtered = isFiltered(deferredView);
   const anyRunning = snap ? Object.values(snap.runs).some((r) => r.running) : false;
@@ -374,8 +392,16 @@ export function App() {
               )}
               <span className="text-xs text-stone-500 tabular-nums">
                 {snap.rows.length} rows · {snap.columns.length} columns
-                {credits > 0 && ` · ${credits} provider credit${credits === 1 ? "" : "s"} used`}
               </span>
+              {snap.columns.some((c) => isRunnable(c.type)) && (
+                <button
+                  onClick={() => setCreditsOpen(true)}
+                  title="Provider credits spent by this table, by column and by run"
+                  className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-stone-500 tabular-nums hover:bg-stone-200/70 hover:text-stone-900"
+                >
+                  <Coins size={12} /> {formatCredits(tableCredits?.total ?? 0)} used
+                </button>
+              )}
               <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {selected.size > 0 && (
                   <Button variant="danger" size="sm" onClick={deleteSelected}>
@@ -414,6 +440,7 @@ export function App() {
                   columns={snap.columns}
                   rows={viewRows}
                   runs={snap.runs}
+                  spent={tableCredits?.columns}
                   refresh={snap.refresh ?? {}}
                   selected={selected}
                   active={active}
@@ -490,6 +517,7 @@ export function App() {
         />
       )}
       {hookOpen && snap && <HookDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setHookOpen(false)} />}
+      {creditsOpen && snap && <CreditsDialog credits={tableCredits} columns={snap.columns} providers={meta?.providers ?? []} onClose={() => setCreditsOpen(false)} />}
       {crmOpen && snap && (
         <CrmDialog
           tableId={snap.table.id}

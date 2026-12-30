@@ -183,11 +183,39 @@ export interface CrmPushSummary {
   finishedAt?: string;
 }
 
+/** One run of a column (by hand, automatic or scheduled) and the provider credits it spent. */
+export interface ColumnRunCredits {
+  id: string;
+  tableId: string;
+  columnId: string;
+  columnName?: string;
+  /** "refresh" is a scheduled re-run. */
+  kind: "run" | "refresh";
+  status: "running" | "done" | "stopped";
+  rows: number;
+  done: number;
+  credits: number;
+  byProvider: Record<string, number>;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+/** What a table's columns have spent: GET /api/tables/:id/credits. */
+export interface TableCredits {
+  total: number;
+  byProvider: Record<string, number>;
+  /** By column id; columns that never spent a credit are left out. */
+  columns: Record<string, { credits: number; byProvider: Record<string, number> }>;
+  /** The last runs, newest first. */
+  runs: ColumnRunCredits[];
+}
+
 /** Server -> browser live updates for one table. */
 export type TableEvent =
   | { type: "signal"; signal: SignalItem }
   | { type: "push"; push: CrmPushSummary }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
-  | { type: "run"; columnId: string; done: number; total: number; running: boolean }
+  /** A column run's progress, with the provider credits it has spent so far. */
+  | { type: "run"; columnId: string; done: number; total: number; running: boolean; runId?: string; credits?: number; byProvider?: Record<string, number> }
   /** Columns, rows or the table itself changed shape: fetch a fresh snapshot. */
   | { type: "reload"; reason: string };

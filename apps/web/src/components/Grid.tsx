@@ -27,6 +27,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { RefreshInfo, RunStatus } from "../lib/api.ts";
 import { changedRecently } from "../lib/view.ts";
 import { cx } from "./ui.tsx";
+import { formatCredits } from "../lib/credits.ts";
 
 const TYPE_ICON = { text: Type, formula: Calculator, enrich: Wand2, ai: Sparkles, http: Webhook } as const;
 const ROW_H = 30;
@@ -49,7 +50,7 @@ export interface GridActions {
 
 export type GridSort = { columnId: string; dir: "asc" | "desc" } | null;
 
-function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunStatus; sort: GridSort; actions: GridActions }) {
+function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run?: RunStatus; spent: number; sort: GridSort; actions: GridActions }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -98,6 +99,11 @@ function HeaderMenu({ column, run, sort, actions }: { column: Column; run?: RunS
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
+          {runnable && (
+            <p className="mt-1 border-t border-stone-100 px-3 pt-1.5 pb-0.5 text-[11px] text-stone-500 tabular-nums" title="Provider credits this column has spent, over all its runs">
+              {formatCredits(spent)} spent so far
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -183,6 +189,7 @@ export function Grid({
   columns,
   rows,
   runs,
+  spent,
   refresh,
   selected,
   active,
@@ -196,6 +203,8 @@ export function Grid({
   columns: Column[];
   rows: Row[];
   runs: Record<string, RunStatus>;
+  /** Provider credits each column has spent, over all its runs. */
+  spent?: Record<string, { credits: number }>;
   refresh: Record<string, RefreshInfo>;
   selected: Set<string>;
   active: { row: number; col: number } | null;
@@ -330,8 +339,9 @@ export function Grid({
                   ))}
                 <span className="ml-auto flex items-center gap-1">
                   {run?.running && (
-                    <span className="text-[10px] tabular-nums text-stone-500">
+                    <span className="text-[10px] tabular-nums text-stone-500" title={run.credits ? `This run has used ${formatCredits(run.credits)} so far` : undefined}>
                       {run.done}/{run.total}
+                      {!!run.credits && <span aria-label={`${formatCredits(run.credits)} so far`}> · {Math.round(run.credits * 100) / 100} cr</span>}
                     </span>
                   )}
                   {isRunnable(c.type) && !run?.running && (
@@ -339,7 +349,7 @@ export function Grid({
                       <Play size={12} />
                     </button>
                   )}
-                  <HeaderMenu column={c} run={run} sort={sort} actions={actions} />
+                  <HeaderMenu column={c} run={run} spent={spent?.[c.id]?.credits ?? 0} sort={sort} actions={actions} />
                 </span>
                 {run?.running && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-stone-200">

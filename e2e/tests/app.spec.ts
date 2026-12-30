@@ -77,6 +77,30 @@ test("verify-email enrichment runs live and explains each cell", async ({ page }
   await expect(panel.getByText("found")).toBeVisible();
 });
 
+test("each run is listed with the provider credits it spent, and a free source costs nothing", async ({ page }) => {
+  await importCsv(page, "Credits", CSV);
+  const dialog = await addColumn(page, "Enrichment", "Email check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  await dialog.getByLabel("Use Hunter").uncheck(); // free MX check only
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(cell(page, 1, 4)).not.toHaveText(/queued|working|^$/);
+
+  const started = Date.now();
+  await page.getByRole("button", { name: "0 credits used" }).click();
+  const credits = page.getByRole("dialog", { name: "Provider credits" });
+  const runs = credits.getByRole("list", { name: "Recent runs" });
+  await expect(runs.getByRole("listitem")).toHaveCount(1);
+  expect(Date.now() - started, "credits dialog with the run on screen").toBeLessThan(1000);
+  await expect(runs).toContainText("Email check");
+  await expect(runs).toContainText("Run · 3 rows");
+  await expect(runs).toContainText("0 credits");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Email check column menu" }).click();
+  await expect(page.getByRole("menu")).toContainText("0 credits spent so far");
+});
+
 test("an AI column without an API key fails clearly instead of hanging", async ({ page }) => {
   await importCsv(page, "AI", CSV);
   const dialog = await addColumn(page, "AI research", "Summary");

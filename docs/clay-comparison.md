@@ -78,7 +78,7 @@ platform fee. The biggest gaps, in the order they unlock the most:
 3. ~~**CRM push**~~ Done: HubSpot and Salesforce, and each table has a signed inbound webhook.
 4. ~~**An MCP server**~~ Done: Claude and coding agents can read, fill, enrich and run tables at `/mcp`.
 5. ~~**Prompt presets for AI columns**~~ Done: six presets filled with your columns, and each cell keeps its last 20 runs and edits.
-6. **Credit tracking** per column and per run.
+6. ~~**Credit tracking**~~ Done: each run lists the provider credits it spent, live and when it ends, and each column keeps a total. Next could be a per-column budget that stops a run.
 
 Workflows on a canvas, outreach sequencing, ad syncing and website de-anonymization are deliberately left to other
 tools: they would turn a focused enrichment tool into a platform.

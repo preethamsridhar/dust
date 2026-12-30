@@ -16,6 +16,7 @@ import {
   CalculatorIcon,
   Cancel01Icon,
   CheckmarkCircle02Icon,
+  Coins01Icon,
   Copy01Icon,
   Delete02Icon,
   Download04Icon,
@@ -91,6 +92,7 @@ export const ChevronDown = make(ArrowDown01Icon, "ChevronDown");
 export const CircleAlert = make(AlertCircleIcon, "CircleAlert");
 export const CircleCheck = make(CheckmarkCircle02Icon, "CircleCheck");
 export const CircleSlash = make(UnavailableIcon, "CircleSlash");
+export const Coins = make(Coins01Icon, "Coins");
 export const Copy = make(Copy01Icon, "Copy");
 export const Download = make(Download04Icon, "Download");
 export const ExternalLink = make(LinkSquare02Icon, "ExternalLink");

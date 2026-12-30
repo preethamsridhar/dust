@@ -37,6 +37,13 @@ describe("applyEvents", () => {
     expect(after.runs.c).toEqual({ running: true, done: 1, total: 2 });
   });
 
+  it("keeps what a run has spent so far, and drops it when a run spends nothing", () => {
+    const s = applyEvents(snap(), [{ type: "run", columnId: "c", done: 3, total: 9, running: true, runId: "run_1", credits: 2, byProvider: { hunter: 2 } }]);
+    expect(s.runs.c).toEqual({ running: true, done: 3, total: 9, credits: 2, byProvider: { hunter: 2 } });
+    const free = applyEvents(snap(), [{ type: "run", columnId: "c", done: 1, total: 9, running: true, runId: "run_2", credits: 0 }]);
+    expect(free.runs.c).toEqual({ running: true, done: 1, total: 9 });
+  });
+
   it("ignores reload events (the app refetches instead)", () => {
     const s = snap();
     const out = applyEvents(s, [{ type: "reload", reason: "column added" }]);

@@ -410,7 +410,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] Push rows to Salesforce as leads, contacts or accounts
 - [x] MCP server, so Claude and coding agents can read and fill tables
 - [x] AI prompt presets and per-cell run history
-- [ ] Credits spent per column and per run
+- [x] Credits spent per column and per run
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

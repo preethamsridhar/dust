@@ -16,7 +16,7 @@ export function applyEvents(snap: Snapshot, events: TableEvent[]): Snapshot {
       const row = rows[i]!;
       rows[i] = { ...row, cells: { ...row.cells, [e.columnId]: e.cell } };
     } else if (e.type === "run") {
-      runs = { ...runs, [e.columnId]: { running: e.running, done: e.done, total: e.total } };
+      runs = { ...runs, [e.columnId]: { running: e.running, done: e.done, total: e.total, ...(e.credits ? { credits: e.credits, byProvider: e.byProvider ?? {} } : {}) } };
     }
     // "reload" needs a fresh snapshot from the server; the caller handles it.
   }

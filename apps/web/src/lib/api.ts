@@ -1,5 +1,5 @@
 import type { HookDeliveryInfo } from "./hook.ts";
-import type { CellRun, Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, SignalItem } from "@dust/core";
+import type { CellRun, Column, ColumnConfig, CrmPushSummary, Recipe, Row, Table, TableCredits, SignalItem } from "@dust/core";
 
 const TOKEN_KEY = "dust.token";
 
@@ -77,6 +77,9 @@ export interface RunStatus {
   running: boolean;
   done: number;
   total: number;
+  /** Provider credits the current run has spent so far. */
+  credits?: number;
+  byProvider?: Record<string, number>;
 }
 
 export interface Snapshot {
@@ -127,6 +130,7 @@ export const api = {
   importCsv: (name: string, csv: string) =>
     request<Table>("POST", `/tables/import?name=${encodeURIComponent(name)}`, undefined, csv),
   table: (id: string) => request<Snapshot>("GET", `/tables/${id}`),
+  credits: (id: string) => request<TableCredits>("GET", `/tables/${id}/credits`),
   renameTable: (id: string, name: string) => request<Table>("PATCH", `/tables/${id}`, { name }),
   deleteTable: (id: string) => request<void>("DELETE", `/tables/${id}`),
 
