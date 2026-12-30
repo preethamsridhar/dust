@@ -73,8 +73,10 @@ type Google struct {
 	BQTables   map[string]*BQTable
 	BQQueries  []string
 	BQDenied   bool
-	bqJobs     map[string]*bqJob
-	bqUploads  map[string][]byte
+	// BQRateLimited answers as BigQuery does when a table is updated too often.
+	BQRateLimited bool
+	bqJobs        map[string]*bqJob
+	bqUploads     map[string][]byte
 }
 
 // Revoke makes every access token given so far invalid, as when Google revokes them early.

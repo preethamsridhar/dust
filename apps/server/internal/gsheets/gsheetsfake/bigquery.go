@@ -75,6 +75,12 @@ func (f *Google) bigquery(w http.ResponseWriter, r *http.Request) {
 		bqError(w, 401, "Request had invalid authentication credentials.")
 		return
 	}
+	if f.BQRateLimited {
+		w.WriteHeader(403)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 403, "message": "Too many table update operations for this table.",
+			"errors": []any{map[string]any{"reason": "rateLimitExceeded"}}}})
+		return
+	}
 	if f.BQDenied {
 		bqError(w, 403, "Access Denied: Project "+Project+": User does not have bigquery.jobs.create permission in project "+Project+".")
 		return

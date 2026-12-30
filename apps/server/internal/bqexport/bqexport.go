@@ -100,8 +100,19 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 
 // apiErr is a BigQuery error answer.
 type apiErr struct {
-	status int
-	msg    string
+	status  int
+	msg     string
+	reasons []string // e.g. rateLimitExceeded, accessDenied
+}
+
+// limited is whether BigQuery is refusing for a rate limit or quota, which no role would fix.
+func (e *apiErr) limited() bool {
+	for _, r := range e.reasons {
+		if r == "rateLimitExceeded" || r == "quotaExceeded" {
+			return true
+		}
+	}
+	return e.status == 429 || strings.Contains(e.msg, "Exceeded rate limits") || strings.Contains(e.msg, "Quota exceeded")
 }
 
 func (e *apiErr) Error() string { return e.msg }
@@ -167,13 +178,20 @@ func (c *Client) send(ctx context.Context, method, u string, body any, contentTy
 			var e struct {
 				Error struct {
 					Message string `json:"message"`
+					Errors  []struct {
+						Reason string `json:"reason"`
+					} `json:"errors"`
 				} `json:"error"`
 			}
 			_ = json.Unmarshal(raw, &e)
 			if e.Error.Message == "" {
 				e.Error.Message = res.Status
 			}
-			return nil, &apiErr{status: res.StatusCode, msg: e.Error.Message}
+			ae := &apiErr{status: res.StatusCode, msg: e.Error.Message}
+			for _, r := range e.Error.Errors {
+				ae.reasons = append(ae.reasons, r.Reason)
+			}
+			return nil, ae
 		}
 		if out != nil && len(raw) > 0 {
 			return res.Header, json.Unmarshal(raw, out)
@@ -189,6 +207,8 @@ func (c *Client) explain(err error) error {
 		return err
 	}
 	switch {
+	case e.limited():
+		return fmt.Errorf("BigQuery is limiting requests right now: try again in a minute (BigQuery said: %s)", e.msg)
 	case e.status == 403 && (strings.Contains(e.msg, "has not been used") || strings.Contains(e.msg, "is disabled")):
 		return errors.New("the BigQuery API is off on the project: enable it (APIs & Services → Library → BigQuery API), wait a minute, then try again")
 	case e.status == 403:

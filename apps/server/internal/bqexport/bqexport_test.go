@@ -102,6 +102,15 @@ func TestExportRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A rate limit is a 403 too, but no role would fix it.
+	g.Mu.Lock()
+	g.BQDenied, g.BQRateLimited = false, true
+	g.Mu.Unlock()
+	if _, err := c.Export(context.Background(), Target{Dataset: "dust", Table: "leads"}, header, nil); err == nil ||
+		!strings.Contains(err.Error(), "BigQuery is limiting requests right now: try again in a minute") || strings.Contains(err.Error(), "roles") {
+		t.Fatal(err)
+	}
+
 	for _, tc := range []struct{ target Target }{{Target{Dataset: "", Table: "x"}}, {Target{Dataset: "a-b", Table: "x"}}, {Target{Dataset: "d", Table: "has space"}}, {Target{Project: "Bad_Project", Dataset: "d", Table: "t"}}} {
 		if err := tc.target.Check(); err == nil {
 			t.Fatal(tc.target)
