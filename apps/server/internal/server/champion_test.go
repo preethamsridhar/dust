@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,4 +188,68 @@ func sameJSON(t *testing.T, what string, got, want any) {
 	if string(g) != string(w) {
 		t.Fatalf("%s: got %s, want %s", what, g, w)
 	}
+}
+
+func TestChampionTrackingReviewed(t *testing.T) {
+	t.Run("moving back to the company the row already shows adds nothing", func(t *testing.T) {
+		e := newChampionEnv(t, map[string]any{})
+		if added, err := e.tracker.Track(e.move(0, "Initech", map[string]string{"company_domain": "initech.example"})); err != nil || !added {
+			t.Fatal(added, err)
+		}
+		// Back to Acme, which her own row still lists as her company.
+		back := e.move(0, "Acme", nil)
+		back.Previous = "Initech"
+		if added, err := e.tracker.Track(back); err != nil || added {
+			t.Fatal("added at her old company again", added, err)
+		}
+		if n := len(e.rowsOf(e.table)); n != 3 {
+			t.Fatal(n)
+		}
+	})
+
+	t.Run("the same move signalled at once is added once", func(t *testing.T) {
+		e := newChampionEnv(t, map[string]any{})
+		in := e.move(0, "Initech", nil)
+		var wg sync.WaitGroup
+		var added atomic.Int32
+		start := time.Now()
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if ok, err := e.tracker.Track(in); err == nil && ok {
+					added.Add(1)
+				}
+			}()
+		}
+		wg.Wait()
+		testutil.Within(t, "8 simultaneous champion checks", time.Since(start), 2*testutil.ColdCall)
+		if added.Load() != 1 || len(e.rowsOf(e.table)) != 3 {
+			t.Fatal(added.Load(), len(e.rowsOf(e.table)))
+		}
+	})
+
+	t.Run("the signal hub adds champions in the background", func(t *testing.T) {
+		e := newChampionEnv(t, map[string]any{})
+		hub := &SignalHub{Store: e.ops.Store, Bus: e.ops.Bus, Settings: e.settings, Champions: e.tracker}
+		start := time.Now()
+		hub.Record(e.move(0, "Initech", nil))
+		testutil.Within(t, "recording a signal", time.Since(start), testutil.ColdCall)
+		hub.Flush()
+		if n := len(e.rowsOf(e.table)); n != 3 {
+			t.Fatal(n)
+		}
+	})
+
+	t.Run("only job-change columns keep the provider's other fields", func(t *testing.T) {
+		got, took := testutil.Fastest(3, func() []bool {
+			return []bool{
+				keepsProviderFields(core.ColumnConfig{Type: "enrich", Recipe: "person_profile", Output: "company_name"}),
+				keepsProviderFields(core.ColumnConfig{Type: "enrich", Recipe: "company_profile", Output: "description"}),
+				keepsProviderFields(core.ColumnConfig{Type: "enrich", Recipe: "person_profile", Output: "title"}),
+			}
+		})
+		testutil.Within(t, "keepsProviderFields", took, time.Millisecond)
+		sameJSON(t, "keeps", got, []bool{true, false, false})
+	})
 }

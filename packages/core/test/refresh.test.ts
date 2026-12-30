@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REFRESH_EVERY, SIGNAL_PRESETS, buildSignal, isDue, tracksChampions, mergeRefresh, nextRefreshAt, refreshMs, signalFires } from "../src/refresh.ts";
+import { REFRESH_EVERY, SIGNAL_PRESETS, buildSignal, championChoice, isDue, tracksChampions, mergeRefresh, nextRefreshAt, refreshMs, signalFires } from "../src/refresh.ts";
 import { PROVIDERS } from "../src/providers/index.ts";
 import { RECIPES } from "../src/recipes.ts";
 import { fastest } from "./timing.ts";
@@ -135,6 +135,18 @@ describe("champion tracking", () => {
     ]);
     expect(ms).toBeLessThan(2);
     expect(value).toEqual([true, false, false]);
+  });
+
+  it("shows a deleted target table as this table, where the server then adds them", async () => {
+    const { value, ms } = await fastest(() => [
+      championChoice(undefined, "t1", ["t1", "t2"]),
+      championChoice({}, "t1", ["t1", "t2"]),
+      championChoice({ table: "t2" }, "t1", ["t1", "t2"]),
+      championChoice({ table: "gone" }, "t1", ["t1", "t2"]),
+      championChoice({ table: "t1" }, "t1", ["t1"]),
+    ]);
+    expect(ms).toBeLessThan(2);
+    expect(value).toEqual(["", "same", "t2", "same", "same"]);
   });
 
   it("builds the signal rule with the champion target, or without it", async () => {

@@ -28,6 +28,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Champion tracking: someone moving back to the company their row already lists is no longer added again, and the
+  same move signalled twice at once is added once. People who moved are added in the background, so a weekly
+  re-run with many moves isn't held up. Only job-change columns keep the provider's extra fields (the company
+  domain), so other enrichment cells stay small. A champions table deleted since shows as *here* in the column
+  editor, which is where people are then added.
 - A new column's first values sometimes never appeared until the page was reloaded: the table was fetched again
   when the column was added, and values that arrived while that fetch was on its way were overwritten by it. They
   are now replayed onto the fetched table.

@@ -66,6 +66,13 @@ export function tracksChampions(c: { kind: string; recipe?: string; output?: str
   return c.kind === "enrich" && c.recipe === "person_profile" && c.output === "company_name";
 }
 
+/** The editor's "When they move" choice for a saved rule: "" off, "same" this table, or another
+ * table's id. A table since deleted shows as this table, which is where the server adds them. */
+export function championChoice(rule: SignalRule["champions"], tableId: string, tableIds: string[]): string {
+  if (!rule) return "";
+  return rule.table && rule.table !== tableId && tableIds.includes(rule.table) ? rule.table : "same";
+}
+
 /** The signal rule from the column editor's fields. champions is "" (off), "same" (this table)
  * or another table's id; it only applies when a value changes. */
 export function buildSignal(f: { when: string; pct: string; champions: string }): SignalRule | undefined {

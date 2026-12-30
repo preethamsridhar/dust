@@ -1,4 +1,4 @@
-import { AI_PRESETS, buildSignal, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
+import { AI_PRESETS, buildSignal, championChoice, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
 import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";
@@ -113,10 +113,9 @@ export function ColumnDialog({
   const [condition, setCondition] = useState<ConditionDraft>(() => toDraft(cfg && "when" in cfg ? cfg.when : undefined));
   const [signalPct, setSignalPct] = useState(cfg && "signal" in cfg && cfg.signal?.minChangePct ? String(cfg.signal.minChangePct) : "");
   /** Champion tracking: "" off, "same" this table, or another table's id. */
-  const [champions, setChampions] = useState(() => {
-    const c = cfg && "signal" in cfg ? cfg.signal?.champions : undefined;
-    return c ? (c.table && c.table !== tableId ? c.table : "same") : "";
-  });
+  const [champions, setChampions] = useState(() =>
+    championChoice(cfg && "signal" in cfg ? cfg.signal?.champions : undefined, tableId, tables.map((t) => t.id)),
+  );
   /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
   const [pickSignal, setPickSignal] = useState(false);
   const [http, setHttp] = useState<HttpDraft>(() => {

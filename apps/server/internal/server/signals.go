@@ -63,9 +63,14 @@ func (h *SignalHub) Record(in SignalInput) {
 	item := items[0]
 	h.Bus.Emit(in.TableID, Event{Type: "signal", Signal: &item})
 	if h.Champions != nil {
-		if _, err := h.Champions.Track(in); err != nil {
-			log.Printf("champion tracking: %v", err)
-		}
+		// In the background: a weekly re-run with many moves shouldn't wait on each one.
+		h.wg.Add(1)
+		go func() {
+			defer h.wg.Done()
+			if _, err := h.Champions.Track(in); err != nil {
+				log.Printf("champion tracking: %v", err)
+			}
+		}()
 	}
 	target := h.Settings.SignalWebhook()
 	if target == "" {

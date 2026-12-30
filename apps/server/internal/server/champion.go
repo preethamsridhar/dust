@@ -7,6 +7,7 @@ package server
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 )
@@ -14,6 +15,26 @@ import (
 // ChampionTracker adds people who changed jobs at their new company.
 type ChampionTracker struct {
 	Ops *Ops
+
+	mu sync.Mutex
+	// locks hold a target table while a move is checked and added, so the same move signalled
+	// twice at once is added once.
+	locks map[string]*sync.Mutex
+}
+
+func (c *ChampionTracker) lock(tableID string) func() {
+	c.mu.Lock()
+	if c.locks == nil {
+		c.locks = map[string]*sync.Mutex{}
+	}
+	l := c.locks[tableID]
+	if l == nil {
+		l = &sync.Mutex{}
+		c.locks[tableID] = l
+	}
+	c.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 // columnNamed is the first column named one of names (any case), or nil.
@@ -112,7 +133,9 @@ func (c *ChampionTracker) Track(in SignalInput) (bool, error) {
 		return false, nil
 	}
 
-	// Already there: the same LinkedIn profile, or the same name, at the new company.
+	// Already there: the same LinkedIn profile, or the same name, at the new company. That includes
+	// the person's own row, when they move back to the company it lists.
+	defer c.lock(target)()
 	rows, err := st.ListRows(target)
 	if err != nil {
 		return false, err
@@ -125,7 +148,7 @@ func (c *ChampionTracker) Track(in SignalInput) (bool, error) {
 		return ""
 	}
 	for _, r := range rows {
-		if r.ID == in.RowID || !sameText(value(r, "company"), company) {
+		if !sameText(value(r, "company"), company) {
 			continue
 		}
 		if linkedIn != "" && profileKey(value(r, "linkedin")) == profileKey(linkedIn) {
@@ -161,4 +184,18 @@ func (c *ChampionTracker) Track(in SignalInput) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// keepsProviderFields says whether a column's cells keep the provider's other fields: only a
+// job-change column (a person's current company), whose company domain champion tracking uses.
+// Elsewhere they would only weigh down every cell.
+func keepsProviderFields(c core.ColumnConfig) bool {
+	return c.Type == "enrich" && c.Recipe == "person_profile" && c.Output == "company_name"
+}
+
+func keptFields(c core.ColumnConfig, fields map[string]string) map[string]string {
+	if !keepsProviderFields(c) {
+		return nil
+	}
+	return fields
 }
