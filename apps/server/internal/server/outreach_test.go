@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -34,6 +35,12 @@ func (f *fakeOutreach) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if r.URL.Path == "/oauth/token" {
+		// Like a real client, a cancelled request gets no answer, but Outreach may still have rotated the token.
+		if r.Context().Err() != nil {
+			f.refreshOK = "rotated-unseen"
+			w.WriteHeader(599)
+			return
+		}
 		_ = r.ParseForm()
 		f.tokens = append(f.tokens, r.PostForm)
 		ok := r.PostForm.Get("client_id") == "cid" && r.PostForm.Get("client_secret") == "csecret"
@@ -220,6 +227,25 @@ func TestOutreachConnection(t *testing.T) {
 		e.call("GET", "/sending/outreach/campaigns", nil, e.auth()...)
 		if len(e.fake.tokens) != 3 || e.fake.tokens[2].Get("refresh_token") != "refresh-2" {
 			t.Fatal(e.fake.tokens)
+		}
+	})
+
+	t.Run("a refresh finishes even when the request that needed it is cancelled (the old refresh token is spent)", func(t *testing.T) {
+		e := newOutreachEnv(t, "")
+		e.connect(t)
+		*e.clock = e.clock.Add(3 * time.Hour)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		started := time.Now()
+		_, err := e.sender.Outreach().Token(ctx)
+		testutil.Within(t, "a refresh", time.Since(started), testutil.ColdCall)
+		if err != nil || len(e.fake.tokens) != 2 {
+			t.Fatal(err, e.fake.tokens)
+		}
+		// The rotated refresh token was kept: the next refresh uses it.
+		*e.clock = e.clock.Add(3 * time.Hour)
+		if _, err := e.sender.Outreach().Token(context.Background()); err != nil || e.fake.tokens[2].Get("refresh_token") != "refresh-2" {
+			t.Fatal(err, e.fake.tokens)
 		}
 	})
 

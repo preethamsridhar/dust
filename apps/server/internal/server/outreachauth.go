@@ -138,8 +138,12 @@ func (o *OutreachAuth) Finish(ctx context.Context, state, code string) error {
 	return o.save(t)
 }
 
-// token asks Outreach's token endpoint; a refused grant is errOutreachExpired.
+// token asks Outreach's token endpoint; a refused grant is errOutreachExpired. It finishes even if
+// the caller gives up: Outreach replaces the refresh token as it answers, so an answer dropped half
+// way would leave only a spent one.
 func (o *OutreachAuth) token(ctx context.Context, form url.Values) (outreachTokens, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	res, err := core.GetJSON(ctx, o.PC(), core.Request{Method: "POST", URL: OutreachTokenURL,
 		Header: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, RawBody: form.Encode()}, 400, 401)
 	if err != nil {
