@@ -360,6 +360,17 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
 		tableProp+`, "url": {"type": "string", "description": "The Google Sheet's link; default: where the table was last exported"},
 		"tab": {"type": "string", "maxLength": 100, "description": "The tab to write; default: the last export's, else the table's name"}`, m.exportToGoogleSheet)
+	add("save_column", "Save a column for other tables",
+		"Saves a column (enrichment, AI, HTTP, formula or lookup) as a reusable building block, under name (default: its own; the same name replaces an earlier one). The columns it reads are kept by name; add_saved_column adds it to another table.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), IdempotentHint: true, OpenWorldHint: ptrBool(false)},
+		tableProp+`, "column": {"type": "string", "description": "The column to save, by name or id"}, "name": {"type": "string"}`, m.saveColumn)
+	add("list_saved_columns", "List saved columns",
+		"Lists the saved columns: reusable enrichments, AI prompts, HTTP calls, formulas and lookups, each with the columns it needs (by name) in the table it is added to.",
+		readOnly, ``, m.listSavedColumns)
+	add("add_saved_column", "Add a saved column",
+		"Adds a saved column to a table. The columns it needs are found by name; inputs picks a column for any the table has under another name ({\"Domain\": \"Website domain\"}). Adding it doesn't run it: use run_column.",
+		writes, tableProp+`, "saved": {"type": "string", "description": "The saved column, by name or id"}, "name": {"type": "string", "description": "The new column's name (default: the saved name)"},
+		"inputs": {"type": "object", "description": "Needed column -> this table's column name", "additionalProperties": {"type": "string"}}`, m.addSavedColumn)
 	add("run_column", "Run a column",
 		"Runs an enrichment, ai or http column: on empty cells (default), on every row (all), or only on failed cells (errors), optionally just for some row ids. Waits up to wait_seconds for it to finish and reports how many cells are filled, empty or failed, with a few example errors and the provider credits the run spent. This calls outside services and can spend the user's provider credits: confirm with the user before running many rows.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
@@ -1413,4 +1424,49 @@ func (m *mcpTools) mergeDuplicates(a args, _ *core.JNode) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"groups_merged": res.Groups, "rows_removed": res.Removed, "cells_filled": res.Filled, "values_dropped": res.Conflicts}, nil
+}
+
+func (m *mcpTools) saveColumn(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	columns, err := m.ops.Store.ListColumns(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := findColumn(t, a.str("column"), columns)
+	if err != nil {
+		return nil, err
+	}
+	s, err := m.ops.SaveColumn(t.ID, c.ID, a.str("name"))
+	if err != nil {
+		return nil, mcpErr(err)
+	}
+	return map[string]any{"id": s.ID, "name": s.Name, "kind": s.Type, "needs": s.Needs}, nil
+}
+
+func (m *mcpTools) listSavedColumns(a args, _ *core.JNode) (any, error) {
+	out := []map[string]any{}
+	for _, s := range m.ops.SavedColumns() {
+		out = append(out, map[string]any{"id": s.ID, "name": s.Name, "kind": s.Type, "needs": s.Needs})
+	}
+	return map[string]any{"saved_columns": out}, nil
+}
+
+func (m *mcpTools) addSavedColumn(a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	inputs := map[string]string{}
+	for k, v := range a.obj("inputs") {
+		s, _ := v.(string)
+		inputs[k] = s
+	}
+	col, err := m.ops.AddSavedColumn(t.ID, a.str("saved"), a.str("name"), inputs)
+	if err != nil {
+		return nil, mcpErr(err)
+	}
+	return map[string]any{"table": t.Name, "column": col.Name, "id": col.ID, "kind": string(col.Type)}, nil
 }

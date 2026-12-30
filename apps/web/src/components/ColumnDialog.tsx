@@ -1,7 +1,9 @@
 import { AI_PRESETS, buildSignal, championChoice, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
-import { ArrowDown, ArrowUp, Bell, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
+import { ArrowDown, ArrowUp, Bell, Bookmark, Calculator, Globe, Lightbulb, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";
+import { SavedColumnFields } from "./SavedColumnFields.tsx";
+import { matchInputs, savedRequest, type SavedColumn } from "../lib/savedColumns.ts";
 import { api, type Meta } from "../lib/api.ts";
 import { checkCondition, toDraft, type ConditionDraft } from "../lib/condition.ts";
 import { checkScore, toScoreDraft, type ScoreRuleDraft } from "../lib/score.ts";
@@ -118,6 +120,32 @@ export function ColumnDialog({
   );
   /** Picking a ready-made signal (a preset fills in an enrichment or AI column). */
   const [pickSignal, setPickSignal] = useState(false);
+  // A saved column: set up once, added to any table.
+  const [pickSaved, setPickSaved] = useState(false);
+  const [savedList, setSavedList] = useState<SavedColumn[] | null>(null);
+  const [savedChoice, setSavedChoice] = useState<SavedColumn | null>(null);
+  const [savedPicks, setSavedPicks] = useState<Record<string, string>>({});
+  const openSaved = () => {
+    setPickSaved(true);
+    setPickSignal(false);
+    setError("");
+    api.savedColumns().then(setSavedList, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  const chooseSaved = (s: SavedColumn) => {
+    setSavedChoice(s);
+    setSavedPicks(matchInputs(s.needs, others));
+    setError("");
+  };
+  const deleteSaved = (s: SavedColumn) => {
+    api.deleteSavedColumn(s.id).then(
+      () => {
+        setSavedList((l) => (l ?? []).filter((x) => x.id !== s.id));
+        if (savedChoice?.id === s.id) setSavedChoice(null);
+      },
+      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+    );
+  };
+  const runKind = pickSaved ? (savedChoice?.type ?? "text") : kind;
   const [http, setHttp] = useState<HttpDraft>(() => {
     if (cfg?.type !== "http") return EMPTY_HTTP;
     const { type: _t, autoRun: _a, refresh: _r, signal: _s, ...rest } = cfg;
@@ -251,7 +279,22 @@ export function ColumnDialog({
     }
   };
 
+  const addSaved = async () => {
+    if (!savedChoice) return setError("Pick a saved column.");
+    const built = savedRequest(savedChoice, savedPicks, name);
+    if (!built.ok) return setError(built.error);
+    setSaving(true);
+    try {
+      const col = await api.addSavedColumn(tableId, savedChoice.id, { name: built.name, inputs: built.inputs });
+      onSaved(col, runNow && isRunnable(col.type));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setSaving(false);
+    }
+  };
+
   const save = async () => {
+    if (pickSaved) return addSaved();
     setError("");
     if (kind === "enrich" && !providers.some((p) => p.enabled)) return setError("Turn on at least one provider.");
     if (isRunnable(kind) && "error" in checked) return setError(checked.error);
@@ -284,14 +327,14 @@ export function ColumnDialog({
       onClose={onClose}
       footer={
         <>
-          {isRunnable(kind) && (
+          {isRunnable(runKind) && (
             <label className="mr-auto flex items-center gap-2 text-sm text-stone-600">
               <input type="checkbox" checked={runNow} onChange={(e) => setRunNow(e.target.checked)} />
               Run on empty rows after saving
             </label>
           )}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={saving || pickSignal}>
+          <Button variant="primary" onClick={save} disabled={saving || pickSignal || (pickSaved && !savedChoice)}>
             {existing ? "Save" : "Add column"}
           </Button>
         </>
@@ -301,13 +344,19 @@ export function ColumnDialog({
 
       {!existing && (
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {[...KINDS, { kind: "signal" as const, label: "Signal", icon: Bell, blurb: "Ready-made: job changes, growth, funding, news." }].map(({ kind: k, label, icon: Icon, blurb }) => (
+          {[
+            ...KINDS,
+            { kind: "signal" as const, label: "Signal", icon: Bell, blurb: "Ready-made: job changes, growth, funding, news." },
+            { kind: "saved" as const, label: "Saved", icon: Bookmark, blurb: "A column you saved, from any table." },
+          ].map(({ kind: k, label, icon: Icon, blurb }) => (
             <button
               key={k}
-              onClick={() => (k === "signal" ? setPickSignal(true) : (setPickSignal(false), setKind(k)))}
+              onClick={() =>
+                k === "saved" ? openSaved() : k === "signal" ? (setPickSaved(false), setPickSignal(true)) : (setPickSaved(false), setPickSignal(false), setKind(k))
+              }
               className={cx(
                 "rounded-lg border p-2.5 text-left transition-colors",
-                (k === "signal" ? pickSignal : !pickSignal && kind === k) ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400",
+                (k === "saved" ? pickSaved : k === "signal" ? pickSignal : !pickSignal && !pickSaved && kind === k) ? "border-stone-900 bg-stone-50 ring-1 ring-stone-900" : "border-stone-200 hover:border-stone-400",
               )}
             >
               <Icon size={16} className="mb-1 text-accent" />
@@ -318,7 +367,22 @@ export function ColumnDialog({
         </div>
       )}
 
-      {pickSignal ? (
+      {pickSaved ? (
+        <>
+          <Field label="Column name">
+            <input className={inputClass} value={name} placeholder={savedChoice?.name ?? ""} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <SavedColumnFields
+            saved={savedList}
+            columns={others}
+            choice={savedChoice}
+            picks={savedPicks}
+            onChoose={chooseSaved}
+            onPick={(n, v) => (setSavedPicks((p) => ({ ...p, [n]: v })), setError(""))}
+            onDelete={deleteSaved}
+          />
+        </>
+      ) : pickSignal ? (
         <div>
           <p className="mb-2 text-sm text-stone-600">
             A signal is a column that re-runs on a schedule and alerts you when its value changes the way you care about. Pick one; you can adjust everything on the next step.

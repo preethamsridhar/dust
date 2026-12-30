@@ -1,6 +1,7 @@
 import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
 import type { Campaign, LeadField, Mailbox, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
+import type { SavedColumn } from "./savedColumns.ts";
 import type { FindCounts, FindProvider, FindRequest } from "./find.ts";
 import type { FormulaSuggestion } from "./formulaHelper.ts";
 import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
@@ -182,6 +183,11 @@ export const api = {
   findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
   sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
   campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),
+  savedColumns: () => request<SavedColumn[]>("GET", "/saved-columns"),
+  saveColumn: (tableId: string, columnId: string, name?: string) => request<SavedColumn>("POST", `/tables/${tableId}/columns/${columnId}/save`, name ? { name } : {}),
+  addSavedColumn: (tableId: string, savedId: string, body: { name: string; inputs: Record<string, string> }) =>
+    request<Column>("POST", `/tables/${tableId}/saved-columns/${savedId}`, body),
+  deleteSavedColumn: (id: string) => request<void>("DELETE", `/saved-columns/${id}`),
   mailboxes: (tool: SendToolId) => request<Mailbox[]>("GET", `/sending/${tool}/mailboxes`),
   outreachStart: () => request<{ url: string }>("POST", "/oauth/outreach/start"),
   outreachDisconnect: () => request<void>("DELETE", "/oauth/outreach"),

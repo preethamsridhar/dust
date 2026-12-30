@@ -920,6 +920,47 @@ const outreach: Scene = {
   },
 };
 
+const savedColumns: Scene = {
+  name: "saved-columns",
+  async play(page) {
+    const q1 = await importTable("Q1 VPs", [
+      ["First name", "Last name", "Title", "Employees", "Website", "Email"],
+      ["Ada", "Lovelace", "VP Sales", "1200", "acme.example", "ada@acme.example"],
+      ["Alan", "Turing", "Engineer", "40", "initech.example", ""],
+    ]);
+    await addDomainAndScore(q1.id);
+    const q2 = await importTable("Inbound leads", [
+      ["First name", "Last name", "Job title", "Employees", "Email"],
+      ["Grace", "Hopper", "VP Engineering", "800", "grace@globex.example"],
+      ["Katherine", "Johnson", "Head of Ops", "300", ""],
+      ["Hedy", "Lamarr", "VP Sales", "2500", "hedy@hooli.example"],
+    ]);
+    await page.goto(`/#/t/${q1.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Q1 VPs" })).toBeVisible();
+    await caption(page, "A lead score you tuned on one table: save it, like a function");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Score column menu" }));
+    await click(page, page.getByRole("menuitem", { name: "Save for other tables" }));
+    await expect(page.getByText("Saved “Score”: add it to any table from Add column → Saved.")).toBeVisible();
+    await pause(page, 1600);
+    await page.goto(`/#/t/${q2.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Inbound leads" })).toBeVisible();
+    await caption(page, "In another table, Add column → Saved");
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Saved/ }));
+    await click(page, dialog.getByRole("radio", { name: /Score/ }));
+    await caption(page, "The columns it reads are found by name; this table calls Title \"Job title\", so pick it");
+    await pause(page, 1600);
+    await dialog.getByLabel("Column for Title").selectOption({ label: "Job title" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(page.getByRole("columnheader", { name: /Score/ })).toBeVisible();
+    await caption(page, "Same rules, scored right away");
+    await pause(page, 3000);
+  },
+};
+
 const champions: Scene = {
   name: "champions",
   async play(page) {
@@ -992,6 +1033,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, outreach, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, champions, crmSync];
 
 

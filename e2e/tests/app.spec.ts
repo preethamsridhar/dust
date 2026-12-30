@@ -1244,6 +1244,51 @@ test("connect Outreach by signing in, then add rows to a sequence from a mailbox
   }
 });
 
+test("save a column and add it to another table, its inputs matched by name or picked", async ({ page }) => {
+  await importCsv(page, "Saved source", "First name,Title,Employees\nAda,VP Sales,1200\n");
+  const src = (await page.evaluate(() => location.hash)).split("/")[2]!;
+  const cols = (await (await page.request.get(`/api/tables/${src}`)).json()).columns as { id: string; name: string }[];
+  const id = (n: string) => cols.find((c) => c.name === n)!.id;
+  expect(
+    (
+      await page.request.post(`/api/tables/${src}/columns`, {
+        data: { name: "Fit score", config: { type: "formula", op: "score", rules: [{ columnId: id("Title"), op: "contains", value: "VP", points: 30 }, { columnId: id("Employees"), op: "greater_than", value: "500", points: 20 }] } },
+      })
+    ).ok(),
+  ).toBe(true);
+  try {
+    await page.reload();
+    await page.getByRole("button", { name: "Fit score column menu" }).click();
+    await page.getByRole("menuitem", { name: "Save for other tables" }).click();
+    await expect(page.getByText("Saved “Fit score”: add it to any table from Add column → Saved.")).toBeVisible();
+
+    await importCsv(page, "Saved target", "First name,Job title,Employees\nGrace,VP Engineering,800\n");
+    await page.getByRole("button", { name: "Add column" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /^Saved/ }).click();
+    await dialog.getByRole("radio", { name: /Fit score/ }).check();
+    await expect(dialog.getByText("Formula · reads Title, Employees")).toBeVisible();
+    // Employees is found by name; Title isn't here.
+    await expect(dialog.getByLabel("Column for Employees").locator("option:checked")).toHaveText("Employees");
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(dialog).toContainText("Pick a column for Title.");
+    await dialog.getByLabel("Column for Title").selectOption({ label: "Job title" });
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(page.getByRole("columnheader", { name: /Fit score/ })).toBeVisible();
+    await expect(cell(page, 1, 3)).toHaveText("50");
+    expect(Date.now() - started, "add click -> scored cell on screen").toBeLessThan(2000);
+
+    // Delete it from the list.
+    await page.getByRole("button", { name: "Add column" }).first().click();
+    await dialog.getByRole("button", { name: /^Saved/ }).click();
+    await dialog.getByRole("button", { name: "Delete saved column Fit score" }).click();
+    await expect(dialog.getByText("No saved columns yet", { exact: false })).toBeVisible();
+  } finally {
+    for (const s of (await (await page.request.get("/api/saved-columns")).json()) as { id: string }[]) await page.request.delete(`/api/saved-columns/${s.id}`);
+  }
+});
+
 test("the sidebar sits on the page with no divider; the table is a rounded panel", async ({ page }) => {
   const started = Date.now();
   await importCsv(page, "Layout", CSV);

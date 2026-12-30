@@ -173,6 +173,19 @@ form; nothing is saved until you add the column. API: `POST /api/tables/{id}/for
 <p align="center"><img alt="Typing &quot;the company domain from their website&quot; and &quot;score VPs at big companies higher&quot;: Claude writes each formula, Dust shows its values on the first rows, the columns are added, and a score explains itself" src="demos/gifs/formula-helper.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/formula-helper.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
+### 📚 Saved columns: set a column up once, use it in every table
+A waterfall you tuned, an AI prompt that writes good openers, an HTTP call to your own API, a lead score: open the
+column's menu and pick **Save for other tables**. In any table, **Add column → Saved** adds it again. The columns
+it reads are found by name; where a table calls them something else (*Job title* rather than *Title*), you pick the
+column, and prompts and templates follow the pick. Everything else comes along: providers, prompt, model, run
+condition, auto-run, schedule and budget. Saving under the same name replaces the saved one; columns already added
+stay as they are. API: `POST /api/tables/{id}/columns/{col}/save`, `GET /api/saved-columns`,
+`POST /api/tables/{id}/saved-columns/{saved} {inputs}`; MCP tools `save_column`, `list_saved_columns` and
+`add_saved_column`.
+
+<p align="center"><img alt="A lead score saved from the Q1 VPs table with Save for other tables; in Inbound leads, Add column, Saved, the score picked, Title mapped to Job title, and every row scored" src="demos/gifs/saved-columns.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/saved-columns.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
 ### 🔭 Find people and companies
 
 No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
@@ -457,6 +470,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `read_rows`, `get_cell` | Rows a page at a time with a simple filter; one cell in full, with its source, confidence, waterfall and recent runs |
 | `create_table`, `write_rows`, `update_cell` | Make a table, add rows or update them by a key column (blanks never clear a value), fix one cell |
 | `list_enrichments`, `add_column` | What can run, which providers have keys and the AI prompt presets; add a formula, enrichment, AI or HTTP column |
+| `save_column`, `list_saved_columns`, `add_saved_column` | Save a column for other tables and add it to any table, the columns it reads found by name or picked |
 | `run_column`, `run_status` | Run a column on empty, all or failed cells, wait for it, and report filled / empty / failed |
 | `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
@@ -602,6 +616,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, and Outreach connected by signing in), matched by email
 - [x] Champion tracking: when someone changes jobs, add them at their new company
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
+- [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

@@ -360,6 +360,10 @@ export function App() {
       },
       onEditColumn: (column) => setColumnDialog({ existing: column }),
       onHideColumn: (column) => setView({ ...view, hidden: [...view.hidden.filter((h) => h !== column.id), column.id] }),
+      onSaveColumn: (column) => {
+        if (!currentId) return;
+        api.saveColumn(currentId, column.id).then((s) => toast(`Saved “${s.name}”: add it to any table from Add column → Saved.`), handle);
+      },
       onBudget: (column) => setBudgetFor(column),
       onPromptHistory: (column) => setPromptFor(column),
       onDeleteColumn: (column) => {

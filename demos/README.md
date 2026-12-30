@@ -44,8 +44,9 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 18 | [Find people and companies: build a list from scratch](#18-find-people-and-companies) | ✅ Recorded |
 | 19 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#19-add-leads-to-a-campaign) | ✅ Recorded |
 | 20 | [Connect Outreach by signing in and add leads to a sequence](#20-add-leads-to-an-outreach-sequence) | ✅ Recorded |
-| 21 | [Champion tracking: follow past buyers to their new company](#21-champion-tracking) | ✅ Recorded |
-| 22 | [Keep a table and HubSpot in sync on a schedule](#22-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 21 | [Saved columns: reuse a lead score in another table](#21-saved-columns) | ✅ Recorded |
+| 22 | [Champion tracking: follow past buyers to their new company](#22-champion-tracking) | ✅ Recorded |
+| 23 | [Keep a table and HubSpot in sync on a schedule](#23-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -227,7 +228,17 @@ already in the sequence and is left alone.
 
 [Full-quality video](videos/outreach.webm)
 
-## 21. Champion tracking
+## 21. Saved columns
+
+A lead score tuned on one table is saved from its column menu. In another table, *Add column → Saved* adds it:
+Employees and Email are found by name, and Title is picked as this table's *Job title*. Every row is scored at
+once.
+
+<img alt="A lead score saved from the Q1 VPs table with Save for other tables; in Inbound leads, Add column, Saved, the score picked, Title mapped to Job title, and every row scored" src="gifs/saved-columns.gif" width="860">
+
+[Full-quality video](videos/saved-columns.webm)
+
+## 22. Champion tracking
 
 A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
 that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
@@ -237,7 +248,7 @@ old work email left behind, ready for an email waterfall to find the new one.
 
 [Full-quality video](videos/champions.webm)
 
-## 22. Keep in sync with a CRM
+## 23. Keep in sync with a CRM
 
 A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
 contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.

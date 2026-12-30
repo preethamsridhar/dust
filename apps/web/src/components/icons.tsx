@@ -5,6 +5,7 @@
  */
 import {
   Add01Icon,
+  Bookmark02Icon,
   Alert02Icon,
   AlertCircleIcon,
   ArrowDown01Icon,
@@ -101,6 +102,7 @@ export const CircleCheck = make(CheckmarkCircle02Icon, "CircleCheck");
 export const CircleSlash = make(UnavailableIcon, "CircleSlash");
 export const Coins = make(Coins01Icon, "Coins");
 export const Copy = make(Copy01Icon, "Copy");
+export const Bookmark = make(Bookmark02Icon, "Bookmark");
 export const Database = make(Database01Icon, "Database");
 export const LinkIcon = make(Link02Icon, "Link");
 export const Eye = make(ViewIcon, "Eye");

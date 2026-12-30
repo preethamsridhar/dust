@@ -103,6 +103,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Saved columns**, reusable building blocks: *Save for other tables* in a column's menu keeps an enrichment,
+  AI, HTTP, formula or lookup column, and *Add column → Saved* adds it to any table. The columns it reads are kept by
+  name and matched by name in the new table, or picked when the table calls them something else (prompts and
+  templates follow the pick); everything else about the column comes along. API `POST
+  /api/tables/{id}/columns/{col}/save`, `GET /api/saved-columns`, `POST /api/tables/{id}/saved-columns/{saved}`,
+  `DELETE /api/saved-columns/{id}`; MCP tools `save_column`, `list_saved_columns` and `add_saved_column`.
 - **Outreach**: *Send → Add to a campaign* adds rows to an Outreach sequence, sent from the mailbox you pick.
   Outreach has no API keys, so it is connected by signing in: register an app in Outreach's developer portal with
   the redirect URI Settings shows, add its client ID and secret (or `OUTREACH_CLIENT_ID` and
