@@ -456,6 +456,56 @@ const signals: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, formulaHelper, googleSheets, cli, mcp];
+const runConditions: Scene = {
+  name: "run-conditions",
+  async play(page) {
+    const table = await importTable("Targets", PEOPLE.slice(0, -1));
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: ids.Website } });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Targets" })).toBeVisible();
+    await caption(page, "Spend credits only where it counts");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+    await dialog.getByLabel("Column name").fill("Work email");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+    await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+    await caption(page, "A run condition: only companies with more than 500 employees");
+    const condition = dialog.getByRole("group", { name: "Run condition" });
+    await click(page, condition.getByRole("button", { name: "Add a condition" }));
+    await condition.getByLabel("Rule 1 column").selectOption({ label: "Employees" });
+    await condition.getByLabel("Rule 1 test").selectOption("greater_than");
+    await type(page, condition.getByLabel("Rule 1 value"), "500");
+    await dialog.getByLabel("Run on empty rows after saving").uncheck();
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(page.getByLabel("runs only on some rows")).toHaveAttribute("title", "Runs only where Employees > 500");
+
+    await caption(page, "And a credit budget: the column stops before it spends more");
+    const menu = page.getByRole("button", { name: "Work email column menu" });
+    await click(page, menu);
+    await click(page, page.getByRole("menuitem", { name: "Credit budget" }));
+    const budget = page.getByRole("dialog", { name: "Credit budget for Work email" });
+    await type(page, budget.getByLabel("Most credits this column may spend"), "2");
+    await click(page, budget.getByRole("button", { name: "Save" }));
+    await expect(budget).toBeHidden();
+
+    await caption(page, "Run it: the small companies are skipped for free, and the budget caps the rest");
+    await click(page, page.getByRole("button", { name: "Run Work email" }));
+    await expect(page.getByText(/skipped by the run condition/).first()).toBeVisible();
+    await expect(cell(page, 2, 6)).toHaveText("—");
+    await expect(cell(page, 4, 6)).toHaveText("—");
+    await pause(page, 2500);
+    await click(page, menu);
+    await expect(page.getByRole("menu")).toContainText("2 of 2 credits spent");
+    await pause(page, 2600);
+    await page.keyboard.press("Escape");
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, formulaHelper, googleSheets, cli, mcp];
 
 

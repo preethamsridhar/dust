@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -85,7 +85,11 @@ A column that re-runs daily, and a signal that fires when a re-run finds a chang
 ## 6. Run conditions and credit budgets
 
 A column that only runs on the rows that match its rules, and a credit budget that stops a run before it
-overspends. *Recording coming next.*
+overspends.
+
+<img alt="A work email waterfall that runs only where Employees is over 500, with a 2-credit budget; the run skips the small companies and stops at its budget, saying so" src="gifs/run-conditions.gif" width="860">
+
+[Full-quality video](videos/run-conditions.webm)
 
 ## 7. Lookup columns
 
