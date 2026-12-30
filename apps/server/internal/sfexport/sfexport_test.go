@@ -268,3 +268,33 @@ func TestTokenIsReused(t *testing.T) {
 		t.Fatal("signed a new token for every request")
 	}
 }
+
+func TestExportRetriesWhatSnowflakeAsksToRetry(t *testing.T) {
+	f := sffake.New(t)
+	f.Unavailable = 2
+	c := client(t, f)
+	c.RetryAfter = time.Millisecond
+	started := time.Now()
+	res, err := c.Export(context.Background(), Target{Schema: "DUST", Table: "LEADS"}, []pgexport.Column{{Key: "a", Name: "Email"}},
+		[]pgexport.Row{{ID: "r1", Values: []*string{s("ada@acme.example")}}})
+	testutil.Within(t, "an export that rides out two 503s", time.Since(started), testutil.ColdCall)
+	if err != nil || res.Inserted != 1 {
+		t.Fatal(res, err)
+	}
+	f.Mu.Lock()
+	q := f.Queries[:3]
+	f.Mu.Unlock()
+	// The same request id each time, marked as a retry after the first, so Snowflake runs it once.
+	if !strings.HasPrefix(q[0], "requestId=") || strings.Contains(q[0], "retry") || q[1] != q[0]+"&retry=true" || q[2] != q[1] {
+		t.Fatal(q)
+	}
+
+	// Still unavailable after the retries: it says so.
+	f.Mu.Lock()
+	f.Unavailable = 10
+	f.Mu.Unlock()
+	_, err = c.Export(context.Background(), Target{Schema: "DUST", Table: "LEADS"}, []pgexport.Column{{Key: "a", Name: "Email"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "Snowflake is unavailable right now: try again in a minute") {
+		t.Fatal(err)
+	}
+}

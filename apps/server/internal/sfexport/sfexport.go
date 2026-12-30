@@ -63,6 +63,9 @@ type Client struct {
 	PollEvery time.Duration
 	// ChunkBytes is about how much row data each load statement carries (default 4 MiB).
 	ChunkBytes int
+	// RetryAfter is the first wait before sending again a request Snowflake answered 429 or 5xx
+	// (default 1 s, doubling; three tries in all).
+	RetryAfter time.Duration
 
 	mu       sync.Mutex
 	tok      string
@@ -116,6 +119,41 @@ type apiErr struct {
 }
 
 func (e *apiErr) Error() string { return e.msg }
+
+// transient is a refusal Snowflake asks clients to retry.
+func (e *apiErr) transient() bool {
+	return e.status == 429 || e.status == 500 || e.status == 502 || e.status == 503 || e.status == 504
+}
+
+// retrying sends a request up to three times while Snowflake answers 429 or 5xx. try gets the attempt
+// number, from 0.
+func (c *Client) retrying(ctx context.Context, try func(attempt int) (int, *resultSet, error)) (int, *resultSet, error) {
+	wait := c.RetryAfter
+	if wait <= 0 {
+		wait = time.Second
+	}
+	for attempt := 0; ; attempt++ {
+		status, rs, err := try(attempt)
+		var e *apiErr
+		if attempt == 2 || !errors.As(err, &e) || !e.transient() {
+			return status, rs, err
+		}
+		select {
+		case <-ctx.Done():
+			return 0, nil, ctx.Err()
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// newRequestID is a random UUID: sent again with retry=true, Snowflake runs the statement only once.
+func newRequestID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
 
 type resultSet struct {
 	Code             string      `json:"code"`
@@ -202,7 +240,14 @@ func (c *Client) run(ctx context.Context, sql string, count int, binds ...string
 	if count > 1 {
 		body["parameters"] = map[string]string{"MULTI_STATEMENT_COUNT": strconv.Itoa(count)}
 	}
-	status, rs, err := c.request(ctx, "POST", "/api/v2/statements", body)
+	id := newRequestID()
+	status, rs, err := c.retrying(ctx, func(attempt int) (int, *resultSet, error) {
+		path := "/api/v2/statements?requestId=" + id
+		if attempt > 0 {
+			path += "&retry=true"
+		}
+		return c.request(ctx, "POST", path, body)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +259,18 @@ func (c *Client) run(ctx context.Context, sql string, count int, binds ...string
 
 // result is the result set of a statement that has run (or is running).
 func (c *Client) result(ctx context.Context, handle string) (*resultSet, error) {
-	status, rs, err := c.request(ctx, "GET", "/api/v2/statements/"+url.PathEscape(handle), nil)
+	status, rs, err := c.status(ctx, handle)
 	if err != nil || status == 200 {
 		return rs, err
 	}
 	return c.wait(ctx, handle)
+}
+
+// status asks how a statement is doing (asking runs nothing, so it is always safe to ask again).
+func (c *Client) status(ctx context.Context, handle string) (int, *resultSet, error) {
+	return c.retrying(ctx, func(int) (int, *resultSet, error) {
+		return c.request(ctx, "GET", "/api/v2/statements/"+url.PathEscape(handle), nil)
+	})
 }
 
 func (c *Client) wait(ctx context.Context, handle string) (*resultSet, error) {
@@ -235,7 +287,7 @@ func (c *Client) wait(ctx context.Context, handle string) (*resultSet, error) {
 			return nil, ctx.Err()
 		case <-time.After(delay):
 		}
-		status, rs, err := c.request(ctx, "GET", "/api/v2/statements/"+url.PathEscape(handle), nil)
+		status, rs, err := c.status(ctx, handle)
 		if err != nil || status == 200 {
 			return rs, err
 		}
@@ -256,6 +308,8 @@ func (c *Client) explain(err error) error {
 			sqlUser(c.Conn.User), PublicKey(c.Key), Fingerprint(c.Key), e.msg)
 	case e.status == 429:
 		return errors.New("Snowflake is limiting requests right now: try again in a minute")
+	case e.transient():
+		return fmt.Errorf("Snowflake is unavailable right now: try again in a minute (%s)", e.msg)
 	case strings.Contains(lower, "no active warehouse"):
 		return fmt.Errorf("Snowflake has no warehouse to run the export on: add ?warehouse=NAME to the Snowflake connection, or give %s a default warehouse", strings.ToUpper(c.Conn.User))
 	case strings.Contains(lower, "insufficient privileges") || strings.Contains(lower, "does not exist or not authorized"):

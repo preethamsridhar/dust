@@ -49,6 +49,10 @@ type Snowflake struct {
 	Denied bool
 	// NoWarehouse answers DML as Snowflake does when the user has no default warehouse.
 	NoWarehouse bool
+	// Unavailable answers the next that many statement requests 503, as a busy service does.
+	Unavailable int
+	// Queries is the query string of every statement request, in order.
+	Queries []string
 
 	key     *rsa.PrivateKey
 	results map[string]result
@@ -118,6 +122,12 @@ func (f *Snowflake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(res.Status, res.Body)
 	case r.Method == "POST" && r.URL.Path == "/api/v2/statements":
+		f.Queries = append(f.Queries, r.URL.RawQuery)
+		if f.Unavailable > 0 {
+			f.Unavailable--
+			reply(503, map[string]any{"code": "390400", "message": "Service unavailable"})
+			return
+		}
 		var body struct {
 			Statement  string                                  `json:"statement"`
 			Database   string                                  `json:"database"`
