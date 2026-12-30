@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/crm"
 	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
 
@@ -156,4 +158,68 @@ func TestCrmSync(t *testing.T) {
 			t.Fatal("ran after being turned off")
 		}
 	})
+}
+
+func TestCrmSyncReviewed(t *testing.T) {
+	setup := func(t *testing.T, contacts int) (*crmEnv, string) {
+		e := newCrmEnv(t, hubspotEnv())
+		e.hubspot.seedContacts(contacts)
+		id := e.importContacts()
+		if res := e.call("PUT", "/tables/"+id+"/crm-sync", map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "pull": true}); res.status != 200 {
+			t.Fatal(res.status, res.text)
+		}
+		return e, id
+	}
+
+	t.Run("a pull reads past the import's 10,000, and says when it couldn't read everything", func(t *testing.T) {
+		e, id := setup(t, 3)
+		e.sync.MaxRecords = 4
+		e.hubspot.addContact("a@acme.example", "A", "CTO")
+		e.hubspot.addContact("b@acme.example", "B", "CTO")
+		start := time.Now()
+		run := e.call("POST", "/tables/"+id+"/crm-sync/run", nil)
+		testutil.Within(t, "a capped pull", time.Since(start), 2*testutil.ColdCall)
+		expectMatch(t, "capped", path(run.json, "last"), map[string]any{"status": "done", "added": 1,
+			"summary": "Pulled 1 new HubSpot contact. Only the first 4 HubSpot contacts were read: the table can't hold more rows."})
+	})
+
+	t.Run("updating rows near the row limit isn't refused", func(t *testing.T) {
+		e, id := setup(t, 3)
+		e.sync.MaxRecords = 3
+		e.hubspot.setTitle("person0@acme.example", "CTO")
+		run := e.call("POST", "/tables/"+id+"/crm-sync/run", nil)
+		expectMatch(t, "updated", path(run.json, "last"), map[string]any{"status": "done", "updated": 1})
+	})
+
+	t.Run("runs from Sync now and from the schedule are told apart", func(t *testing.T) {
+		e, id := setup(t, 1)
+		run := e.call("POST", "/tables/"+id+"/crm-sync/run", nil)
+		expectMatch(t, "now", path(run.json, "last"), map[string]any{"trigger": "now"})
+		e.advance(25 * time.Hour)
+		e.sync.Tick()
+		e.sync.Wait()
+		expectMatch(t, "scheduled", path(e.call("GET", "/tables/"+id+"/crm-sync", nil).json, "last"), map[string]any{"trigger": "schedule"})
+	})
+
+	t.Run("deleting the table removes its sync", func(t *testing.T) {
+		e, id := setup(t, 1)
+		if res := e.call("DELETE", "/tables/"+id, nil); res.status != 204 {
+			t.Fatal(res.status, res.text)
+		}
+		if v := e.store.GetSetting(syncKey(id)); v != "" {
+			t.Fatal(v)
+		}
+	})
+}
+
+func TestSyncPairsSkipAmbiguousLabels(t *testing.T) {
+	props := []crm.Property{{Name: "company", Label: "Company Name"}, {Name: "custom_co", Label: "Company Name"}, {Name: "email", Label: "Email"}}
+	cols := []core.Column{{ID: "c1", Name: "Company Name", Config: core.ColumnConfig{Type: "text"}}, {ID: "c2", Name: "Email", Config: core.ColumnConfig{Type: "text"}}, {ID: "id", Name: "HubSpot contact ID", Config: core.ColumnConfig{Type: "text"}}}
+	got, took := testutil.Fastest(3, func() map[string]string { return syncPairs(props, cols, "id") })
+	testutil.Within(t, "pairing fields with columns", took, time.Millisecond)
+	// Two fields share the label: neither is guessed at.
+	expectMatch(t, "pairs", got, map[string]any{"email": "c2"})
+	if len(got) != 1 {
+		t.Fatal(got)
+	}
 }

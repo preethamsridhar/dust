@@ -26,6 +26,7 @@ import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
+import { syncToast } from "./lib/crmsync.ts";
 import { applyEvents, LiveSnapshot } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
@@ -232,8 +233,9 @@ export function App() {
           continue;
         }
         // A scheduled sync says what it did; one run from the dialog shows there.
-        if (e.type === "crm_sync" && e.crmSync.last) {
-          toastRef.current(e.crmSync.last.summary, e.crmSync.last.status === "failed" ? "error" : undefined);
+        if (e.type === "crm_sync") {
+          const t = syncToast(e.crmSync);
+          if (t) toastRef.current(t.text, t.error ? "error" : undefined);
           continue;
         }
         if (e.type === "send" && e.send.status !== "running") {

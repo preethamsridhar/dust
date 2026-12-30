@@ -89,3 +89,33 @@ type testErr struct{}
 func (testErr) Error() string { return "rolled back" }
 
 var errTest = testErr{}
+
+func TestOpenTunesWrites(t *testing.T) {
+	start := time.Now()
+	s, err := Open(filepath.Join(t.TempDir(), "dust.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	testutil.Within(t, "opening a database", time.Since(start), testutil.ColdCall)
+	var journal string
+	var syncMode int
+	if err := s.q.QueryRowContext(bg, "PRAGMA journal_mode").Scan(&journal); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.q.QueryRowContext(bg, "PRAGMA synchronous").Scan(&syncMode); err != nil {
+		t.Fatal(err)
+	}
+	// WAL with synchronous=NORMAL: a commit doesn't wait on the disk, and the database still can't
+	// be corrupted; a power cut (not a crash) can lose the last commits.
+	if journal != "wal" || syncMode != 1 {
+		t.Fatalf("journal_mode=%s synchronous=%d", journal, syncMode)
+	}
+	tbl, _ := s.CreateTable("Leads")
+	col, _ := s.AddColumn(tbl.ID, "Email", core.ColumnConfig{Type: "text"})
+	_, took := testutil.Fastest(3, func() error {
+		_, err := s.AddRows(tbl.ID, []map[string]core.Cell{{col.ID: core.Text("a@acme.example")}})
+		return err
+	})
+	testutil.Within(t, "one committed row", took, 5*time.Millisecond)
+}

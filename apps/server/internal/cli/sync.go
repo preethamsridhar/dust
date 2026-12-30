@@ -78,8 +78,31 @@ func (c *client) sync(args []string, out io.Writer) error {
 		return nil
 	}
 	var s *crmSync
-	if *crmID != "" || *object != "" || *every != "" || *pull || *push {
-		payload, _ := json.Marshal(map[string]any{"crm": *crmID, "object": *object, "every": *every, "pull": *pull, "push": *push})
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["crm"] || given["object"] || given["every"] || given["pull"] || given["push"] {
+		// Settings left out keep what the table syncs with now.
+		var cur *crmSync
+		if err := c.getJSON(base, &cur); err != nil {
+			return err
+		}
+		if cur == nil {
+			cur = &crmSync{}
+		}
+		pick := func(name, v, saved string) string {
+			if given[name] {
+				return v
+			}
+			return saved
+		}
+		pickBool := func(name string, v, saved bool) bool {
+			if given[name] {
+				return v
+			}
+			return saved
+		}
+		payload, _ := json.Marshal(map[string]any{"crm": pick("crm", *crmID, cur.CRM), "object": pick("object", *object, cur.Object),
+			"every": pick("every", *every, cur.Every), "pull": pickBool("pull", *pull, cur.Pull), "push": pickBool("push", *push, cur.Push)})
 		b, err := c.do("PUT", base, "application/json", bytes.NewReader(payload))
 		if err != nil {
 			return err

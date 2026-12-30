@@ -251,7 +251,9 @@ func Open(path string) (*Store, error) {
 		}
 		dsn = "file:" + filepath.ToSlash(path)
 	}
-	db, err := sql.Open("sqlite", dsn+"?_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL")
+	// WAL with synchronous=NORMAL: commits don't wait on the disk, and the database can't be
+	// corrupted; only a power cut (not a crash) can lose the last few commits.
+	db, err := sql.Open("sqlite", dsn+"?_busy_timeout=5000&_foreign_keys=1&_journal_mode=WAL&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, err
 	}
@@ -394,8 +396,8 @@ func (s *Store) DeleteTable(id string) error {
 		if _, err := tx.exec("DELETE FROM tables WHERE id = ?", id); err != nil {
 			return err
 		}
-		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?, ?)",
-			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "sheets_export:"+id)
+		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?, ?, ?, ?)",
+			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "sheets_export:"+id, "crm_sync:"+id, "send:"+id)
 		return err
 	})
 }

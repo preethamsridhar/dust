@@ -47,6 +47,10 @@ type CrmSyncRun struct {
 	PushID  string `json:"pushId,omitempty"`
 	Pushing int    `json:"pushing,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Capped is how many records a pull read when the CRM had more than the table can hold.
+	Capped int `json:"capped,omitempty"`
+	// Trigger is what started the run: "now" (Sync now) or "schedule".
+	Trigger string `json:"trigger"`
 	Summary string `json:"summary"`
 }
 
@@ -60,6 +64,8 @@ type CrmSyncer struct {
 	Now func() time.Time
 	// Interval is how often to look for due syncs (default a minute).
 	Interval time.Duration
+	// MaxRecords caps the records a pull reads and the rows it lets a table reach (default MaxRows).
+	MaxRecords int
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -187,7 +193,7 @@ func (s *CrmSyncer) Tick() []string {
 		if err == nil && now.Before(next) {
 			continue
 		}
-		if s.start(t.ID, false) {
+		if s.start(t.ID, false, "schedule") {
 			started = append(started, t.ID)
 		}
 	}
@@ -199,14 +205,14 @@ func (s *CrmSyncer) RunNow(tableID string) (*CrmSync, error) {
 	if s.Get(tableID) == nil {
 		return nil, httpErr(404, "This table has no CRM sync.")
 	}
-	if !s.start(tableID, true) {
+	if !s.start(tableID, true, "now") {
 		return nil, httpErr(409, "A sync is already running for this table.")
 	}
 	return s.Get(tableID), nil
 }
 
 // start runs a sync unless one is running for the table; wait runs it before returning.
-func (s *CrmSyncer) start(tableID string, wait bool) bool {
+func (s *CrmSyncer) start(tableID string, wait bool, trigger string) bool {
 	base := s.baseContext()
 	s.mu.Lock()
 	if s.running == nil {
@@ -226,7 +232,7 @@ func (s *CrmSyncer) start(tableID string, wait bool) bool {
 			delete(s.running, tableID)
 			s.mu.Unlock()
 		}()
-		s.run(base, tableID)
+		s.run(base, tableID, trigger)
 	}
 	if wait {
 		run()
@@ -236,14 +242,21 @@ func (s *CrmSyncer) start(tableID string, wait bool) bool {
 	return true
 }
 
-func (s *CrmSyncer) run(base context.Context, tableID string) {
+func (s *CrmSyncer) maxRecords() int {
+	if s.MaxRecords > 0 {
+		return s.MaxRecords
+	}
+	return MaxRows
+}
+
+func (s *CrmSyncer) run(base context.Context, tableID, trigger string) {
 	c := s.Get(tableID)
 	if c == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(base, CrmSyncTimeout)
 	defer cancel()
-	last := &CrmSyncRun{At: s.now().Format(time.RFC3339), Status: "done"}
+	last := &CrmSyncRun{At: s.now().Format(time.RFC3339), Status: "done", Trigger: trigger}
 	err := func() (err error) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -251,7 +264,7 @@ func (s *CrmSyncer) run(base context.Context, tableID string) {
 			}
 		}()
 		if c.Pull {
-			if last.Added, last.Updated, err = s.pull(ctx, tableID, *c); err != nil {
+			if last.Added, last.Updated, last.Capped, err = s.pull(ctx, tableID, *c); err != nil {
 				return err
 			}
 		}
@@ -284,45 +297,53 @@ func (s *CrmSyncer) run(base context.Context, tableID string) {
 }
 
 // pull upserts the CRM's new and changed records into the table, matched by record ID.
-func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added, updated int, err error) {
+// It reads as many records as the table can hold, not the import's first 10,000, so new records
+// (which list last) still come in on a large account; capped says when there were more.
+func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added, updated, capped int, err error) {
 	k, err := s.CRM.kind(c.CRM)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	cols, err := s.Store.ListColumns(tableID)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	idCol := columnNamed(cols, []string{k.idColumn[c.Object]})
 	if idCol == nil {
-		return 0, 0, fmt.Errorf("the %s column is gone: pull needs it to match records", k.idColumn[c.Object])
+		return 0, 0, 0, fmt.Errorf("the %s column is gone: pull needs it to match records", k.idColumn[c.Object])
 	}
 	props, err := s.CRM.fields(ctx, k, c.Object)
 	if err != nil {
-		return 0, 0, upstreamText(k.name, err)
+		return 0, 0, 0, upstreamText(k.name, err)
 	}
-	// The CRM fields the table has a column for, by the column's name (an import names them so).
+	byField := syncPairs(props, cols, idCol.ID)
+	colByID := map[string]*core.Column{}
+	for i := range cols {
+		colByID[cols[i].ID] = &cols[i]
+	}
 	type pair struct {
 		field string
 		col   *core.Column
 	}
 	var pairs []pair
+	var names []string
 	for _, p := range props {
-		if col := columnNamed(cols, []string{p.Label}); col != nil && col.ID != idCol.ID && col.Config.Type == "text" {
-			pairs = append(pairs, pair{p.Name, col})
+		if id, ok := byField[p.Name]; ok {
+			pairs = append(pairs, pair{p.Name, colByID[id]})
+			names = append(names, p.Name)
 		}
 	}
-	names := make([]string, len(pairs))
-	for i, p := range pairs {
-		names[i] = p.field
-	}
-	pulled, err := k.list(ctx, c.Object, names, crm.MaxImport)
+	limit := s.maxRecords()
+	pulled, err := k.list(ctx, c.Object, names, limit+1)
 	if err != nil {
-		return 0, 0, upstreamText(k.name, err)
+		return 0, 0, 0, upstreamText(k.name, err)
+	}
+	if len(pulled) > limit {
+		pulled, capped = pulled[:limit], limit
 	}
 	rows, err := s.Store.ListRows(tableID)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	byRemote := map[string]core.Row{}
 	for _, r := range rows {
@@ -332,6 +353,7 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 		}
 	}
 	var changes []core.Fields
+	adding := 0
 	for _, rec := range pulled {
 		row, known := byRemote[rec.ID]
 		f := core.Fields{Keys: []string{idCol.ID}, Values: map[string]string{idCol.ID: rec.ID}}
@@ -349,21 +371,44 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 			f.Values[p.col.ID] = v
 			changed = true
 		}
+		if !known {
+			adding++
+		}
 		if !known || changed {
 			changes = append(changes, f)
 		}
 	}
 	if len(changes) == 0 {
-		return 0, 0, nil
+		return 0, 0, capped, nil
 	}
-	if len(rows)+len(changes) > MaxRows {
-		return 0, 0, fmt.Errorf("the table would pass %d rows", MaxRows)
+	if len(rows)+adding > limit {
+		return 0, 0, capped, fmt.Errorf("the table would pass %d rows", limit)
 	}
 	res, err := s.ops().UpsertRows(tableID, changes, UpsertOptions{MatchColumnID: idCol.ID, Provider: c.CRM, Reason: "crm sync"})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, capped, err
 	}
-	return res.Added, res.Updated, nil
+	return res.Added, res.Updated, capped, nil
+}
+
+// syncPairs maps the CRM fields a pull fills to their text columns, by the column's name (an
+// import names columns after field labels). A label two fields share is left out: the import
+// numbered its columns, and which is which can't be told from the name.
+func syncPairs(props []crm.Property, cols []core.Column, idColID string) map[string]string {
+	labels := map[string]int{}
+	for _, p := range props {
+		labels[strings.ToLower(strings.TrimSpace(p.Label))]++
+	}
+	out := map[string]string{}
+	for _, p := range props {
+		if labels[strings.ToLower(strings.TrimSpace(p.Label))] > 1 {
+			continue
+		}
+		if col := columnNamed(cols, []string{p.Label}); col != nil && col.ID != idColID && col.Config.Type == "text" {
+			out[p.Name] = col.ID
+		}
+	}
+	return out
 }
 
 // push starts a push of the whole table with the saved mapping.
@@ -417,6 +462,9 @@ func syncSummary(p *CrmPusher, c CrmSync, r CrmSyncRun) string {
 			parts = append(parts, fmt.Sprintf("Pulled %d changed %s %s.", r.Updated, name, noun(r.Updated)))
 		default:
 			parts = append(parts, what+": nothing new or changed.")
+		}
+		if r.Capped > 0 {
+			parts = append(parts, fmt.Sprintf("Only the first %d %s %s were read: the table can't hold more rows.", r.Capped, name, c.Object))
 		}
 	}
 	if c.Push && r.PushID != "" {

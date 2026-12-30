@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { guessSync, syncLine, syncRequest, type CrmSyncInfo } from "../src/lib/crmsync.ts";
+import { guessSync, syncLine, syncRequest, syncToast, type CrmSyncInfo, type CrmSyncRun } from "../src/lib/crmsync.ts";
 
 const col = (id: string, name: string) => ({ id, name, config: { type: "text" as const } });
 
@@ -42,5 +42,21 @@ describe("CRM sync", () => {
     expect(value).toBe("Pulls from and pushes to HubSpot contacts daily.");
     expect(syncLine({ ...s, push: false })).toBe("Pulls from HubSpot contacts daily.");
     expect(syncLine({ ...s, pull: false, every: "hourly" })).toBe("Pushes to HubSpot contacts every hour.");
+  });
+});
+
+describe("syncToast", () => {
+  it("speaks up for scheduled runs that did something or failed, not for Sync now or quiet runs", async () => {
+    const run = (r: Partial<CrmSyncRun>) => ({ last: { at: "", status: "done" as const, added: 0, updated: 0, trigger: "schedule" as const, summary: "S", ...r } });
+    const { value, ms } = await fastest(() => [
+      syncToast(run({ added: 2 })),
+      syncToast(run({ pushing: 3 })),
+      syncToast(run({ status: "failed" })),
+      syncToast(run({})),
+      syncToast(run({ trigger: "now", added: 2 })),
+      syncToast({}),
+    ]);
+    expect(ms).toBeLessThan(2);
+    expect(value).toEqual([{ text: "S" }, { text: "S" }, { text: "S", error: true }, null, null, null]);
   });
 });

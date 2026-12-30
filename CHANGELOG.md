@@ -28,6 +28,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- CRM sync: a pull reads as many records as a table can hold (50,000), not the first 10,000, so new records on a
+  large HubSpot account come in; when there are more it says so. A table near the row limit can still take
+  updates. A field whose label another field shares isn't guessed at. `dust sync <table> --every weekly` keeps the
+  other settings. A scheduled run that changed nothing, or a *Sync now* run, no longer pops a toast. Deleting a
+  table also removes its sync and its last sending settings.
+- Writes are faster: the database commits without waiting on the disk (SQLite WAL with synchronous=NORMAL). It
+  still can't be corrupted; only a power cut, not a crash, could lose the last few changes.
 - Champion tracking: someone moving back to the company their row already lists is no longer added again, and the
   same move signalled twice at once is added once. People who moved are added in the background, so a weekly
   re-run with many moves isn't held up. Only job-change columns keep the provider's extra fields (the company

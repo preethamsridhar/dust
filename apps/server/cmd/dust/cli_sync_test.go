@@ -40,6 +40,15 @@ func TestCLISync(t *testing.T) {
 	if r.code != 0 || !strings.HasPrefix(r.out, "HubSpot contacts syncs with HubSpot contacts daily: pull. Next run ") {
 		t.Fatal(r.code, r.out, r.err)
 	}
+	// Changing one setting keeps the rest.
+	r = dust(env, "", "sync", "HubSpot contacts", "--every", "weekly")
+	testutil.Within(t, "dust sync --every weekly", r.took, time.Second)
+	if r.code != 0 || !strings.HasPrefix(r.out, "HubSpot contacts syncs with HubSpot contacts weekly: pull. Next run ") {
+		t.Fatal(r.code, r.out, r.err)
+	}
+	if r := dust(env, "", "sync", "HubSpot contacts", "--pull=false"); r.code != 1 || !strings.Contains(r.err, "Pick pull, push or both.") {
+		t.Fatal(r.code, r.out, r.err)
+	}
 	r = dust(env, "", "sync", "HubSpot contacts", "--now")
 	testutil.Within(t, "dust sync --now", r.took, time.Second)
 	if r.code != 0 || strings.TrimSpace(r.out) != "Pulled 1 new HubSpot contact." {

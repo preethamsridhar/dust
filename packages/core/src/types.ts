@@ -280,7 +280,7 @@ export type TableEvent =
   | { type: "signal"; signal: SignalItem }
   | { type: "push"; push: CrmPushSummary }
   /** A push to a sending tool's campaign (Smartlead, Instantly, Lemlist): progress and outcome. */
-  | { type: "crm_sync"; crmSync: { crm: "hubspot" | "salesforce"; object: string; last?: { status: "done" | "failed"; summary: string } } }
+  | { type: "crm_sync"; crmSync: { crm: "hubspot" | "salesforce"; object: string; last?: { status: "done" | "failed"; added: number; updated: number; pushing?: number; trigger?: "now" | "schedule"; summary: string } } }
   | { type: "send"; send: { tool: string; toolName: string; status: "running" | "done" | "failed"; sent: number; leads: number; summary: string } }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
   /** A column run's progress, with the provider credits it has spent so far. */
