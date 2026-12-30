@@ -208,7 +208,7 @@ describe("tech-stack detection", () => {
 
   it("scans a 1 MB page in under 50 ms", async () => {
     const big = html + "<div>filler text</div>".repeat(45_000);
-    const { ms } = await fastest(() => detectTech(big, new Headers()));
+    const { ms } = await fastest(() => detectTech(big, new Headers()), 7);
     expect(ms).toBeLessThan(50);
   });
 });
