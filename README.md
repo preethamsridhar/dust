@@ -319,6 +319,16 @@ the Postgres side are left alone, and Dust won't write into a table it didn't ma
 Settings or set `DUST_POSTGRES_URL`; only the user, host and database are ever shown again. From scripts:
 `dust export-pg "Q3 leads" --to crm.leads`.
 
+### 🏬 Export to BigQuery
+
+**Send → Export to BigQuery** does the same into BigQuery, with the Google service account key Google Sheets already
+uses: one STRING column per column, keyed by `dust_row_id`, in `dataset.table` (`dust.<table name>` by default)
+or `project.dataset.table`. The dataset and table are made if missing. Rows are loaded into a short-lived staging
+table, which BigQuery doesn't charge for, then one `MERGE` updates changed rows, adds new ones and removes deleted
+ones; new columns are added and columns added on the BigQuery side are left alone. Give the service account the
+**BigQuery Data Editor** and **BigQuery Job User** roles on the project. From scripts:
+`dust export-bq "Q3 leads" --to sales.leads`.
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -433,6 +443,7 @@ id=$(dust import leads.csv --name "Q3 leads")   # prints the new table's id
 dust run "Q3 leads" "Work email"                 # runs the column and waits for it
 dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
+dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
@@ -502,7 +513,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
-| `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets** and for importing private sheets. One saved in Settings takes precedence. |
+| `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets**, importing private sheets and **Export to BigQuery**. One saved in Settings takes precedence. |
 | `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
 | `OUTREACH_CLIENT_ID` · `OUTREACH_CLIENT_SECRET` | *unset* | Your Outreach app, for **Connect Outreach** in Settings (values saved there take precedence). |
 | `DUST_PUBLIC_URL` | *the request's host* | The URL people reach Dust at, for OAuth redirect URIs (Outreach) when Dust sits behind a proxy. |
@@ -606,6 +617,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
 - [x] Export a table to Postgres
+- [x] Export a table to BigQuery
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows

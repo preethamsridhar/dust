@@ -248,7 +248,7 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         meta.google?.source ?? null,
         "DUST_GOOGLE_SERVICE_ACCOUNT",
         "https://console.cloud.google.com/iam-admin/serviceaccounts",
-        `Send → Export to Google Sheets writes a table into a sheet shared with this service account (enable the Google Sheets API on its project, add a JSON key, paste the whole file here). It also reads private sheets on import.${meta.google?.email ? ` Share sheets with: ${meta.google.email}.` : ""}`,
+        `Send → Export to Google Sheets writes a table into a sheet shared with this service account (enable the Google Sheets API on its project, add a JSON key, paste the whole file here). It also reads private sheets on import, and exports tables to BigQuery (give it the BigQuery Data Editor and Job User roles).${meta.google?.email ? ` Share sheets with: ${meta.google.email}.` : ""}`,
         "JSON key",
       )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>

@@ -719,6 +719,8 @@ func NewApp(d AppDeps) http.Handler {
 	// Export to Postgres: where it would go, and the export itself.
 	api("GET /tables/{id}/export/postgres", a.pgExportInfo)
 	api("POST /tables/{id}/export/postgres", a.pgExport)
+	api("GET /tables/{id}/export/bigquery", a.bqExportInfo)
+	api("POST /tables/{id}/export/bigquery", a.bqExport)
 
 	// Saved views: named search, filter, sort and hidden-column sets, shared by link.
 	api("GET /tables/{id}/views", a.listViews)

@@ -772,6 +772,47 @@ const postgres: Scene = {
   },
 };
 
+const bigquery: Scene = {
+  name: "bigquery",
+  async play(page) {
+    const table = await importTable("Scored leads");
+    await addDomainAndScore(table.id);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "Copy a table into BigQuery, with the Google service account Sheets already uses");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Export to BigQuery" }));
+    const dialog = page.getByRole("dialog", { name: "Export to BigQuery" });
+    await expect(dialog.getByText("acme-analytics")).toBeVisible();
+    await pause(page, 1400);
+    await dialog.getByLabel("BigQuery table").fill("");
+    await type(page, dialog.getByLabel("BigQuery table"), "sales.scored_leads");
+    await click(page, dialog.getByRole("button", { name: "Export" }));
+    await expect(page.getByText(/Exported 5 rows to acme-analytics.sales.scored_leads in [0-9.]+ s: 5 new./)).toBeVisible();
+    await pause(page, 1800);
+    await page.goto(`${SHEET_VIEW}?bq=sales.scored_leads`);
+    await expect(page.getByText("5 rows")).toBeVisible();
+    await caption(page, "In BigQuery (a stand-in here): one column per Dust column, keyed by dust_row_id");
+    await pause(page, 3000);
+
+    await page.goto(`/#/t/${table.id}`);
+    const term = await Terminal.open(page, "Terminal: export again from a script", `/#/t/${table.id}`);
+    await caption(page, "Change the table and export again (from cron too: dust export-bq): one MERGE brings it up to date");
+    const snap = await api("GET", `/tables/${table.id}`);
+    const rows = snap.rows as { id: string }[];
+    await api("PATCH", `/tables/${table.id}/rows/${rows[1]!.id}`, { columnId: (await columnIds(table.id)).Title, value: "VP Product" });
+    await api("DELETE", `/tables/${table.id}/rows`, { ids: [rows[4]!.id] });
+    await expect(cell(term.app, 2, 2)).toHaveText("VP Product");
+    await term.dust(["export-bq", "Scored leads"]);
+    await pause(page, 2400);
+    await page.goto(`${SHEET_VIEW}?bq=sales.scored_leads`);
+    await expect(page.getByText("4 rows")).toBeVisible();
+    await caption(page, "Updated in place: the new title is there, and the deleted row is gone");
+    await pause(page, 3000);
+  },
+};
+
 const settingsAndTheme: Scene = {
   name: "settings",
   async play(page) {
@@ -1033,6 +1074,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, champions, crmSync];
 
 

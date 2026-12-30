@@ -397,7 +397,7 @@ func (s *Store) DeleteTable(id string) error {
 			return err
 		}
 		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?, ?, ?, ?, ?)",
-			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "sheets_export:"+id, "crm_sync:"+id, "send:"+id, "crm_fields:"+id)
+			"crm_mapping:"+id+":%", "crm_writeback:"+id+":%", "pg_export:"+id, "bq_export:"+id, "sheets_export:"+id, "crm_sync:"+id, "send:"+id, "crm_fields:"+id)
 		return err
 	})
 }

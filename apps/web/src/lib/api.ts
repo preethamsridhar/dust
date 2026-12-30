@@ -203,6 +203,8 @@ export const api = {
   exportToSheets: (id: string, body: { url?: string; tab?: string }) => request<SheetExportResult>("POST", `/tables/${id}/sheets/export`, body),
   pgExportInfo: (id: string) => request<PgExportInfo>("GET", `/tables/${id}/export/postgres`),
   exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
+  bqExportInfo: (id: string) => request<BQExportInfo>("GET", `/tables/${id}/export/bigquery`),
+  exportToBigQuery: (id: string, target: { project?: string; dataset: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/bigquery`, target),
   createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),
   updateView: (id: string, viewId: string, patch: { name?: string; view?: unknown }) => request<SavedView>("PATCH", `/tables/${id}/views/${viewId}`, patch),
   deleteView: (id: string, viewId: string) => request<void>("DELETE", `/tables/${id}/views/${viewId}`),
@@ -281,7 +283,18 @@ export interface PgExportInfo {
   last: { schema: string; table: string; rows: number; at: string } | null;
 }
 
-/** What an export to Postgres did. */
+/** GET /api/tables/:id/export/bigquery */
+export interface BQExportInfo {
+  configured: boolean;
+  /** The service account's address and project, when there is a key. */
+  email?: string;
+  project?: string | null;
+  defaultDataset: string;
+  defaultTable: string;
+  last: { project?: string; dataset: string; table: string; rows: number; at: string } | null;
+}
+
+/** What an export to Postgres or BigQuery did. */
 export interface PgExportResult {
   name: string;
   rows: number;

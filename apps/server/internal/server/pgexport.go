@@ -12,6 +12,33 @@ import (
 // NoPostgresMessage tells someone how to give Dust a Postgres connection.
 const NoPostgresMessage = "No Postgres connection: add one in Settings or set DUST_POSTGRES_URL"
 
+// exportRows is a table's columns and rows, as a warehouse export takes them.
+func (a *app) exportRows(tableID string) ([]pgexport.Column, []pgexport.Row, error) {
+	columns, err := a.Store.ListColumns(tableID)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := a.Store.ListRows(tableID)
+	if err != nil {
+		return nil, nil, err
+	}
+	header := make([]pgexport.Column, len(columns))
+	for i, c := range columns {
+		header[i] = pgexport.Column{Key: c.ID, Name: c.Name}
+	}
+	out := make([]pgexport.Row, len(rows))
+	for i, row := range rows {
+		values := make([]*string, len(columns))
+		for j, c := range columns {
+			if cell, ok := row.Cells[c.ID]; ok && cell.Value != nil {
+				values[j] = cell.Value
+			}
+		}
+		out[i] = pgexport.Row{ID: row.ID, Values: values}
+	}
+	return header, out, nil
+}
+
 // lastExport is where a table was last exported to, kept so the next export can go there too.
 type lastExport struct {
 	Schema string `json:"schema"`
@@ -81,27 +108,9 @@ func (a *app) pgExport(w http.ResponseWriter, r *http.Request) error {
 	if url == "" {
 		return httpErr(400, "%s", NoPostgresMessage)
 	}
-	columns, err := a.Store.ListColumns(t.ID)
+	header, out, err := a.exportRows(t.ID)
 	if err != nil {
 		return err
-	}
-	rows, err := a.Store.ListRows(t.ID)
-	if err != nil {
-		return err
-	}
-	header := make([]pgexport.Column, len(columns))
-	for i, c := range columns {
-		header[i] = pgexport.Column{Key: c.ID, Name: c.Name}
-	}
-	out := make([]pgexport.Row, len(rows))
-	for i, row := range rows {
-		values := make([]*string, len(columns))
-		for j, c := range columns {
-			if cell, ok := row.Cells[c.ID]; ok && cell.Value != nil {
-				values[j] = cell.Value
-			}
-		}
-		out[i] = pgexport.Row{ID: row.ID, Values: values}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()

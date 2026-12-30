@@ -1101,6 +1101,65 @@ test("imports a Google Sheet as a table, and writes a table back into a tab", as
   }
 });
 
+test("exports a table to BigQuery, and a second export mirrors deletions", async ({ page }) => {
+  const google = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 7}`;
+  const dataset = `e2e_${Date.now()}`; // its own dataset in the fake on every run
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import from Google Sheets" }).click();
+  const imp = page.getByRole("dialog");
+  await imp.getByLabel("Google Sheet link").fill("https://docs.google.com/spreadsheets/d/sheet123/edit#gid=1");
+  await imp.getByLabel("Table name").fill("Warehouse leads");
+  await imp.getByRole("button", { name: "Import" }).click();
+  await expect(cell(page, 2, 1)).toHaveText("Compilers Inc");
+
+  // Without a key, the dialog says how to add one.
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to BigQuery" }).click();
+  await expect(page.getByRole("dialog").getByText("Add a Google service account key in Settings")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({
+    type: "service_account",
+    client_email: "dust-e2e@proj.iam.gserviceaccount.example",
+    project_id: "proj-e2e",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    token_uri: `${google}/token`,
+  });
+  expect((await page.request.put("/api/settings", { data: { keys: { google: key } } })).ok()).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to BigQuery" }).click();
+    const exp = page.getByRole("dialog");
+    await expect(exp.getByText("dust-e2e@proj.iam.gserviceaccount.example")).toBeVisible();
+    await expect(exp.getByLabel("BigQuery table")).toHaveValue("dust.warehouse_leads");
+    await exp.getByLabel("BigQuery table").fill("has space");
+    await exp.getByRole("button", { name: "Export" }).click();
+    await expect(exp.getByText("Use letters, digits and _ in dataset and table names")).toBeVisible();
+    await exp.getByLabel("BigQuery table").fill(`${dataset}.leads`);
+    const sent = Date.now();
+    await exp.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(new RegExp(`Exported 2 rows to proj-e2e\.${dataset}\.leads in [0-9.]+ s: 2 new\.`))).toBeVisible();
+    expect(Date.now() - sent, "export -> confirmed on screen").toBeLessThan(2500);
+    const rows = async () => (await (await page.request.get(`${google}/debug/bq?table=${dataset}.leads`)).json()) as Record<string, string>[];
+    expect((await rows()).map((r) => r.company).sort()).toEqual(["Analytical Engines", "Compilers Inc"]);
+
+    // Delete a row: the next export (to the remembered table) removes it there too.
+    await page.getByRole("checkbox", { name: "Select row 1" }).check();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Delete 1" }).click();
+    await expect(cell(page, 1, 0)).toHaveText("Grace Hopper");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to BigQuery" }).click();
+    await expect(page.getByRole("dialog").getByLabel("BigQuery table")).toHaveValue(`proj-e2e.${dataset}.leads`);
+    await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(/Exported 1 row to .* 1 updated, 1 removed\./)).toBeVisible();
+    expect((await rows()).map((r) => r.name)).toEqual(["Grace Hopper"]);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { google: null } } });
+  }
+});
+
 test("find people with Apollo into a new table, ready to enrich", async ({ page }) => {
   // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);

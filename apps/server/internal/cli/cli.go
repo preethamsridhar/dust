@@ -33,6 +33,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
   dust export-pg <table> [--to schema.table] copy a table into Postgres (DUST_POSTGRES_URL or Settings);
                                            again to the same place by default
+  dust export-bq <table> [--to dataset.table] copy a table into BigQuery with the Google service
+                                           account; again to the same place by default
   dust dedupe <table> --by <column>[,<column>] [--merge]
                                            find rows that match on those columns; --merge keeps the
                                            first of each group, fills its gaps and deletes the rest
@@ -64,7 +66,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "export-bq", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -104,6 +106,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.export(rest, stdout)
 	case "export-pg":
 		err = c.exportPostgres(rest, stdout)
+	case "export-bq":
+		err = c.exportBigQuery(rest, stdout)
 	case "dedupe":
 		err = c.dedupe(rest, stdout)
 	case "formula":
@@ -576,6 +580,43 @@ func (c *client) exportPostgres(args []string, out io.Writer) error {
 		Rows, Inserted, Updated, Deleted int
 	}
 	if err := c.postJSON("/tables/"+t.ID+"/export/postgres", body, &res); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Exported %s to %s (%d new, %d updated, %d removed)\n", rowsWord(res.Rows), res.Name, res.Inserted, res.Updated, res.Deleted)
+	return nil
+}
+
+func (c *client) exportBigQuery(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("export-bq", flag.ContinueOnError)
+	to := fs.String("to", "", "dataset.table or project.dataset.table")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return usageError{"usage: dust export-bq <table> [--to dataset.table]"}
+	}
+	body := map[string]any{}
+	if *to != "" {
+		parts := strings.Split(*to, ".")
+		switch len(parts) {
+		case 2:
+			body["dataset"], body["table"] = parts[0], parts[1]
+		case 3:
+			body["project"], body["dataset"], body["table"] = parts[0], parts[1], parts[2]
+		default:
+			return usageError{"--to is dataset.table or project.dataset.table"}
+		}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Name                             string
+		Rows, Inserted, Updated, Deleted int
+	}
+	if err := c.postJSON("/tables/"+t.ID+"/export/bigquery", body, &res); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Exported %s to %s (%d new, %d updated, %d removed)\n", rowsWord(res.Rows), res.Name, res.Inserted, res.Updated, res.Deleted)

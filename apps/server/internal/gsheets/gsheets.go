@@ -85,7 +85,9 @@ func ParseSheetURL(s string) (SheetRef, error) {
 type ServiceKey struct {
 	Email    string
 	TokenURI string
-	key      *rsa.PrivateKey
+	// ProjectID is the Google Cloud project the key belongs to.
+	ProjectID string
+	key       *rsa.PrivateKey
 }
 
 // ParseKey reads the JSON key file Google gives for a service account.
@@ -95,6 +97,7 @@ func ParseKey(raw string) (*ServiceKey, error) {
 		ClientEmail string `json:"client_email"`
 		PrivateKey  string `json:"private_key"`
 		TokenURI    string `json:"token_uri"`
+		ProjectID   string `json:"project_id"`
 	}
 	if json.Unmarshal([]byte(raw), &f) != nil || f.Type != "service_account" || f.ClientEmail == "" {
 		return nil, errors.New(`a service account key is the JSON file Google gives you (Google Cloud → IAM → Service accounts → Keys → Add key → JSON), with "type": "service_account"`)
@@ -115,7 +118,7 @@ func ParseKey(raw string) (*ServiceKey, error) {
 	if f.TokenURI == "" {
 		f.TokenURI = "https://oauth2.googleapis.com/token"
 	}
-	return &ServiceKey{Email: f.ClientEmail, TokenURI: f.TokenURI, key: key}, nil
+	return &ServiceKey{Email: f.ClientEmail, TokenURI: f.TokenURI, ProjectID: f.ProjectID, key: key}, nil
 }
 
 // Client talks to Google. The zero value with Key set works against the real Google; the URLs are
@@ -160,25 +163,36 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 	if c.token != "" && time.Now().Before(c.expires) {
 		return c.token, nil
 	}
+	token, until, err := c.Key.AccessToken(ctx, c.http(), Scope)
+	if err != nil {
+		return "", err
+	}
+	c.token, c.expires = token, until
+	return token, nil
+}
+
+// AccessToken signs a JWT for scope with the key and trades it for an access token, good until
+// the time returned (a minute before Google says it expires).
+func (k *ServiceKey) AccessToken(ctx context.Context, hc *http.Client, scope string) (string, time.Time, error) {
 	now := time.Now()
 	enc := base64.RawURLEncoding
 	head := enc.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
-	claims, _ := json.Marshal(map[string]any{"iss": c.Key.Email, "scope": Scope, "aud": c.Key.TokenURI, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
+	claims, _ := json.Marshal(map[string]any{"iss": k.Email, "scope": scope, "aud": k.TokenURI, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
 	unsigned := head + "." + enc.EncodeToString(claims)
 	sum := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, c.Key.key, crypto.SHA256, sum[:])
+	sig, err := rsa.SignPKCS1v15(rand.Reader, k.key, crypto.SHA256, sum[:])
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {unsigned + "." + enc.EncodeToString(sig)}}
-	req, err := http.NewRequestWithContext(ctx, "POST", c.Key.TokenURI, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, "POST", k.TokenURI, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, err := c.http().Do(req)
+	res, err := hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("couldn't reach Google to sign in: %w", err)
+		return "", time.Time{}, fmt.Errorf("couldn't reach Google to sign in: %w", err)
 	}
 	defer res.Body.Close()
 	var body struct {
@@ -193,11 +207,9 @@ func (c *Client) accessToken(ctx context.Context) (string, error) {
 		if why == "" {
 			why = res.Status
 		}
-		return "", fmt.Errorf("Google refused the service account key (%s): check it hasn't been deleted or disabled", why)
+		return "", time.Time{}, fmt.Errorf("Google refused the service account key (%s): check it hasn't been deleted or disabled", why)
 	}
-	c.token = body.AccessToken
-	c.expires = now.Add(time.Duration(max(body.ExpiresIn, 120))*time.Second - time.Minute)
-	return c.token, nil
+	return body.AccessToken, now.Add(time.Duration(max(body.ExpiresIn, 120))*time.Second - time.Minute), nil
 }
 
 // api calls the Sheets API and decodes its JSON answer into out (when not nil). A token Google no

@@ -91,7 +91,7 @@ export async function startStack() {
   start(dustBin, [], {
     PORT: String(PORT), HOST: "127.0.0.1", DUST_DB: join(work, "demo.db"), DUST_TOKEN: "",
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC}`,
-    DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`,
+    DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`, DUST_BIGQUERY_URL: `http://127.0.0.1:${GOOGLE}/bigquery`,
     // Export to Postgres is recorded only when a throwaway database is given (see demos/README.md).
     ...(process.env.DEMO_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DEMO_POSTGRES_URL } : {}),
     DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", SMARTLEAD_API_KEY: "demo", OUTREACH_CLIENT_ID: "demo-outreach-app", OUTREACH_CLIENT_SECRET: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
@@ -103,7 +103,7 @@ export async function startStack() {
   await api("PUT", "/settings", {
     keys: {
       anthropic: "sk-ant-demo",
-      google: JSON.stringify({ type: "service_account", client_email: SERVICE_ACCOUNT, private_key: privateKey.export({ type: "pkcs8", format: "pem" }), token_uri: `http://127.0.0.1:${GOOGLE}/token` }),
+      google: JSON.stringify({ type: "service_account", client_email: SERVICE_ACCOUNT, project_id: "acme-analytics", private_key: privateKey.export({ type: "pkcs8", format: "pem" }), token_uri: `http://127.0.0.1:${GOOGLE}/token` }),
     },
   });
 }

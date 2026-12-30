@@ -103,6 +103,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Export to BigQuery**: *Send → Export to BigQuery* (or `dust export-bq <table> [--to dataset.table]`) mirrors a
+  table into BigQuery with the Google service account key Sheets uses, one STRING column per column keyed by
+  `dust_row_id`. The dataset and table are made if missing; each export loads the rows into a staging table (free in
+  BigQuery) and runs one `MERGE` that updates, inserts and deletes, adding new columns and leaving columns added in
+  BigQuery alone. A table Dust didn't make is never written to, and the last target is remembered per table. API:
+  `GET/POST /api/tables/{id}/export/bigquery`.
 - **Saved columns**, reusable building blocks: *Save for other tables* in a column's menu keeps an enrichment,
   AI, HTTP, formula or lookup column, and *Add column → Saved* adds it to any table. The columns it reads are kept by
   name and matched by name in the new table, or picked when the table calls them something else (prompts and

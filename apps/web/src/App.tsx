@@ -31,6 +31,7 @@ import { applyEvents, LiveSnapshot } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
+import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
@@ -64,6 +65,7 @@ export function App() {
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
+  const [bqOpen, setBqOpen] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -534,6 +536,7 @@ export function App() {
                     { label: "Keep in sync with a CRM", icon: RefreshCw, onSelect: () => setSyncOpen(true) },
                     { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
+                    { label: "Export to BigQuery", icon: Database, onSelect: () => setBqOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
@@ -692,6 +695,17 @@ export function App() {
           onDone={(summary) => toast(summary)}
           onOpenSettings={() => {
             setPgOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
+      {bqOpen && snap && (
+        <BigQueryDialog
+          tableId={snap.table.id}
+          onClose={() => setBqOpen(false)}
+          onDone={(summary) => toast(summary)}
+          onOpenSettings={() => {
+            setBqOpen(false);
             setSettingsOpen(true);
           }}
         />

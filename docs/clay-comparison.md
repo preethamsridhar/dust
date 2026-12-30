@@ -47,7 +47,7 @@ on **30 December 2026**.
 | --- | --- | --- | --- |
 | **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | 🟡 Saved views (named filters, sort and hidden columns) shared with everyone on the server and by link. No live segments that combine sources |
 | **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
-| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Snowflake, BigQuery or Databricks |
+| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres and BigQuery (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Snowflake or Databricks |
 
 ## Signals
 
@@ -80,7 +80,7 @@ import and push, webhooks, signals, scoring, and a CLI and MCP server for automa
 
 Already done, from earlier versions of this list: scheduled re-runs and signals; more providers (phones,
 firmographics, funding, tech stacks); CRM push and import; an MCP server and CLI; AI prompt presets, reasoning and
-prompt history; credit tracking and budgets; export to Postgres and Google Sheets.
+prompt history; credit tracking and budgets; export to Postgres, BigQuery and Google Sheets.
 
 The gaps that matter most now are the ones behind Clay's most common uses, in this order:
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/preethamsridhar/dust/apps/server/internal/bqexport"
 	"net/url"
 	"os"
 	"regexp"
@@ -33,6 +34,8 @@ type Settings struct {
 	sheetsMu  sync.Mutex
 	sheets    *gsheets.Client
 	sheetsKey string
+	bq        *bqexport.Client
+	bqKey     string
 }
 
 // EnvMap is the process environment as a map.

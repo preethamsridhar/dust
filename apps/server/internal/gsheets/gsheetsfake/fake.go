@@ -27,8 +27,15 @@ import (
 // Email is the fake service account's address.
 const Email = "dust@proj.iam.gserviceaccount.example"
 
-// Scope must match gsheets.Scope (not imported, so gsheets' own tests can use this package).
-const Scope = "https://www.googleapis.com/auth/spreadsheets"
+// Scope must match gsheets.Scope (not imported, so gsheets' own tests can use this package);
+// BigQueryScope is what a BigQuery export asks for.
+const (
+	Scope         = "https://www.googleapis.com/auth/spreadsheets"
+	BigQueryScope = "https://www.googleapis.com/auth/bigquery"
+)
+
+// Project is the fake key's Google Cloud project.
+const Project = "proj-123"
 
 var (
 	keyOnce sync.Once
@@ -59,6 +66,15 @@ type Google struct {
 	FailWrites  bool // writing values fails (as for a cell over Google's limit)
 	DisabledAPI bool // the Sheets API is off on the key's project
 	valid       map[string]bool
+
+	// BigQuery: datasets (name -> location), tables ("dataset.table"), the queries run, and
+	// whether the service account is refused.
+	BQDatasets map[string]string
+	BQTables   map[string]*BQTable
+	BQQueries  []string
+	BQDenied   bool
+	bqJobs     map[string]*bqJob
+	bqUploads  map[string][]byte
 }
 
 // Revoke makes every access token given so far invalid, as when Google revokes them early.
@@ -96,7 +112,7 @@ func (f *Google) Tab(title string) [][]string {
 func (f *Google) KeyJSON() string {
 	der, _ := x509.MarshalPKCS8PrivateKey(testKey())
 	pemKey := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	b, _ := json.Marshal(map[string]string{"type": "service_account", "client_email": Email, "private_key": string(pemKey), "token_uri": f.URL + "/token"})
+	b, _ := json.Marshal(map[string]string{"type": "service_account", "client_email": Email, "private_key": string(pemKey), "token_uri": f.URL + "/token", "project_id": Project})
 	return string(b)
 }
 
@@ -109,6 +125,10 @@ func (f *Google) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.Mu.Unlock()
 	f.Calls = append(f.Calls, r.Method+" "+r.URL.EscapedPath())
 	w.Header().Set("Content-Type", "application/json")
+	if strings.HasPrefix(r.URL.Path, "/bigquery/") {
+		f.bigquery(w, r)
+		return
+	}
 	switch {
 	case r.URL.Path == "/token":
 		_ = r.ParseForm()
@@ -248,7 +268,7 @@ func (f *Google) validJWT(token string) bool {
 	raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
 	var claims map[string]any
 	_ = json.Unmarshal(raw, &claims)
-	return claims["iss"] == Email && claims["scope"] == Scope && claims["aud"] == f.URL+"/token"
+	return claims["iss"] == Email && (claims["scope"] == Scope || claims["scope"] == BigQueryScope) && claims["aud"] == f.URL+"/token"
 }
 
 // overlay writes values over a tab from A1, keeping whatever lies outside them, as Google does.
