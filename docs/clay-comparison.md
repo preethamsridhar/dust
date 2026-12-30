@@ -2,7 +2,8 @@
 
 What Clay offers today, and where Dust stands on each part. Clay's side comes from clay.com, its pricing page and
 its product pages, read on **29 December 2026**. Clay changes often, and a few of its own pages disagree with
-each other (noted below), so check clay.com for anything that matters to a decision.
+each other (noted below), so check clay.com for anything that matters to a decision. Dust's side was last updated
+on **30 December 2026**.
 
 **Legend:** ✅ Dust has it · 🟡 partly · ❌ not yet · ⛔ out of scope on purpose
 
@@ -10,7 +11,10 @@ each other (noted below), so check clay.com for anything that matters to a decis
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Tables** | Spreadsheet where columns enrich rows | All | ✅ Same core idea: import, edit, formula, enrichment, AI and HTTP columns, sort, filter, search |
+| **Tables** | Spreadsheet where columns enrich rows | All | ✅ Same core idea: import, edit, formula, enrichment, AI and HTTP columns, sort, filter, search, saved views |
+| **Find people and companies** | Build a list from scratch: search companies and people by filters (industry, size, location, title) | All | ❌ Dust starts from a list you already have (CSV, Google Sheet, CRM, webhook). The biggest gap: see the roadmap below |
+| **Lookups and deduplication** | Pull values from another table; keep rows unique | All | ✅ Lookup columns by a matching key; find and merge duplicates with a preview of what each merge keeps |
+| **Lead scoring** | Score rows from other columns | All | ✅ Weighted rules over any column, explained per cell, updated live |
 | **Waterfall enrichment** | Ask providers in order until one answers; pay only for hits | All | ✅ Waterfalls with per-column order, minimum confidence, retries, 30-day cache, per-cell provenance |
 | **Data marketplace** | Buy data from its 150 or 200+ providers (Clay's pages give both numbers) with Clay credits | All | ⛔ Dust never resells data. You bring your own keys and pay providers directly |
 | **Bring your own API key** | Use your own provider accounts (1 action per run, no data credit) | All | ✅ This is Dust's only model. Keys never reach the browser |
@@ -22,8 +26,9 @@ each other (noted below), so check clay.com for anything that matters to a decis
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Claygent** | AI web-research agent that returns structured data, with a reasoning trace and a prompt builder with rollback | All | 🟡 AI research column: Claude with web search and source citations per cell, and each cell keeps its last 20 answers. No reasoning trace or prompt version history |
+| **Claygent** | AI web-research agent that returns structured data, with a reasoning trace and a prompt builder with rollback | All | ✅ AI research column: Claude with web search and source citations per cell. Each cell shows the model's reasoning and keeps its last 20 answers, and the column keeps earlier versions of its prompt to go back to |
 | **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
+| **AI formulas** | Describe a formula in words and get it written | All | ✅ The formula helper: describe it, see it explained and tried on the first rows, then save it. Also from the CLI and MCP |
 | **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ❌ |
 | **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | ❌ |
 
@@ -34,21 +39,21 @@ each other (noted below), so check clay.com for anything that matters to a decis
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ❌ |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
-| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | 🟡 REST API and an MCP server (11 tools: read, write, add and run columns). No CLI yet |
+| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 16 tools (read, write, add and run columns, duplicates, formulas, Google Sheets) |
 
 ## Data sync and segments
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ❌ Saved views (filters) exist per browser; no shared segments |
-| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Push to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by email and domain, record IDs written back. No reading from the CRM yet, no automatic sync |
-| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | ❌ CSV export only |
+| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | 🟡 Saved views (named filters, sort and hidden columns) shared with everyone on the server and by link. No live segments that combine sources |
+| **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. Done on demand or from cron with the CLI; no automatic two-way sync |
+| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres (re-exporting updates rows in place) and Google Sheets in and out. One-way, on demand or from cron; no Snowflake, BigQuery or Databricks |
 
 ## Signals
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. No social listening or topic intent |
+| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. A job change is flagged on the row, but the person isn't followed to their new company (champion tracking). No social listening or topic intent |
 | **Website de-anonymization** | Which companies visit your site | Enterprise per the table (the Growth plan card also lists it) | ⛔ Needs a tracking script and a data vendor; not planned |
 
 ## Outreach
@@ -57,7 +62,7 @@ each other (noted below), so check clay.com for anything that matters to a decis
 | --- | --- | --- | --- |
 | **Clay Sequencer** | Cold email sequences, inbox and domain buying, AI copy, reply routing | Flex (1,000 leads) and up | ⛔ Dust stops at clean data. Export to your sending tool |
 | **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | ❌ |
-| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 CSV export, or an HTTP column that posts each row to the tool's API |
+| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 The AI column writes personalised copy, but getting leads into a sending tool takes a CSV export or an HTTP column that posts each row to its API. Built-in pushes are on the roadmap |
 
 ## Platform
 
@@ -70,15 +75,25 @@ each other (noted below), so check clay.com for anything that matters to a decis
 
 ## What this means for Dust's roadmap
 
-Dust already covers Clay's core loop: tables, waterfalls, AI research, HTTP API columns and CSV, without a
-platform fee. The biggest gaps, in the order they unlock the most:
+Dust covers Clay's core loop and most of what surrounds it: tables, waterfalls, AI research, HTTP columns, CRM
+import and push, webhooks, signals, scoring, and a CLI and MCP server for automation, without a platform fee.
 
-1. ~~**Scheduled re-runs.**~~ Done: columns re-run hourly, daily or weekly and mark what changed. Signals with presets, a feed and a webhook are built on top of it.
-2. ~~**More providers.**~~ Done for phones (Prospeo, Findymail), firmographics and funding (Apollo) and tech stack (free homepage scan, Apollo). Then Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks).
-3. ~~**CRM push**~~ Done: HubSpot and Salesforce, and each table has a signed inbound webhook.
-4. ~~**An MCP server**~~ Done: Claude and coding agents can read, fill, enrich and run tables at `/mcp`.
-5. ~~**Prompt presets for AI columns**~~ Done: six presets filled with your columns, and each cell keeps its last 20 runs and edits.
-6. ~~**Credit tracking**~~ Done: each run lists the provider credits it spent, live and when it ends, and each column keeps a total. Each column can also have a credit budget: a run stops once the column has spent it.
+Already done, from earlier versions of this list: scheduled re-runs and signals; more providers (phones,
+firmographics, funding, tech stacks); CRM push and import; an MCP server and CLI; AI prompt presets, reasoning and
+prompt history; credit tracking and budgets; export to Postgres and Google Sheets.
+
+The gaps that matter most now are the ones behind Clay's most common uses, in this order:
+
+1. **Find people and companies.** Many Clay users start with no list at all. Dust should build one: search
+   companies and people by industry, size, location and title through the search APIs of providers you already
+   have keys for (Apollo, People Data Labs), into a new table. Dust still never resells data.
+2. **Push leads to sending tools.** Writing a personalised opener per lead and sending it to a campaign is one of
+   the most common Clay plays. Dust's AI column writes the copy; a Send menu push to Smartlead, Instantly, Lemlist
+   and Outreach (matched by email, like the CRM pushes) would close the loop. Sequencing itself stays out of scope.
+3. **Champion tracking.** When a job-change signal fires, add the person at their new company as a new row (or in
+   a chosen table), with the new company's details enriched, so past buyers can be reached where they went.
+4. **Automatic CRM sync.** Keep a table and a HubSpot or Salesforce list in step on a schedule, instead of importing
+   and pushing by hand or from cron.
 
 Workflows on a canvas, outreach sequencing, ad syncing and website de-anonymization are deliberately left to other
 tools: they would turn a focused enrichment tool into a platform.

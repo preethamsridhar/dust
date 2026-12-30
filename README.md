@@ -530,6 +530,10 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Lead score columns: weighted rules over other columns, explained per cell
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
+- [ ] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
+- [ ] Push leads to sending tools (Smartlead, Instantly, Lemlist, Outreach), matched by email
+- [ ] Champion tracking: when someone changes jobs, add them at their new company
+- [ ] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

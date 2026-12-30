@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The Clay comparison (`docs/clay-comparison.md`) is up to date with everything shipped since it was written (CLI,
+  CRM import, AI reasoning and prompt history, Postgres and Google Sheets, lookups, duplicates, scoring, formulas),
+  and the roadmap now leads with the gaps behind Clay's most common uses: finding people and companies, pushing
+  leads to sending tools, champion tracking and automatic CRM sync.
 - **Formula columns save faster:** recomputed cells are written in one transaction instead of one at a time.
 - **Runs are faster for every column type:** a run queues its cells in one transaction, reads its rows in one
   query, and the statements that save cells and their history are prepared once instead of parsed per row.
