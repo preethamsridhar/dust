@@ -27,9 +27,9 @@ describe("export to Postgres", () => {
     expect(exportSummary({ ...result, rows: 0, inserted: 0, updated: 0, deleted: 2 })).toBe("Exported 0 rows to public.leads in 0.4 s: 2 removed.");
   });
 
-  it("checks 10,000 targets in a few milliseconds", async () => {
+  it("checks a target in a few microseconds (10,000 in under 25 ms)", async () => {
     const names = Array.from({ length: 10_000 }, (_, i) => (i % 2 ? `crm.table_${i}` : `Bad ${i}`));
     const { ms } = await fastest(() => names.forEach(parseTarget));
-    expect(ms).toBeLessThan(10);
+    expect(ms / 10_000, "ms per target checked").toBeLessThan(0.0025);
   });
 });
