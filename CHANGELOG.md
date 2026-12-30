@@ -23,6 +23,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Credits per column and per run:** each run of a column is recorded with the provider credits it spent, by
+  provider. A running column shows its spend next to its progress, a toast says what the run used when it ends
+  ("Work email: this run used 14 credits (Hunter 12, Apollo 2)"), each column's menu shows its total, and the
+  **credits used** button by the table name lists totals by column and the last runs. Answers reused from the cache
+  cost nothing, so a re-run of the same rows shows 0. Served at `GET /api/tables/:id/credits`; MCP `run_column`
+  reports what the run spent and `run_status` each column's total. Credits are written as each cell spends them, so
+  a stop or a restart never loses them. Totals start from this version: earlier runs aren't counted.
+
 - **AI prompt presets:** start an AI column from Summarise, Categorise, Personalised opener, Fit score, Seniority or
   Extract from text. The prompt is filled in with the table's own columns; what only you can decide is left in
   `<angle brackets>`. MCP agents get them from `list_enrichments` and pass `ai.preset` to `add_column`.
