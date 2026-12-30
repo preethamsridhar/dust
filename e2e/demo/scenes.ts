@@ -368,6 +368,44 @@ const aiColumns: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, formulaHelper, googleSheets, cli, mcp];
+const httpColumn: Scene = {
+  name: "http-column",
+  async play(page) {
+    const table = await importTable("Customers");
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/columns`, { name: "Domain", config: { type: "formula", op: "domain", source: ids.Website } });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Customers" })).toBeVisible();
+    await caption(page, "Call any API, once per row, with the row's values");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^HTTP request/ }));
+    await dialog.getByLabel("Column name").fill("Plan");
+    await type(page, dialog.getByLabel("URL"), "https://api.pricing.example/v1/accounts?domain=");
+    await click(page, dialog.getByRole("button", { name: "{{Domain}}" }));
+    await expect(dialog.getByLabel("URL")).toHaveValue("https://api.pricing.example/v1/accounts?domain={{Domain}}");
+    await click(page, dialog.getByRole("button", { name: "Add header" }));
+    await caption(page, "API keys stay on the server: {{secret:NAME}} reads DUST_SECRET_NAME, never saved in the table");
+    await type(page, dialog.getByLabel("Header 1 name"), "Authorization");
+    await type(page, dialog.getByLabel("Header 1 value"), "Bearer {{secret:PRICING_KEY}}");
+    await caption(page, "Try it on the first row before saving, then pick the value out of the JSON");
+    await click(page, dialog.getByRole("button", { name: "Test on first row" }));
+    await expect(dialog.getByText("Enterprise").first()).toBeVisible();
+    await pause(page, 1800);
+    await type(page, dialog.getByLabel("Extract path"), "account.plan");
+    await click(page, dialog.getByRole("button", { name: "Test on first row" }));
+    await pause(page, 1500);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await caption(page, "Every row asks the API; an account it doesn't know fails clearly instead of filling junk");
+    await expect(cell(page, 1, 7)).toHaveText("Enterprise");
+    await expect(cell(page, 3, 7)).toHaveText("Team");
+    await expect(cell(page, 5, 7)).toContainText(/404|no account/);
+    await pause(page, 2500);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, formulaHelper, googleSheets, cli, mcp];
 
 

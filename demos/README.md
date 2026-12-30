@@ -1,4 +1,4 @@
-# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |
+# Dust demos✅ Recorded |✅ Recorded |✅ Recorded |✅ Recorded |
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -68,7 +68,11 @@ reasoning and its sources, and bring back an earlier prompt.
 ## 4. Call any API
 
 An HTTP column that calls an API per row with the row's values, tested before it's saved, with a path into the
-JSON answer. *Recording coming next.*
+JSON answer.
+
+<img alt="An HTTP request column calling a pricing API with each row's domain and a key from a server secret, tested on the first row, filling each row's plan; an unknown account fails clearly" src="gifs/http-column.gif" width="860">
+
+[Full-quality video](videos/http-column.webm)
 
 ## 5. Schedules and signals
 

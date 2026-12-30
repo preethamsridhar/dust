@@ -17,7 +17,6 @@ const PLANS: Record<string, { plan: string; seats: number; price: number }> = {
   "acme.example": { plan: "Enterprise", seats: 250, price: 4800 },
   "initech.example": { plan: "Team", seats: 40, price: 900 },
   "umbrella.example": { plan: "Business", seats: 120, price: 2400 },
-  "hooli.example": { plan: "Enterprise", seats: 900, price: 12000 },
   "globex.example": { plan: "Starter", seats: 5, price: 99 },
 };
 let headcountBump = 0;
@@ -51,6 +50,7 @@ function route(req: IncomingMessage, res: ServerResponse) {
         ? json(res, 200, { person: { email: `${first}@${domain}`, email_status: APOLLO[first], title: "", linkedin_url: null, organization: { name: domain.split(".")[0] } } })
         : json(res, 200, { person: null });
     case "/api.pricing.example/v1/accounts": {
+      if (req.headers.authorization !== "Bearer demo-pricing-key") return json(res, 401, { error: "bad key" });
       const plan = PLANS[domain];
       return plan ? json(res, 200, { account: { domain, ...plan } }) : json(res, 404, { error: "no account" });
     }
