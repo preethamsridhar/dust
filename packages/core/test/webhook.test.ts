@@ -46,10 +46,12 @@ describe("webhookRows", () => {
     expect(() => webhookRows({ ["x".repeat(101)]: 1 })).toThrow(/too long/);
   });
 
-  it("turns 1,000 rows of 20 fields into rows in under 30 ms", async () => {
+  // 20,000 nested fields: a few ms locally, up to ~32 ms on a shared 2-core CI runner. Anything
+  // worse than linear would take seconds, which this still catches.
+  it("turns 1,000 rows of 20 fields into rows in under 60 ms", async () => {
     const rows = Array.from({ length: 1000 }, (_, i) => Object.fromEntries(Array.from({ length: 20 }, (_, j) => [`f${j}`, { v: `${i}-${j}` }])));
     const { value, ms } = await fastest(() => webhookRows(rows), 7);
     expect(value).toHaveLength(1000);
-    expect(ms).toBeLessThan(30);
+    expect(ms).toBeLessThan(60);
   });
 });
