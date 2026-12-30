@@ -22,11 +22,13 @@ const GOOGLE = PORT - 9;
 const PROVIDERS = PORT - 11;
 const HUBSPOT = PORT - 12;
 const SALESFORCE = PORT - 13;
+const SNOWFLAKE = PORT - 14;
 export const BASE = `http://127.0.0.1:${PORT}`;
 export const STANDIN = `http://127.0.0.1:${PROVIDERS}`;
 export const SHEET_VIEW = `http://127.0.0.1:${GOOGLE}/view`;
 export const HUBSPOT_URL = `http://127.0.0.1:${HUBSPOT}`;
 export const SALESFORCE_URL = `http://127.0.0.1:${SALESFORCE}`;
+export const SNOWFLAKE_URL = `http://127.0.0.1:${SNOWFLAKE}`;
 export const SHEET = "https://docs.google.com/spreadsheets/d/sheet123/edit#gid=1";
 export const SERVICE_ACCOUNT = "dust@lead-lists.iam.gserviceaccount.example";
 const VIEWPORT = { width: 1440, height: 900 };
@@ -88,17 +90,18 @@ export async function startStack() {
   start("node", ["fakes/fakeProviders.ts", String(PROVIDERS)], { FAKE_DELAY_MS: "350" });
   start("node", ["fakes/fakeHubspot.ts", String(HUBSPOT)]);
   start("node", ["fakes/fakeSalesforce.ts", String(SALESFORCE)]);
+  start("node", ["fakes/fakeSnowflake.ts", String(SNOWFLAKE)], { FAKE_DELAY_MS: "250" });
   start(dustBin, [], {
     PORT: String(PORT), HOST: "127.0.0.1", DUST_DB: join(work, "demo.db"), DUST_TOKEN: "",
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC}`,
-    DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`, DUST_BIGQUERY_URL: `http://127.0.0.1:${GOOGLE}/bigquery`,
+    DUST_GOOGLE_SHEETS_URL: `http://127.0.0.1:${GOOGLE}/sheets`, DUST_GOOGLE_DOCS_URL: `http://127.0.0.1:${GOOGLE}/docs`, DUST_BIGQUERY_URL: `http://127.0.0.1:${GOOGLE}/bigquery`, DUST_SNOWFLAKE_API_URL: SNOWFLAKE_URL,
     // Export to Postgres is recorded only when a throwaway database is given (see demos/README.md).
     ...(process.env.DEMO_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DEMO_POSTGRES_URL } : {}),
     DUST_STANDIN_URL: STANDIN, HUNTER_API_KEY: "demo", APOLLO_API_KEY: "demo", SMARTLEAD_API_KEY: "demo", OUTREACH_CLIENT_ID: "demo-outreach-app", OUTREACH_CLIENT_SECRET: "demo", DUST_SECRET_PRICING_KEY: "demo-pricing-key",
     HUBSPOT_ACCESS_TOKEN: "pat-na1-test", DUST_HUBSPOT_API_URL: HUBSPOT_URL,
     SALESFORCE_DOMAIN: "acme.my.salesforce.com", SALESFORCE_CLIENT_ID: "3MVG9test", SALESFORCE_CLIENT_SECRET: "test-secret", DUST_SALESFORCE_API_URL: SALESFORCE_URL,
   });
-  await Promise.all([BASE + "/api/health", ...[ANTHROPIC, GOOGLE, PROVIDERS, HUBSPOT, SALESFORCE].map((p) => `http://127.0.0.1:${p}/health`)].map(healthy));
+  await Promise.all([BASE + "/api/health", ...[ANTHROPIC, GOOGLE, PROVIDERS, HUBSPOT, SALESFORCE, SNOWFLAKE].map((p) => `http://127.0.0.1:${p}/health`)].map(healthy));
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   await api("PUT", "/settings", {
     keys: {

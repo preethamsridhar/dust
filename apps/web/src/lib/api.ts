@@ -87,6 +87,8 @@ export interface Meta {
   }[];
   /** The Google service account Sheets exports use: its address, never its key. */
   google?: { source: "settings" | "env" | null; email: string | null };
+  /** The Snowflake connection (never the private key): where it comes from, and the public key to set on the user. */
+  snowflake?: { source: "settings" | "env" | null; keySource: "settings" | "env" | null; target?: string; fingerprint?: string; publicKey?: string };
   auth: boolean;
 }
 
@@ -208,6 +210,8 @@ export const api = {
   exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
   bqExportInfo: (id: string) => request<BQExportInfo>("GET", `/tables/${id}/export/bigquery`),
   exportToBigQuery: (id: string, target: { project?: string; dataset: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/bigquery`, target),
+  sfExportInfo: (id: string) => request<SFExportInfo>("GET", `/tables/${id}/export/snowflake`),
+  exportToSnowflake: (id: string, target: { database?: string; schema: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/snowflake`, target),
   views: (id: string) => request<SavedView[]>("GET", `/tables/${id}/views`),
   createAudience: (body: { name: string; key: string; sources: { tableId: string; viewId?: string }[] }) =>
     request<{ id: string; name: string; audience: Audience }>("POST", "/audiences", body),
@@ -293,6 +297,20 @@ export interface PgExportInfo {
 }
 
 /** GET /api/tables/:id/export/bigquery */
+/** GET /api/tables/:id/export/snowflake */
+export interface SFExportInfo {
+  configured: boolean;
+  /** Why the saved connection or key can't be used, when it can't. */
+  problem?: string;
+  database?: string;
+  user?: string;
+  account?: string;
+  fingerprint?: string;
+  defaultSchema: string;
+  defaultTable: string;
+  last: { database: string; schema: string; table: string; rows: number; at: string } | null;
+}
+
 export interface BQExportInfo {
   configured: boolean;
   /** The service account's address and project, when there is a key. */

@@ -1,10 +1,10 @@
 // The demo scenes. Each one sets up its own tables on the shared demo server, checks what it shows
 // like a test, and is recorded to demos/gifs/<name>.gif and demos/videos/<name>.webm.
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, HUBSPOT_URL, SHEET, SHEET_VIEW, STANDIN, Terminal, type, work } from "./harness.ts";
+import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, HUBSPOT_URL, SHEET, SHEET_VIEW, SNOWFLAKE_URL, STANDIN, Terminal, type, work } from "./harness.ts";
 
 export interface Scene {
   name: string;
@@ -1002,6 +1002,66 @@ const savedColumns: Scene = {
   },
 };
 
+const snowflake: Scene = {
+  name: "snowflake",
+  async play(page) {
+    const table = await importTable("Scored leads");
+    await addDomainAndScore(table.id);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "Connect Snowflake once, in Settings: a connection and a private key, never a password");
+    await click(page, page.getByRole("button", { name: "Settings" }));
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await type(page, settings.getByLabel("Snowflake connection"), "snowflake://dust_export@acme-analytics/ANALYTICS?warehouse=EXPORT_WH");
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    await settings.getByLabel("Snowflake private key PEM").fill(privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+    await pause(page, 800);
+    await click(page, settings.getByRole("button", { name: "Save" }));
+    await expect(settings).toHaveCount(0);
+
+    await click(page, page.getByRole("button", { name: "Settings" }));
+    const grant = page.getByRole("dialog", { name: "Settings" }).getByText(/^ALTER USER DUST_EXPORT SET RSA_PUBLIC_KEY='/);
+    await grant.scrollIntoViewIfNeeded();
+    await moveTo(page, grant);
+    await caption(page, "Settings writes the one statement an admin runs to let Dust's key in");
+    await pause(page, 3000);
+    const publicKey = (await grant.textContent())!.match(/RSA_PUBLIC_KEY='([^']+)'/)![1]!;
+    await fetch(`${SNOWFLAKE_URL}/debug/alter-user`, { method: "POST", body: JSON.stringify({ user: "DUST_EXPORT", publicKey }) });
+    await click(page, page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Cancel" }));
+
+    await caption(page, "Then Send → Export to Snowflake");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Export to Snowflake" }));
+    const dialog = page.getByRole("dialog", { name: "Export to Snowflake" });
+    await expect(dialog.getByLabel("Snowflake table")).toHaveValue("DUST.SCORED_LEADS");
+    await pause(page, 1400);
+    await dialog.getByLabel("Snowflake table").fill("");
+    await type(page, dialog.getByLabel("Snowflake table"), "SALES.SCORED_LEADS");
+    await click(page, dialog.getByRole("button", { name: "Export" }));
+    await expect(page.getByText(/Exported 5 rows to ANALYTICS.SALES.SCORED_LEADS in [0-9.]+ s: 5 new./)).toBeVisible();
+    await pause(page, 1800);
+    await page.goto(`${SNOWFLAKE_URL}/view?table=ANALYTICS.SALES.SCORED_LEADS`);
+    await expect(page.getByRole("cell", { name: "Ada", exact: true })).toBeVisible();
+    await caption(page, "In Snowflake (a stand-in here): one column per Dust column, keyed by DUST_ROW_ID");
+    await pause(page, 3000);
+
+    await page.goto(`/#/t/${table.id}`);
+    const term = await Terminal.open(page, "Terminal: export again from a script", `/#/t/${table.id}`);
+    await caption(page, "Change the table and export again (from cron too): one transaction brings it up to date");
+    const snap = await api("GET", `/tables/${table.id}`);
+    const rows = snap.rows as { id: string }[];
+    await api("PATCH", `/tables/${table.id}/rows/${rows[1]!.id}`, { columnId: (await columnIds(table.id)).Title, value: "VP Product" });
+    await api("DELETE", `/tables/${table.id}/rows`, { ids: [rows[4]!.id] });
+    await expect(cell(term.app, 2, 2)).toHaveText("VP Product");
+    await term.dust(["export-snowflake", "Scored leads"]);
+    await pause(page, 2400);
+    await page.goto(`${SNOWFLAKE_URL}/view?table=ANALYTICS.SALES.SCORED_LEADS`);
+    await expect(page.getByText("VP Product")).toBeVisible();
+    await caption(page, "Updated in place: the new title is there, and the deleted row is gone");
+    await pause(page, 3000);
+  },
+};
+
 const audiences: Scene = {
   name: "audiences",
   async play(page) {
@@ -1129,6 +1189,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, champions, crmSync];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, champions, crmSync];
 
 

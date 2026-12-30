@@ -1160,6 +1160,68 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
   }
 });
 
+test("connects Snowflake with a key pair in Settings, then mirrors a table into it", async ({ page }) => {
+  const snowflake = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 4}`;
+  const name = `Snow leads ${Date.now()}`;
+  const table = name.toUpperCase().replaceAll(" ", "_"); // its own table in the stand-in on every run
+  await importCsv(page, name, "Name,Company\nAda Lovelace,Analytical Engines\nGrace Hopper,Compilers Inc\n");
+
+  // Not set up: the dialog sends you to Settings.
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to Snowflake" }).click();
+  await expect(page.getByRole("dialog").getByText("Add a Snowflake connection and a private key in Settings")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Open Settings" }).click();
+
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByLabel("Snowflake connection").fill("snowflake://dust_export@acme-analytics/ANALYTICS?warehouse=EXPORT_WH");
+  // A one-line field: the key's line breaks are lost on the way, as they are when pasted.
+  await settings.getByLabel("Snowflake private key PEM").fill(privateKey.export({ type: "pkcs8", format: "pem" }).toString());
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toHaveCount(0);
+  try {
+    // The key isn't on the user yet: Snowflake refuses, and Dust says what to run.
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Snowflake" }).click();
+    const exp = page.getByRole("dialog", { name: "Export to Snowflake" });
+    await expect(exp.getByText("ANALYTICS", { exact: true })).toBeVisible();
+    await expect(exp.getByLabel("Snowflake table")).toHaveValue(`DUST.${table}`);
+    await exp.getByRole("button", { name: "Export" }).click();
+    await expect(exp.getByText(/Snowflake didn't accept the key: give the user its public key \(ALTER USER DUST_EXPORT SET RSA_PUBLIC_KEY=/)).toBeVisible();
+    await exp.getByRole("button", { name: "Cancel" }).click();
+
+    // Settings shows the statement to run; running it (here, on the stand-in) lets Dust in.
+    await page.getByRole("button", { name: "Settings" }).click();
+    const grant = (await page.getByRole("dialog", { name: "Settings" }).getByText(/^ALTER USER DUST_EXPORT SET RSA_PUBLIC_KEY='/).textContent())!;
+    const publicKey = grant.match(/RSA_PUBLIC_KEY='([^']+)'/)![1]!;
+    expect((await page.request.post(`${snowflake}/debug/alter-user`, { data: { user: "DUST_EXPORT", publicKey } })).ok()).toBe(true);
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Snowflake" }).click();
+    const sent = Date.now();
+    await page.getByRole("dialog", { name: "Export to Snowflake" }).getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(new RegExp(`Exported 2 rows to ANALYTICS\.DUST\.${table} in [0-9.]+ s: 2 new\.`))).toBeVisible();
+    expect(Date.now() - sent, "export -> confirmed on screen").toBeLessThan(2500);
+    const rows = async () => (await (await page.request.get(`${snowflake}/debug/table?name=ANALYTICS.DUST.${table}`)).json()) as Record<string, string>[];
+    expect((await rows()).map((r) => r.COMPANY).sort()).toEqual(["Analytical Engines", "Compilers Inc"]);
+
+    // Delete a row: the next export (to the remembered table) removes it there too, and leaves the other be.
+    await page.getByRole("checkbox", { name: "Select row 1" }).check();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Delete 1" }).click();
+    await expect(cell(page, 1, 0)).toHaveText("Grace Hopper");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Snowflake" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Snowflake table")).toHaveValue(`ANALYTICS.DUST.${table}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(/Exported 1 row to .*: 1 removed\./)).toBeVisible();
+    expect((await rows()).map((r) => r.NAME)).toEqual(["Grace Hopper"]);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { snowflake: null, snowflake_key: null } } });
+  }
+});
+
 test("make an audience from two tables, one narrowed by a saved view, and watch it follow them", async ({ page }) => {
   const stamp = Date.now();
   const contactsName = `Contacts ${stamp}`;

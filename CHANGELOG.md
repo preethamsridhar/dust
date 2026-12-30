@@ -31,6 +31,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- demos/README.md's title line had stray table cells since the BigQuery demo was added.
 - Deleting a table again removes all of its own settings: since the BigQuery export, the settings query had
   one value more than it had placeholders, so the table's CRM field mapping was left behind.
 - Champion tracking added no one when the job-change column was the table's only company column: the person's
@@ -105,6 +106,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Export to Snowflake**: *Send → Export to Snowflake* (or `dust export-snowflake <table> [--to schema.table]`)
+  mirrors a table into Snowflake through its SQL API, signed in with key-pair authentication (no driver, no password
+  stored). Settings takes the connection (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH`) and a private key, and
+  shows the `ALTER USER … SET RSA_PUBLIC_KEY` statement and fingerprint for the user. Rows load into a transient
+  staging table, then one transaction inserts new rows, updates changed ones and deletes the rest; names are upper
+  case, new columns are added, and a table Dust didn't make is never written to. API
+  `GET/POST /api/tables/{id}/export/snowflake`; env `DUST_SNOWFLAKE_URL` and `DUST_SNOWFLAKE_PRIVATE_KEY`.
 - **Audiences**, live segments: *New audience* makes a table that keeps itself in step with the rows of other
   tables, each narrowed by one of its saved views, merged on a key column (Email, Domain) with the first source's
   values winning. It refreshes on its own a moment after a source changes, or on *Refresh*: matching rows come in,

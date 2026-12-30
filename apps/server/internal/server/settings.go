@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/preethamsridhar/dust/apps/server/internal/bqexport"
+	"github.com/preethamsridhar/dust/apps/server/internal/sfexport"
 	"net/url"
 	"os"
 	"regexp"
@@ -36,6 +37,8 @@ type Settings struct {
 	sheetsKey string
 	bq        *bqexport.Client
 	bqKey     string
+	sf        *sfexport.Client
+	sfKey     string
 }
 
 // EnvMap is the process environment as a map.
@@ -251,6 +254,7 @@ func (s *Settings) Describe() map[string]any {
 		"sending":             s.describeSending(),
 		"postgres":            map[string]any{"source": s.source("postgres", "DUST_POSTGRES_URL"), "target": orNil(s.PostgresTarget())},
 		"google":              map[string]any{"source": s.source("google", "DUST_GOOGLE_SERVICE_ACCOUNT"), "email": orNil(s.GoogleEmail())},
+		"snowflake":           s.describeSnowflake(),
 		"signalWebhook":       hookHost,
 		"signalWebhookSource": hookSource,
 		"secrets":             s.SecretNames(),
@@ -363,7 +367,7 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return err
 		}
 	}
-	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true, "google": true}
+	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true, "google": true, "snowflake": true, "snowflake_key": true}
 	for _, t := range sending.Tools {
 		allowed[t.ID] = true
 	}
@@ -389,6 +393,11 @@ func (s *Settings) Update(p SettingsPatch) error {
 		}
 		if id == "google" && v != "" {
 			if _, err := gsheets.ParseKey(v); err != nil {
+				return err
+			}
+		}
+		if v != "" {
+			if err := checkSnowflakeSetting(id, v); err != nil {
 				return err
 			}
 		}

@@ -1,3 +1,4 @@
+import { snowflakeGrantSQL, snowflakeUser } from "../lib/sfexport.ts";
 import { ExternalLink } from "./icons.tsx";
 import { useState } from "react";
 import { api, type Meta } from "../lib/api.ts";
@@ -86,6 +87,8 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
     keyLabel = "API key",
     extra?: React.ReactNode,
     linkText = "get a key",
+    /** False for a value with nothing secret in it, shown as typed. */
+    secret = true,
   ) => (
     <div key={id} className="mb-3 rounded-lg border border-stone-200 p-3">
       <div className="mb-1 flex items-center gap-2">
@@ -100,11 +103,12 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       {description && <p className="mb-2 text-xs text-stone-500">{description}</p>}
       <div className="flex gap-2">
         <input
-          type="password"
+          type={secret ? "password" : "text"}
           autoComplete="off"
+          spellCheck={false}
           aria-label={`${label} ${keyLabel}`}
           className={inputClass}
-          placeholder={source === "settings" ? "•••••••• (saved, type to replace)" : envName ? `or set ${envName} on the server` : "API key"}
+          placeholder={source === "settings" ? (secret ? "•••••••• (saved, type to replace)" : "(saved, type to replace)") : envName ? `or set ${envName} on the server` : "API key"}
           value={keys[id] ?? ""}
           onChange={(e) => setKeys({ ...keys, [id]: e.target.value })}
         />
@@ -250,6 +254,36 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
         "https://console.cloud.google.com/iam-admin/serviceaccounts",
         `Send → Export to Google Sheets writes a table into a sheet shared with this service account (enable the Google Sheets API on its project, add a JSON key, paste the whole file here). It also reads private sheets on import, and exports tables to BigQuery (give it the BigQuery Data Editor and Job User roles).${meta.google?.email ? ` Share sheets with: ${meta.google.email}.` : ""}`,
         "JSON key",
+      )}
+      {keyRow(
+        "snowflake",
+        "Snowflake",
+        meta.snowflake?.source ?? null,
+        "DUST_SNOWFLAKE_URL",
+        "https://docs.snowflake.com/en/user-guide/key-pair-auth",
+        `Send → Export to Snowflake copies a table here. Paste snowflake://USER@ACCOUNT/DATABASE?warehouse=WAREHOUSE (role= is optional); Dust signs in with the private key below, never a password.${meta.snowflake?.target ? ` Now: ${meta.snowflake.target}.` : ""}`,
+        "connection",
+        undefined,
+        "set up key-pair sign-in",
+        false,
+      )}
+      {keyRow(
+        "snowflake_key",
+        "Snowflake private key",
+        meta.snowflake?.keySource ?? null,
+        "DUST_SNOWFLAKE_PRIVATE_KEY",
+        null,
+        "An unencrypted RSA key in PEM (openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out rsa_key.p8 -nocrypt). Only its public half is shown again.",
+        "PEM",
+        meta.snowflake?.publicKey ? (
+          <div className="mt-2 text-xs text-stone-500">
+            Give the user the public key (as an admin, once):
+            <code className="mt-1 block select-all break-all rounded bg-stone-100 px-2 py-1 text-stone-800">
+              {snowflakeGrantSQL(snowflakeUser(meta.snowflake.target), meta.snowflake.publicKey)}
+            </code>
+            <span className="mt-1 block">Fingerprint: {meta.snowflake.fingerprint} (DESC USER shows it as RSA_PUBLIC_KEY_FP)</span>
+          </div>
+        ) : undefined,
       )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">

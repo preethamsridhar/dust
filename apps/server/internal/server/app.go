@@ -750,6 +750,8 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/{id}/export/postgres", a.pgExport)
 	api("GET /tables/{id}/export/bigquery", a.bqExportInfo)
 	api("POST /tables/{id}/export/bigquery", a.bqExport)
+	api("GET /tables/{id}/export/snowflake", a.sfExportInfo)
+	api("POST /tables/{id}/export/snowflake", a.sfExport)
 
 	// Saved views: named search, filter, sort and hidden-column sets, shared by link.
 	api("GET /tables/{id}/views", a.listViews)

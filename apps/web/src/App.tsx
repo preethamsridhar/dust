@@ -32,6 +32,7 @@ import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, 
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
+import { SnowflakeDialog } from "./components/SnowflakeDialog.tsx";
 import { AudienceDialog } from "./components/AudienceDialog.tsx";
 import { audienceSummary } from "./lib/audience.ts";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
@@ -68,6 +69,7 @@ export function App() {
   const [hookOpen, setHookOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
+  const [sfOpen, setSfOpen] = useState(false);
   /** "new" to make an audience, "edit" to change the open one. */
   const [audienceOpen, setAudienceOpen] = useState<"new" | "edit" | null>(null);
   const [sheetsOpen, setSheetsOpen] = useState(false);
@@ -542,6 +544,7 @@ export function App() {
                     { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
                     { label: "Export to BigQuery", icon: Database, onSelect: () => setBqOpen(true) },
+                    { label: "Export to Snowflake", icon: Database, onSelect: () => setSfOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
@@ -760,6 +763,17 @@ export function App() {
             void loadTables();
             if (id === currentId) void loadSnap(id);
             else location.hash = `#/t/${id}`;
+          }}
+        />
+      )}
+      {sfOpen && snap && (
+        <SnowflakeDialog
+          tableId={snap.table.id}
+          onClose={() => setSfOpen(false)}
+          onDone={(summary) => toast(summary)}
+          onOpenSettings={() => {
+            setSfOpen(false);
+            setSettingsOpen(true);
           }}
         />
       )}

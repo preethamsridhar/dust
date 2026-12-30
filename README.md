@@ -341,6 +341,21 @@ ones; new columns are added and columns added on the BigQuery side are left alon
 **BigQuery Data Editor** and **BigQuery Job User** roles on the project. From scripts:
 `dust export-bq "Q3 leads" --to sales.leads`.
 
+### ❄️ Export to Snowflake
+
+**Send → Export to Snowflake** does the same into Snowflake through its SQL API, signed in with key-pair
+authentication: no driver, and no password stored. In Settings, give the connection
+(`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH`, `role=` optional) and an unencrypted RSA private key; Settings
+then shows the one `ALTER USER … SET RSA_PUBLIC_KEY` statement an admin runs, and the key's fingerprint. Tables go
+to `SCHEMA.TABLE` (`DUST.<TABLE NAME>` by default) or `DATABASE.SCHEMA.TABLE`, with upper-case names so they're
+queried without quotes: one VARCHAR column per column, keyed by `DUST_ROW_ID`. Rows are loaded into a transient
+staging table, then one transaction merges in new and changed rows (unchanged ones aren't rewritten) and deletes
+the ones gone from Dust. The role needs USAGE on the warehouse and database and CREATE SCHEMA (or CREATE TABLE on the
+schema). From scripts: `dust export-snowflake "Q3 leads" --to SALES.LEADS`.
+
+<p align="center"><img alt="Settings with a Snowflake connection and the ALTER USER statement Dust writes; Send, Export to Snowflake; the stand-in warehouse shows the rows; after a change, dust export-snowflake updates the row in place and removes the deleted one" src="demos/gifs/snowflake.gif" width="860"></p>
+<p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/snowflake.webm">Full-quality video</a></sub></p>
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -456,6 +471,7 @@ dust run "Q3 leads" "Work email"                 # runs the column and waits for
 dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
+dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
@@ -526,6 +542,8 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
+| `DUST_SNOWFLAKE_URL` | *unset* | Snowflake connection for **Export to Snowflake** (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH&role=ROLE`). One saved in Settings takes precedence. |
+| `DUST_SNOWFLAKE_PRIVATE_KEY` | *unset* | The unencrypted RSA private key (PEM, or the path of the key file) Dust signs in to Snowflake with. One saved in Settings takes precedence. |
 | `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets**, importing private sheets and **Export to BigQuery**. One saved in Settings takes precedence. |
 | `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
 | `OUTREACH_CLIENT_ID` · `OUTREACH_CLIENT_SECRET` | *unset* | Your Outreach app, for **Connect Outreach** in Settings (values saved there take precedence). |
@@ -632,6 +650,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Audiences: live segments that combine tables, narrowed by saved views and merged on a key
 - [x] Export a table to Postgres
 - [x] Export a table to BigQuery
+- [x] Export a table to Snowflake (key-pair sign-in, no driver)
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows

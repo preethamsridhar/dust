@@ -1,4 +1,4 @@
-| 16 | | 17 | | 18 | | 19 | | 20 | | 21 | | 22 | | 23 | | 24 | # Dust demos
+# Dust demos
 
 Every user scenario in Dust, recorded. Each GIF below plays right here on GitHub; the link under it is the
 full-quality video (WebM: download it, or open it in a browser).
@@ -39,16 +39,17 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
 | 14 | [Export a table to Postgres](#14-export-to-postgres) | ✅ Recorded |
 | 15 | [Export a table to BigQuery, and again from a script](#15-export-to-bigquery) | ✅ Recorded |
-| 16 | [Script it from the command line](#16-the-command-line) | ✅ Recorded |
-| 17 | [Let an agent work in your tables over MCP](#17-agents-over-mcp) | ✅ Recorded |
-| 18 | [Settings: bring your own keys, and a dark theme](#18-settings-and-theme) | ✅ Recorded |
-| 19 | [Find people and companies: build a list from scratch](#19-find-people-and-companies) | ✅ Recorded |
-| 20 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#20-add-leads-to-a-campaign) | ✅ Recorded |
-| 21 | [Connect Outreach by signing in and add leads to a sequence](#21-add-leads-to-an-outreach-sequence) | ✅ Recorded |
-| 22 | [Saved columns: reuse a lead score in another table](#22-saved-columns) | ✅ Recorded |
-| 23 | [Audiences: a live segment across two tables](#23-audiences) | ✅ Recorded |
-| 24 | [Champion tracking: follow past buyers to their new company](#24-champion-tracking) | ✅ Recorded |
-| 25 | [Keep a table and HubSpot in sync on a schedule](#25-keep-in-sync-with-a-crm) | ✅ Recorded |
+| 16 | [Export a table to Snowflake, signed in with a key pair](#16-export-to-snowflake) | ✅ Recorded |
+| 17 | [Script it from the command line](#17-the-command-line) | ✅ Recorded |
+| 18 | [Let an agent work in your tables over MCP](#18-agents-over-mcp) | ✅ Recorded |
+| 19 | [Settings: bring your own keys, and a dark theme](#19-settings-and-theme) | ✅ Recorded |
+| 20 | [Find people and companies: build a list from scratch](#20-find-people-and-companies) | ✅ Recorded |
+| 21 | [Add leads to a Smartlead, Instantly or Lemlist campaign](#21-add-leads-to-a-campaign) | ✅ Recorded |
+| 22 | [Connect Outreach by signing in and add leads to a sequence](#22-add-leads-to-an-outreach-sequence) | ✅ Recorded |
+| 23 | [Saved columns: reuse a lead score in another table](#23-saved-columns) | ✅ Recorded |
+| 24 | [Audiences: a live segment across two tables](#24-audiences) | ✅ Recorded |
+| 25 | [Champion tracking: follow past buyers to their new company](#25-champion-tracking) | ✅ Recorded |
+| 26 | [Keep a table and HubSpot in sync on a schedule](#26-keep-in-sync-with-a-crm) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -179,7 +180,17 @@ from a script (`dust export-bq`): one MERGE updates the changed row and removes 
 
 [Full-quality video](videos/bigquery.webm)
 
-## 16. The command line
+## 16. Export to Snowflake
+
+Connect Snowflake in Settings with a connection and a private key (Settings writes the `ALTER USER` statement that
+lets the key in), copy a table into it, then change the table and export again from a script
+(`dust export-snowflake`): one transaction updates the changed row and removes the deleted one.
+
+<img alt="Settings with a Snowflake connection typed in and the ALTER USER statement Dust writes; Send, Export to Snowflake to SALES.SCORED_LEADS; the stand-in warehouse shows the rows keyed by DUST_ROW_ID; a terminal runs dust export-snowflake after a title changes and a row is deleted, and the warehouse then shows four rows with the new title" src="gifs/snowflake.gif" width="860">
+
+[Full-quality video](videos/snowflake.webm)
+
+## 17. The command line
 
 The same `dust` binary scripts a running server: import a CSV, have Claude write formulas (`dust formula`),
 merge duplicates (`dust dedupe`), run an enrichment waterfall and wait for it (`dust run`), and export to a
@@ -189,7 +200,7 @@ Google Sheet (`dust export-sheet`) and a CSV. The app on the right fills in live
 
 [Full-quality video](videos/cli.webm)
 
-## 17. Agents over MCP
+## 18. Agents over MCP
 
 Dust is an MCP server at `/mcp`. An MCP client imports a Google Sheet, asks for a formula with
 `suggest_formula`, adds and runs a work-email waterfall, scores the leads and writes them back to the sheet,
@@ -200,7 +211,7 @@ when you ask it in plain words.
 
 [Full-quality video](videos/mcp.webm)
 
-## 18. Settings and theme
+## 19. Settings and theme
 
 Save provider and Claude keys in Settings (they are never shown again), and switch to the dark theme.
 
@@ -208,7 +219,7 @@ Save provider and Claude keys in Settings (they are never shown again), and swit
 
 [Full-quality video](videos/settings.webm)
 
-## 19. Find people and companies
+## 20. Find people and companies
 
 No list yet: search Apollo with your own key for VPs of Sales in Texas at companies of 50 or more, see what the
 search costs first, and get a table of people with their company domains, emails and LinkedIn URLs, ready for the
@@ -218,7 +229,7 @@ waterfalls. Then the same for companies, by keyword and location.
 
 [Full-quality video](videos/find.webm)
 
-## 20. Add leads to a campaign
+## 21. Add leads to a campaign
 
 An enriched table with an AI-written opener per lead goes to a Smartlead campaign: the lead fields are guessed from
 the column names, the opener fills one of the campaign's template variables, and leads are matched by email, so
@@ -228,7 +239,7 @@ nobody already in a campaign is emailed twice and rows without an email are left
 
 [Full-quality video](videos/send.webm)
 
-## 21. Add leads to an Outreach sequence
+## 22. Add leads to an Outreach sequence
 
 Outreach has no API key: Settings shows the redirect URI for your Outreach app, and **Connect Outreach** signs in
 and comes back connected. The same table then goes to an Outreach sequence, sent from a mailbox you pick, with the
@@ -239,7 +250,7 @@ already in the sequence and is left alone.
 
 [Full-quality video](videos/outreach.webm)
 
-## 22. Saved columns
+## 23. Saved columns
 
 A lead score tuned on one table is saved from its column menu. In another table, *Add column → Saved* adds it:
 Employees and Email are found by name, and Title is picked as this table's *Job title*. Every row is scored at
@@ -249,7 +260,7 @@ once.
 
 [Full-quality video](videos/saved-columns.webm)
 
-## 23. Audiences
+## 24. Audiences
 
 Combine a CRM table's *Leads* saved view with a table of job changes into one audience, merged on Email. A new lead
 then comes in on its own, and a lead who became a customer leaves.
@@ -258,7 +269,7 @@ then comes in on its own, and a lead who became a customer leaves.
 
 [Full-quality video](videos/audiences.webm)
 
-## 24. Champion tracking
+## 25. Champion tracking
 
 A table of past buyers gets the ready-made job-change signal with champion tracking on. When the weekly check finds
 that Katherine moved from Nasa to JPL, she is added as a new row at JPL, with Nasa as her previous company and her
@@ -268,7 +279,7 @@ old work email left behind, ready for an email waterfall to find the new one.
 
 [Full-quality video](videos/champions.webm)
 
-## 25. Keep in sync with a CRM
+## 26. Keep in sync with a CRM
 
 A table imported from HubSpot gets an hourly sync that pulls new and changed contacts in by their record ID. A
 contact added in HubSpot afterwards shows up as a new row on the next sync, ready for auto-run enrichments.
