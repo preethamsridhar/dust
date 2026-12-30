@@ -1,5 +1,5 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Database, Download, Loader2, Play, Plus, Send, Trash2, Upload, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
@@ -27,6 +27,7 @@ import { subscribeSse } from "./lib/sse.ts";
 import { applyEvents } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
+import { PostgresDialog } from "./components/PostgresDialog.tsx";
 
 const tableFromHash = () => parseHash(location.hash).tableId;
 
@@ -52,6 +53,7 @@ export function App() {
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
+  const [pgOpen, setPgOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
   const [promptFor, setPromptFor] = useState<Column | null>(null);
@@ -470,6 +472,7 @@ export function App() {
                     { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
+                    { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                   ]}
                 />
@@ -612,6 +615,17 @@ export function App() {
               pendingPanel.current = { tableId: s.tableId, rowId: s.rowId, columnId: s.columnId };
               location.hash = `#/t/${s.tableId}`;
             }
+          }}
+        />
+      )}
+      {pgOpen && snap && (
+        <PostgresDialog
+          tableId={snap.table.id}
+          onClose={() => setPgOpen(false)}
+          onDone={(summary) => toast(summary)}
+          onOpenSettings={() => {
+            setPgOpen(false);
+            setSettingsOpen(true);
           }}
         />
       )}

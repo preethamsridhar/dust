@@ -24,6 +24,7 @@ import {
   FlashIcon,
   Globe02Icon,
   BulbIcon,
+  Database01Icon,
   ViewIcon,
   ViewOffIcon,
   HistoryIcon,
@@ -97,6 +98,7 @@ export const CircleCheck = make(CheckmarkCircle02Icon, "CircleCheck");
 export const CircleSlash = make(UnavailableIcon, "CircleSlash");
 export const Coins = make(Coins01Icon, "Coins");
 export const Copy = make(Copy01Icon, "Copy");
+export const Database = make(Database01Icon, "Database");
 export const Eye = make(ViewIcon, "Eye");
 export const EyeOff = make(ViewOffIcon, "EyeOff");
 export const Download = make(Download04Icon, "Download");

@@ -770,3 +770,26 @@ test("a saved view keeps filters, sort and hidden columns, and its link opens it
   await page.goto(link);
   await expect(page.getByText("That saved view no longer exists")).toBeVisible();
 });
+
+test("export a table to Postgres, then again to the same table", async ({ page }) => {
+  test.skip(!process.env.DUST_TEST_POSTGRES_URL, "needs DUST_TEST_POSTGRES_URL");
+  await importCsv(page, "Pg export", CSV);
+  const target = `e2e_${Date.now()}.leads`;
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to Postgres" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export to Postgres" });
+  await expect(dialog.getByLabel("Postgres table")).toHaveValue("pg_export");
+  await dialog.getByLabel("Postgres table").fill(target);
+  const exporting = Date.now();
+  await dialog.getByRole("button", { name: "Export" }).click();
+  await expect(page.getByText(new RegExp(`Exported 3 rows to ${target.replace(".", "\.")} in [0-9.]+ s: 3 new\.`))).toBeVisible();
+  expect(Date.now() - exporting, "export 3 rows -> confirmed").toBeLessThan(2000);
+
+  // The dialog remembers where the table went.
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to Postgres" }).click();
+  await expect(dialog.getByLabel("Postgres table")).toHaveValue(target);
+  await expect(dialog.getByText("3 rows.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Export" }).click();
+  await expect(page.getByText(/: 3 updated\./)).toBeVisible();
+});

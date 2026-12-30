@@ -146,6 +146,16 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
               </div>,
             ),
       )}
+      <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Export</h3>
+      {keyRow(
+        "postgres",
+        "Postgres",
+        meta.postgres?.source ?? null,
+        "DUST_POSTGRES_URL",
+        null,
+        `Send → Export to Postgres copies a table here. Paste a connection URL such as postgres://user:password@host:5432/database; only the user, host and database are shown again.${meta.postgres?.target ? ` Now: ${meta.postgres.target}.` : ""}`,
+        "connection URL",
+      )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">
         <div className="mb-1 flex items-center gap-2">

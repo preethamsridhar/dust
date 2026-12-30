@@ -16,6 +16,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # A throwaway Postgres for the export-to-Postgres tests (they skip without DUST_TEST_POSTGRES_URL).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: dusttest
+          POSTGRES_DB: dust_export
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DUST_TEST_POSTGRES_URL: postgres://postgres:dusttest@127.0.0.1:5432/dust_export
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

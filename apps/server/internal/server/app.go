@@ -699,6 +699,10 @@ func NewApp(d AppDeps) http.Handler {
 		return WriteJSON(w, 200, updated)
 	})
 
+	// Export to Postgres: where it would go, and the export itself.
+	api("GET /tables/{id}/export/postgres", a.pgExportInfo)
+	api("POST /tables/{id}/export/postgres", a.pgExport)
+
 	// Saved views: named search, filter, sort and hidden-column sets, shared by link.
 	api("GET /tables/{id}/views", a.listViews)
 	api("POST /tables/{id}/views", a.createView)

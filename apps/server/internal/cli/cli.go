@@ -31,6 +31,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust run <table> <column> [--mode empty|all|errors] [--no-wait]
                                            run a column and wait for it to finish
   dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
+  dust export-pg <table> [--to schema.table] copy a table into Postgres (DUST_POSTGRES_URL or Settings);
+                                           again to the same place by default
   dust serve [-env-file .env]              start the server (what plain "dust" does)
 
 Tables and columns are named by id or by name (any case). Settings:
@@ -38,7 +40,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "run", "export", "help"}
+var commands = []string{"tables", "import", "import-crm", "run", "export", "export-pg", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -76,6 +78,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.run(rest, stdout)
 	case "export":
 		err = c.export(rest, stdout)
+	case "export-pg":
+		err = c.exportPostgres(rest, stdout)
 	default:
 		err = usageError{fmt.Sprintf("unknown command %s (commands: %s)", cmd, strings.Join(commands, ", "))}
 	}
@@ -493,5 +497,42 @@ func (c *client) run(args []string, out io.Writer) error {
 		return fmt.Errorf("%s: stopped after %d of %s · %s · %s", col.Name, l.Done, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
 	}
 	fmt.Fprintf(out, "%s: ran %s · %s · %s\n", col.Name, rowsWord(l.Rows), counts, credits(l.Credits, l.ByProvider))
+	return nil
+}
+
+func (c *client) exportPostgres(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("export-pg", flag.ContinueOnError)
+	to := fs.String("to", "", "table or schema.table")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return usageError{"usage: dust export-pg <table> [--to schema.table]"}
+	}
+	body := map[string]any{}
+	if *to != "" {
+		parts := strings.Split(*to, ".")
+		switch len(parts) {
+		case 1:
+			body["table"] = parts[0]
+		case 2:
+			body["schema"], body["table"] = parts[0], parts[1]
+		default:
+			return usageError{"--to is a table or schema.table"}
+		}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Name                             string
+		Rows, Inserted, Updated, Deleted int
+	}
+	if err := c.postJSON("/tables/"+t.ID+"/export/postgres", body, &res); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Exported %s to %s (%d new, %d updated, %d removed)\n", rowsWord(res.Rows), res.Name, res.Inserted, res.Updated, res.Deleted)
 	return nil
 }

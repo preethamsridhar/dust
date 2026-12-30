@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/preethamsridhar/dust/apps/server/internal/cli"
 	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
@@ -213,6 +215,47 @@ func TestCLI(t *testing.T) {
 			if got := cli.IsCommand(c.args); got != c.cli {
 				t.Fatalf("%v: %v", c.args, got)
 			}
+		}
+	})
+}
+
+func TestCLIPostgres(t *testing.T) {
+	t.Run("export-pg without a connection says how to add one", func(t *testing.T) {
+		env, _ := serveDust(t, nil)
+		dust(env, leadsCSV, "import", "-", "--name", "Leads")
+		if r := dust(env, "", "export-pg", "Leads"); r.code != 1 || !strings.Contains(r.err, "No Postgres connection") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "export-pg"); r.code != 2 || !strings.Contains(r.err, "usage: dust export-pg <table>") {
+			t.Fatal(r.code, r.err)
+		}
+	})
+
+	t.Run("export-pg mirrors a table into Postgres, and again to the same place", func(t *testing.T) {
+		url := os.Getenv("DUST_TEST_POSTGRES_URL")
+		if url == "" {
+			t.Skip("DUST_TEST_POSTGRES_URL is not set")
+		}
+		env, _ := serveDust(t, map[string]string{"DUST_POSTGRES_URL": url})
+		dust(env, leadsCSV, "import", "-", "--name", "Leads")
+		sc := fmt.Sprintf("dust_cli_%d", time.Now().UnixNano())
+		t.Cleanup(func() {
+			if conn, err := pgx.Connect(context.Background(), url); err == nil {
+				_, _ = conn.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+sc+" CASCADE")
+				conn.Close(context.Background())
+			}
+		})
+		r := dust(env, "", "export-pg", "Leads", "--to", sc+".prospects")
+		testutil.Within(t, "dust export-pg of 3 rows", r.took, time.Second)
+		if r.code != 0 || strings.TrimSpace(r.out) != "Exported 3 rows to "+sc+".prospects (3 new, 0 updated, 0 removed)" {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		// No --to: where it went last time.
+		if r := dust(env, "", "export-pg", "Leads"); r.code != 0 || strings.TrimSpace(r.out) != "Exported 3 rows to "+sc+".prospects (0 new, 3 updated, 0 removed)" {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "export-pg", "Leads", "--to", "a.b.c"); r.code != 2 || !strings.Contains(r.err, "--to is a table or schema.table") {
+			t.Fatal(r.code, r.err)
 		}
 	})
 }

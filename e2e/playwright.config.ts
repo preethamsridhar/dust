@@ -63,6 +63,8 @@ export default defineConfig({
         SALESFORCE_CLIENT_SECRET: "test-secret",
         DUST_SALESFORCE_API_URL: `http://127.0.0.1:${salesforcePort}`,
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicPort}`,
+        // Export to Postgres is tested only where a test database is given (CI starts one).
+        ...(process.env.DUST_TEST_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DUST_TEST_POSTGRES_URL } : {}),
       },
     },
   ],

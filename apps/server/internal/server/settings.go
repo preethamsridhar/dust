@@ -4,12 +4,14 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 	"github.com/preethamsridhar/dust/apps/server/internal/crm"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
@@ -66,6 +68,20 @@ func (s *Settings) ProviderKeys() map[string]string {
 		}
 	}
 	return keys
+}
+
+// PostgresURL is the connection tables are exported to: Settings first, then DUST_POSTGRES_URL.
+func (s *Settings) PostgresURL() string {
+	return first(s.store.GetSetting("key:postgres"), s.env["DUST_POSTGRES_URL"])
+}
+
+// PostgresTarget is the connection without its password, as user@host:port/database, or "".
+func (s *Settings) PostgresTarget() string {
+	cfg, err := pgx.ParseConfig(s.PostgresURL())
+	if s.PostgresURL() == "" || err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s@%s:%d/%s", cfg.User, cfg.Host, cfg.Port, cfg.Database)
 }
 
 // AnthropicKey is the key AI columns use ("" lets the SDK look for its own).
@@ -189,6 +205,7 @@ func (s *Settings) Describe() map[string]any {
 				"secretSource": s.source("salesforce", "SALESFORCE_CLIENT_SECRET"),
 			},
 		},
+		"postgres":            map[string]any{"source": s.source("postgres", "DUST_POSTGRES_URL"), "target": orNil(s.PostgresTarget())},
 		"signalWebhook":       hookHost,
 		"signalWebhookSource": hookSource,
 		"secrets":             s.SecretNames(),
@@ -261,7 +278,7 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return err
 		}
 	}
-	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true}
+	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true}
 	for _, p := range core.ProviderList {
 		if p.Info().KeyEnv != "" {
 			allowed[p.Info().ID] = true
@@ -281,6 +298,11 @@ func (s *Settings) Update(p SettingsPatch) error {
 		v := ""
 		if p.Keys[id] != nil {
 			v = strings.TrimSpace(*p.Keys[id])
+		}
+		if id == "postgres" && v != "" {
+			if _, err := pgx.ParseConfig(v); err != nil || !strings.Contains(v, "://") {
+				return errors.New("the Postgres connection URL is not valid: it looks like postgres://user:password@host:5432/database")
+			}
 		}
 		if err := s.store.SetSetting("key:"+id, v); err != nil {
 			return err

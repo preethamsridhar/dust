@@ -60,6 +60,8 @@ export interface Meta {
   /** Host of the signal webhook (the full URL is a secret and never sent). */
   signalWebhook: string | null;
   signalWebhookSource: "settings" | "env" | null;
+  /** The Postgres connection tables are exported to, without its password. */
+  postgres?: { source: "settings" | "env" | null; target: string | null };
   auth: boolean;
 }
 
@@ -146,6 +148,8 @@ export const api = {
   updateColumn: (id: string, colId: string, patch: { name?: string; config?: ColumnConfig }) =>
     request<Column>("PATCH", `/tables/${id}/columns/${colId}`, patch),
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
+  pgExportInfo: (id: string) => request<PgExportInfo>("GET", `/tables/${id}/export/postgres`),
+  exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
   createView: (id: string, name: string, view: unknown) => request<SavedView>("POST", `/tables/${id}/views`, { name, view }),
   updateView: (id: string, viewId: string, patch: { name?: string; view?: unknown }) => request<SavedView>("PATCH", `/tables/${id}/views/${viewId}`, patch),
   deleteView: (id: string, viewId: string) => request<void>("DELETE", `/tables/${id}/views/${viewId}`),
@@ -213,4 +217,25 @@ export async function downloadCsv(id: string, name: string) {
   const a = Object.assign(document.createElement("a"), { href: url, download: `${name || "table"}.csv` });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** GET /api/tables/:id/export/postgres */
+export interface PgExportInfo {
+  configured: boolean;
+  /** user@host:port/database, never the password. */
+  target: string | null;
+  defaultTable: string;
+  last: { schema: string; table: string; rows: number; at: string } | null;
+}
+
+/** What an export to Postgres did. */
+export interface PgExportResult {
+  name: string;
+  rows: number;
+  inserted: number;
+  updated: number;
+  deleted: number;
+  columns: string[];
+  added?: string[];
+  ms: number;
 }

@@ -183,6 +183,15 @@ leads are left alone, because Salesforce won't update them.
 </tr>
 </table>
 
+### 🐘 Export to Postgres
+
+**Send → Export to Postgres** copies a table into a table in your own Postgres: one text column per column, keyed by
+`dust_row_id`, with `dust_exported_at`. Export again (it remembers where) and the Postgres table is brought up to
+date in one transaction: changed rows updated, new rows and columns added, deleted rows removed. Columns you add on
+the Postgres side are left alone, and Dust won't write into a table it didn't make. Paste a connection URL in
+Settings or set `DUST_POSTGRES_URL`; only the user, host and database are ever shown again. From scripts:
+`dust export-pg "Q3 leads" --to crm.leads`.
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -296,6 +305,7 @@ The same `dust` binary is a command line for a running server, for scripts and c
 id=$(dust import leads.csv --name "Q3 leads")   # prints the new table's id
 dust run "Q3 leads" "Work email"                 # runs the column and waits for it
 dust export "Q3 leads" -o enriched.csv
+dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust tables                                      # id, name, rows
 ```
@@ -343,6 +353,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
@@ -441,7 +452,7 @@ pnpm smoke    # boots the built server and checks it end to end
 - [x] A command-line tool: import, run and export tables from scripts and cron
 - [x] AI columns show their reasoning, and keep earlier versions of their prompt
 - [x] Saved views: named filter, sort and hidden-column sets, shareable by link
-- [ ] Export a table to Postgres
+- [x] Export a table to Postgres
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 
