@@ -268,12 +268,19 @@ func (s *Settings) describeSending() []map[string]any {
 		"lemlist":   "Add rows to a Lemlist campaign.",
 		"replyio":   "Add rows to a Reply.io sequence.",
 		"heyreach":  "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
+		"apollo":    "Add rows to an Apollo sequence, sent from one of your mailboxes.",
 		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
 	}
 	out := []map[string]any{}
 	for _, t := range sending.Tools {
 		d := map[string]any{"id": t.ID, "name": t.Name, "description": descriptions[t.ID], "keyEnv": t.KeyEnv,
 			"signupUrl": t.SignupURL, "keySource": s.source(t.ID, t.KeyEnv)}
+		// A data provider's own key (Apollo) serves its sequences too: Settings shows it once.
+		for _, p := range core.ProviderList {
+			if p.Info().ID == t.ID && p.Info().KeyEnv == t.KeyEnv {
+				d["sharedKey"] = true
+			}
+		}
 		if t.OAuth {
 			// Connected with an app you register: its client ID, its secret (a key), and the sign-in.
 			var tokens outreachTokens

@@ -1,7 +1,7 @@
 /** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist, Reply.io),
  * or to an Outreach sequence. */
 
-export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "outreach";
+export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "apollo" | "outreach";
 
 export interface SendTool {
   id: SendToolId;
@@ -84,16 +84,16 @@ export interface SendState {
   summary: string;
 }
 
-const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", outreach: "Outreach" };
+const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", apollo: "Apollo", outreach: "Outreach" };
 const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
 /** Outreach templates read only its own custom fields. */
 export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
 
-/** What the tool calls a campaign: Outreach and Reply.io run sequences. */
-export const campaignWord = (tool: SendToolId | "") => (tool === "outreach" || tool === "replyio" ? "sequence" : "campaign");
+/** What the tool calls a campaign: Outreach, Reply.io and Apollo run sequences. */
+export const campaignWord = (tool: SendToolId | "") => (tool === "outreach" || tool === "replyio" || tool === "apollo" ? "sequence" : "campaign");
 
-/** What a push is sent from, for the tools that need one: an Outreach mailbox, a HeyReach LinkedIn account. */
-export const senderWord = (tool: SendToolId | ""): string | null => (tool === "outreach" ? "mailbox" : tool === "heyreach" ? "LinkedIn account" : null);
+/** What a push is sent from, for the tools that need one: an Outreach or Apollo mailbox, a HeyReach LinkedIn account. */
+export const senderWord = (tool: SendToolId | ""): string | null => (tool === "outreach" || tool === "apollo" ? "mailbox" : tool === "heyreach" ? "LinkedIn account" : null);
 
 /** Checks the form as the server would, so mistakes show before anything is sent. */
 export function buildSendRequest(form: SendForm): { ok: true; request: SendRequest } | { ok: false; error: string } {
@@ -112,7 +112,8 @@ export function buildSendRequest(form: SendForm): { ok: true; request: SendReque
   if (form.tool === "replyio" && !fields.firstName) return { ok: false, error: "Map a column to First name: Reply.io needs one for every lead." };
   const custom: Record<string, string> = {};
   const seen = new Set<string>();
-  for (const v of form.custom) {
+  // Apollo sequences read Apollo's own contact fields: the dialog says so, and sends no variables.
+  for (const v of form.tool === "apollo" ? [] : form.custom) {
     const name = v.name.trim();
     if (!name && !v.column) continue;
     if (!VARIABLE.test(name)) return { ok: false, error: `Custom variable names are letters, digits and underscores: ${name}` };

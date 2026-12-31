@@ -86,6 +86,12 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     if (!outreachAuthed(req)) return json(res, 401, { errors: [{ title: "Unauthorized" }] });
     return json(res, 200, { data: { type: "prospect", id: Number(prospectId) } });
   }
+  // Apollo: adding contacts to a sequence (the path carries the sequence id).
+  if (/^\/api\.apollo\.io\/api\/v1\/emailer_campaigns\/[^/]+\/add_contact_ids$/.test(url.pathname)) {
+    const ids = q.getAll("contact_ids[]");
+    const skipped = Object.fromEntries(ids.filter((id) => id.includes("@globex.example")).map((id) => [id, "contacts_active_in_other_campaigns"]));
+    return json(res, 200, { contacts: ids.filter((id) => !(id in skipped)).map((id) => ({ id })), skipped_contact_ids: skipped });
+  }
   switch (url.pathname) {
     case "/health":
       return res.end("ok");
@@ -212,6 +218,21 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const p = PDL_HASHED.get(q.get("email_hash") ?? "");
       if (!p) return json(res, 404, { status: 404, error: { type: "not_found" } });
       return json(res, 200, { status: 200, likelihood: 9, data: { first_name: p.first, last_name: p.last, work_email: p.email, job_title: p.title, job_company_name: p.company, job_company_website: p.domain, linkedin_url: `linkedin.com/in/${p.first}-${p.last}` } });
+    }
+    // Apollo sequences: one active and one paused; anyone at globex.example is in another sequence already.
+    case "/api.apollo.io/api/v1/emailer_campaigns/search":
+      return json(res, 200, {
+        pagination: { page: 1, total_pages: 1 },
+        emailer_campaigns: [
+          { id: "seq_founders", name: "Founders", active: true, archived: false },
+          { id: "seq_webinar", name: "Webinar follow-up", active: false, archived: false },
+        ],
+      });
+    case "/api.apollo.io/api/v1/email_accounts":
+      return json(res, 200, { email_accounts: [{ id: "ea_sam", email: "sam@dust-demo.example", active: true }] });
+    case "/api.apollo.io/api/v1/contacts/bulk_create": {
+      const contacts = (JSON.parse(body || "{}") as { contacts?: { email: string }[] }).contacts ?? [];
+      return json(res, 200, { created_contacts: contacts.map((c) => ({ id: `c_${c.email}`, email: c.email })), existing_contacts: [] });
     }
     case "/api.apollo.io/api/v1/people/match":
       if (q.has("hashed_email")) {

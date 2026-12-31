@@ -79,6 +79,8 @@ export interface Meta {
     keyEnv: string;
     signupUrl: string;
     keySource: "settings" | "env" | null;
+    /** Uses a data provider's key (Apollo), set with the providers above. */
+    sharedKey?: boolean;
     /** Outreach: connected by signing in with an app you register. */
     oauth?: boolean;
     clientId?: string | null;

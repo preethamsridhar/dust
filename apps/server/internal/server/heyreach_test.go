@@ -103,3 +103,21 @@ func TestSendToHeyReach(t *testing.T) {
 		t.Fatalf("sent %d leads", len(hr.pairs))
 	}
 }
+
+// Apollo finds people and runs sequences with one key: Settings shows it once, with the providers.
+func TestSettingsApolloKeyServesBoth(t *testing.T) {
+	s := memStore(t)
+	settings := NewSettings(s, map[string]string{"APOLLO_API_KEY": "ap-key"})
+	e := caller{t, NewApp(AppDeps{Store: s, Settings: settings})}
+	var apollo map[string]any
+	for _, tool := range path(e.call("GET", "/settings", nil).json, "sending").([]any) {
+		if tool.(map[string]any)["id"] == "apollo" {
+			apollo = tool.(map[string]any)
+		}
+	}
+	expectMatch(t, "apollo", apollo, map[string]any{"name": "Apollo", "sharedKey": true, "keySource": "env",
+		"description": "Add rows to an Apollo sequence, sent from one of your mailboxes."})
+	if !settings.SendingReady("apollo") {
+		t.Fatal("the provider's key should let rows go to Apollo sequences")
+	}
+}

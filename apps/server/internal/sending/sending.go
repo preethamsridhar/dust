@@ -72,6 +72,7 @@ var Tools = []Info{
 	{ID: "lemlist", Name: "Lemlist", KeyEnv: "LEMLIST_API_KEY", SignupURL: "https://app.lemlist.com/settings/integrations"},
 	{ID: "replyio", Name: "Reply.io", KeyEnv: "REPLYIO_API_KEY", SignupURL: "https://docs.reply.io/"},
 	{ID: "heyreach", Name: "HeyReach", KeyEnv: "HEYREACH_API_KEY", SignupURL: "https://docs.heyreach.io/"},
+	{ID: "apollo", Name: "Apollo", KeyEnv: "APOLLO_API_KEY", SignupURL: "https://docs.apollo.io/"},
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 }
 
@@ -96,6 +97,18 @@ func (e *InputError) Error() string { return e.msg }
 
 func inputErr(f string, a ...any) error { return &InputError{fmt.Sprintf(f, a...)} }
 
+// Sender is what a push of tool is sent from, for the tools that need one (an id from Mailboxes):
+// a mailbox in Outreach and Apollo, a LinkedIn account in HeyReach. "" for the rest.
+func Sender(tool string) string {
+	switch tool {
+	case "outreach", "apollo":
+		return "mailbox"
+	case "heyreach":
+		return "LinkedIn account"
+	}
+	return ""
+}
+
 // KeyField is the lead field a tool matches leads by: HeyReach works on LinkedIn, the rest by email.
 func KeyField(id string) string {
 	if id == "heyreach" {
@@ -106,7 +119,7 @@ func KeyField(id string) string {
 
 // CampaignWord is what the tool calls a campaign: Outreach and Reply.io run sequences.
 func CampaignWord(id string) string {
-	if id == "outreach" || id == "replyio" {
+	if id == "outreach" || id == "replyio" || id == "apollo" {
 		return "sequence"
 	}
 	return "campaign"
@@ -128,7 +141,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach or outreach)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo or outreach)", id)
 }
 
 var (
@@ -156,6 +169,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = replyioCampaigns(ctx, pc, key)
 	case "heyreach":
 		out, err = heyreachCampaigns(ctx, pc, key)
+	case "apollo":
+		out, err = apolloCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -196,6 +211,9 @@ func CheckFrom(tool, from string) error {
 	if tool == "heyreach" && !numericID.MatchString(from) {
 		return inputErr("pick a LinkedIn account to send from")
 	}
+	if tool == "apollo" && !plainID.MatchString(from) {
+		return inputErr("pick a mailbox to send from")
+	}
 	if tool == "outreach" && !numericID.MatchString(from) {
 		return inputErr("pick a mailbox to send from")
 	}
@@ -205,6 +223,9 @@ func CheckFrom(tool, from string) error {
 // CheckCustom refuses a template variable the tool can't fill: Outreach fills only its own
 // custom fields, custom1 to custom150.
 func CheckCustom(tool, name string) error {
+	if tool == "apollo" {
+		return inputErr("Apollo sequences read Apollo's own contact fields, so Dust can't fill %s: remove the variable", name)
+	}
 	if tool == "outreach" && !outreachCustom.MatchString(name) {
 		return inputErr("Outreach fills its own custom fields: name the variable custom1 to custom150, not %s", name)
 	}
@@ -232,6 +253,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = replyioPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "heyreach":
 		err = heyreachPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
+	case "apollo":
+		err = apolloPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
 	default:
 		err = lemlistPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	}

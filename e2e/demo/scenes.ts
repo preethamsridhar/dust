@@ -979,7 +979,7 @@ const send: Scene = {
     await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
     const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
     await expect(dialog.getByLabel("Sending tool")).toHaveValue("smartlead");
-    await caption(page, "Smartlead, Instantly, Lemlist, Reply.io or HeyReach, with your own key: pick a campaign");
+    await caption(page, "Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo, with your own key: pick a campaign");
     await pause(page, 900);
     await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
     await pause(page, 900);
@@ -1019,6 +1019,18 @@ const send: Scene = {
     await pause(page, 1600);
     await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
     await expect(page.getByText(/Added 3 leads to HeyReach's LinkedIn VPs campaign\./)).toBeVisible();
+    await pause(page, 2600);
+
+    // And an Apollo sequence, with the same Apollo key that finds people.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Or an Apollo sequence, with the Apollo key you already use to find people");
+    await dialog.getByLabel("Sending tool").selectOption("apollo");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Founders (active)" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added 3 leads to Apollo's Founders sequence\./)).toBeVisible();
     await pause(page, 3600);
   },
 };

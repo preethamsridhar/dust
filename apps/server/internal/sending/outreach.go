@@ -93,6 +93,13 @@ func outreachCampaigns(ctx context.Context, pc *core.ProviderContext, token stri
 
 // Mailboxes lists what a tool sends from: Outreach mailboxes, HeyReach LinkedIn accounts.
 func Mailboxes(ctx context.Context, pc *core.ProviderContext, tool, key string) ([]Mailbox, error) {
+	if tool == "apollo" {
+		ms, err := apolloMailboxes(ctx, pc, key)
+		if err != nil {
+			return nil, wrap(tool, err)
+		}
+		return ms, nil
+	}
 	if tool == "heyreach" {
 		ms, err := heyreachAccounts(ctx, pc, key)
 		if err != nil {

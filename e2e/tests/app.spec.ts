@@ -1485,6 +1485,34 @@ test("add a table's rows to a HeyReach LinkedIn campaign, matched by profile URL
   }
 });
 
+test("add a table's rows to an Apollo sequence with the Apollo key Find people uses", async ({ page }) => {
+  // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Apollo leads", "Email,First name,Company,Opener\nada@acme.example,Ada,Acme,Hi\ngrace@globex.example,Grace,Globex,\n");
+    // One key serves both: Settings has one Apollo key field.
+    await page.getByRole("button", { name: /Settings/ }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByLabel(/^Apollo API key$/)).toHaveCount(1);
+    await expect(settings.getByText("Uses the Apollo key above.")).toBeVisible();
+    await settings.getByRole("button", { name: "Close" }).first().click();
+
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("apollo");
+    await dialog.getByLabel("Campaign").selectOption({ label: "Founders (active)" });
+    await expect(dialog.getByLabel("Send from").locator("option:checked")).toHaveText("sam@dust-demo.example");
+    await expect(dialog.getByRole("button", { name: "Add variable" })).toHaveCount(0);
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(page.getByText("Added 1 lead to Apollo's Founders sequence. 1 was already in a sequence and left alone.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { apollo: null } } });
+  }
+});
+
 test("connect Outreach by signing in, then add rows to a sequence from a mailbox", async ({ page }) => {
   // Outreach here is the providers stand-in: its sign-in page signs straight in. Fictional people only.
   try {

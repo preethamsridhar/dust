@@ -30,7 +30,7 @@ func (m *mcpTools) listCampaigns(ctx context.Context, a args, _ *core.JNode) (an
 			}
 		}
 		if len(tools) == 0 {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo API key, or connect Outreach, in Settings")
 		}
 	}
 	out := []map[string]any{}
@@ -66,7 +66,7 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 			}
 		}
 		if tool == "" {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo API key, or connect Outreach, in Settings")
 		}
 	}
 	req := SendRequest{Tool: tool, Fields: GuessLeadFields(columns), Custom: map[string]string{}}
@@ -114,12 +114,9 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 		}
 		return nil, toolErr(`no %s campaign "%s". Campaigns: %s`, sending.Name(tool), want, list)
 	}
-	if tool == "outreach" || tool == "heyreach" {
-		// The mailbox (Outreach) or LinkedIn account (HeyReach) by id or address; the only one when there is one.
-		one, many := "mailbox", "Mailboxes"
-		if tool == "heyreach" {
-			one, many = "LinkedIn account", "LinkedIn accounts"
-		}
+	if one := sending.Sender(tool); one != "" {
+		// The mailbox (Outreach, Apollo) or LinkedIn account (HeyReach) by id or address; the only one when there is one.
+		many := map[string]string{"mailbox": "Mailboxes", "LinkedIn account": "LinkedIn accounts"}[one]
 		boxes, err := m.ops.Sender.Mailboxes(ctx, tool)
 		if err != nil {
 			return nil, mcpErr(err)

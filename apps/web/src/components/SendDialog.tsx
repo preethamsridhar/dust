@@ -208,11 +208,14 @@ export function SendDialog({
           </div>
           <h3 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Custom variables</h3>
           <p className="mb-2 text-xs text-stone-500">
-            {form.tool === "outreach"
+            {form.tool === "apollo"
+              ? "Apollo sequences read Apollo's own contact fields, so Dust sends the lead fields above and no template variables."
+              : form.tool === "outreach"
               ? "Fill Outreach's custom fields (custom1 to custom150), which your sequence templates read, such as an AI-written opener, from columns."
               : `Fill the ${word}'s own template variables, such as an AI-written opener, from columns.`}
           </p>
-          {form.custom.map((v, i) => (
+          {form.tool !== "apollo" &&
+            form.custom.map((v, i) => (
             <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_auto] gap-2">
               <input
                 className={inputClass}
@@ -233,9 +236,11 @@ export function SendDialog({
               </Button>
             </div>
           ))}
-          <Button size="sm" onClick={() => set({ custom: [...form.custom, { name: "", column: "" }] })}>
-            Add variable
-          </Button>
+          {form.tool !== "apollo" && (
+            <Button size="sm" onClick={() => set({ custom: [...form.custom, { name: "", column: "" }] })}>
+              Add variable
+            </Button>
+          )}
         </>
       )}
     </Dialog>

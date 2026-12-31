@@ -110,6 +110,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Apollo sequences**: *Send → Add to a campaign* adds rows to an Apollo sequence with the Apollo key Dust already
+  uses to find people (Settings shows that key once, for both). Leads are found or created as contacts by email
+  (`contacts/bulk_create` with dedupe, never overwriting), then enrolled from one of your Apollo mailboxes; people in
+  this sequence or active or finished in another are skipped and counted as already there, and other skips are listed
+  in words. No custom variables: Apollo sequences read Apollo's own fields (the dialog leaves any out, the API and
+  CLI refuse them). Also: which tools send from a mailbox or account is now one helper, `sending.Sender`.
+
 - **HeyReach**: *Send → Add to a campaign* adds rows to a HeyReach LinkedIn campaign with your own API key, sent from
   one of your LinkedIn accounts (`GET /api/sending/heyreach/mailboxes` lists them; `--from` in `dust send`, `from` in
   `send_to_campaign`). Leads are matched on their LinkedIn profile URL, however it's written, so rows without one are

@@ -194,7 +194,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach or outreach)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo or outreach)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -298,7 +298,7 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 	if err := sending.CheckFrom(req.Tool, req.From); err != nil {
 		return none, nil, httpErr(400, "%s", err.Error())
 	}
-	if req.Tool != "outreach" && req.Tool != "heyreach" {
+	if sending.Sender(req.Tool) == "" {
 		req.From = ""
 	}
 	columns, err := p.Store.ListColumns(tableID)

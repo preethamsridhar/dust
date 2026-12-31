@@ -79,6 +79,25 @@ describe("Add rows to a campaign", () => {
     ]);
   });
 
+  it("Apollo: a sequence sent from a mailbox, and no custom variables sent", async () => {
+    const ap = { tool: "apollo" as const, campaign: "seq_a1", from: "ea_1" };
+    const { value, ms } = await fastest(() => [
+      buildSendRequest(form({ ...ap, from: "" })),
+      buildSendRequest(form(ap)),
+      [campaignWord("apollo"), senderWord("apollo")],
+    ]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: false, error: "Pick a mailbox to send from." },
+      // The dialog says Apollo takes no variables: they stay in the form (for another tool) but aren't sent.
+      {
+        ok: true,
+        request: { tool: "apollo", campaign: "seq_a1", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {}, from: "ea_1" },
+      },
+      ["sequence", "mailbox"],
+    ]);
+  });
+
   it("names what the button will do", () => {
     expect(sendButtonLabel(1)).toBe("Add 1 row");
     expect(sendButtonLabel(1200)).toBe("Add 1,200 rows");

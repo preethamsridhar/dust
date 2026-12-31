@@ -188,7 +188,11 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Sending tools</h3>
       {(meta.sending ?? []).map((t) =>
-        !t.oauth
+        t.sharedKey ? (
+          <p key={t.id} className="mb-3 text-xs text-stone-500">
+            <span className="font-medium text-stone-700">{t.name}</span>: {t.description} Uses the {t.name} key above.
+          </p>
+        ) : !t.oauth
           ? keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description} Send → Add to a campaign.`)
           : keyRow(
               t.id,
