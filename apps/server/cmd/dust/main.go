@@ -164,6 +164,8 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	signals.Champions = &server.ChampionTracker{Ops: hooks.Ops}
 	automations := &server.Automations{Store: st, Bus: bus, Sender: sender, CRM: crm, Fetch: opts.Fetch, ResolveHost: opts.ResolveHost}
 	automations.Start()
+	agentTasks := &server.AgentTasks{Store: st, Settings: settings}
+	agentTasks.Start()
 	mcp := !mcpOff.MatchString(env["DUST_MCP"])
 	var allowed []string
 	for _, h := range strings.Split(env["DUST_ALLOWED_HOSTS"], ",") {
@@ -172,7 +174,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 		}
 	}
 	app := server.NewApp(server.AppDeps{
-		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, CrmSync: crmSync, Hooks: hooks, Sender: sender, Refresher: refresher, Automations: automations,
+		Store: st, Settings: settings, Runner: runner, Bus: bus, Scheduler: scheduler, CRM: crm, CrmSync: crmSync, Hooks: hooks, Sender: sender, Refresher: refresher, Automations: automations, AgentTasks: agentTasks,
 		Token: token, WebDir: webDir, DisableMCP: !mcp, AllowedHosts: allowed,
 	})
 
@@ -213,11 +215,14 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	// Scheduled task runs are stopped, and logged as stopped, rather than cut off.
+	agentTasks.Stop()
 	automations.Stop()
 	crmSync.Stop()
 	refresher.Stop()
 	crm.Wait()
 	sender.Stop()
+	agentTasks.Wait()
 	signals.Flush()
 	return nil
 }

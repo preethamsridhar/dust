@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Stopping Dust cut off a scheduled agent task that was running, with no record of the run, and could start a new
+  one while shutting down. It now stops the run, logs it as "Stopped: Dust was shut down." and starts no more.
 - A bug in a scheduled agent task, a signal's webhook delivery or champion tracking would have taken the whole server
   down, since they run in the background where nothing caught it. A task run now ends as an error saying so, and the
   others are logged.

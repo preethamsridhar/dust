@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -71,6 +72,30 @@ func TestAgentTasks(t *testing.T) {
 			if allowed(role, "GET", "/api/agent-tasks") == nil || allowed(role, "POST", "/api/agent-tasks/x/run") == nil {
 				t.Fatal(role)
 			}
+		}
+	})
+
+	t.Run("shutting down stops a run in progress, quickly, and logs it as stopped", func(t *testing.T) {
+		e := agentEnv(t)
+		started := make(chan struct{})
+		e.agentModel = blockingModel{started}
+		task := newTask(t, e, map[string]any{"name": "Long", "instruction": "Take your time.", "schedule": map[string]any{"every": "day", "at": "09:00"}})
+		id := task["id"].(string)
+		if bg := e.call("POST", "/agent-tasks/"+id+"/run", map[string]any{}); bg.status != 202 {
+			t.Fatal(bg.status, bg.text)
+		}
+		<-started
+		start := time.Now()
+		e.tasks.Stop()
+		e.tasks.Wait()
+		testutil.Within(t, "stopping a running task", time.Since(start), testutil.ColdCall)
+		runs := e.call("GET", "/agent-tasks/"+id+"/runs", nil)
+		if !strings.Contains(runs.text, `"summary":"Stopped: Dust was shut down."`) {
+			t.Fatal(runs.text)
+		}
+		// Stopped means stopped: no new run starts.
+		if again := e.call("POST", "/agent-tasks/"+id+"/run", map[string]any{}); again.status != 503 {
+			t.Fatal(again.status, again.text)
 		}
 	})
 
@@ -191,4 +216,13 @@ func TestAgentTasks(t *testing.T) {
 			t.Fatal(res.text)
 		}
 	})
+}
+
+// blockingModel works until it is told to stop, and says when it has started.
+type blockingModel struct{ started chan struct{} }
+
+func (b blockingModel) Step(ctx context.Context, _ AgentRequest) (AgentMessage, error) {
+	close(b.started)
+	<-ctx.Done()
+	return AgentMessage{}, ctx.Err()
 }

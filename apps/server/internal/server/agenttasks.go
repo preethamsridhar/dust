@@ -40,6 +40,27 @@ type AgentTasks struct {
 	wg       sync.WaitGroup
 	stopOnce sync.Once
 	stop     chan struct{}
+	// base is cancelled on Stop, ending the runs going then; stopped refuses new ones.
+	base    context.Context
+	cancel  context.CancelFunc
+	stopped bool
+}
+
+// baseCtx is the context every run hangs off, cancelled when Dust stops.
+func (t *AgentTasks) baseCtx() context.Context {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.base == nil {
+		t.base, t.cancel = context.WithCancel(context.Background())
+	}
+	return t.base
+}
+
+// isStopped is whether Stop was called: no new runs start.
+func (t *AgentTasks) isStopped() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stopped
 }
 
 func (t *AgentTasks) now() time.Time {
@@ -66,12 +87,17 @@ func (t *AgentTasks) Start() {
 	}()
 }
 
-// Stop stops checking; runs already going finish.
+// Stop stops checking, starts no more runs and stops the ones going (Wait waits for them to end).
 func (t *AgentTasks) Stop() {
+	t.baseCtx()
 	t.stopOnce.Do(func() {
 		if t.stop != nil {
 			close(t.stop)
 		}
+		t.mu.Lock()
+		t.stopped = true
+		t.cancel()
+		t.mu.Unlock()
 	})
 }
 
@@ -85,6 +111,9 @@ func (t *AgentTasks) Tick() {
 			log.Printf("scheduled task check failed: %v", p)
 		}
 	}()
+	if t.isStopped() {
+		return
+	}
 	now := t.now()
 	due, err := t.Store.DueAgentTasks(now.UnixMilli())
 	if err != nil {
@@ -120,6 +149,9 @@ func (t *AgentTasks) start(task store.AgentTask) bool {
 func (t *AgentTasks) claim(id string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.stopped {
+		return false
+	}
 	if t.running == nil {
 		t.running = map[string]bool{}
 	}
@@ -194,11 +226,15 @@ func (t *AgentTasks) run(task store.AgentTask) store.AgentTaskRun {
 		for _, a := range allowed {
 			u.allowed[a] = true
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), taskTimeout)
+		base := t.baseCtx()
+		ctx, cancel := context.WithTimeout(base, taskTimeout)
 		defer cancel()
 		c := &agentChat{id: "task_run", unattended: u}
 		t.agent.turn(ctx, c, model, task.Instruction, "", emit)
-		if ctx.Err() != nil {
+		switch {
+		case base.Err() != nil:
+			emit(map[string]any{"type": "error", "error": "Stopped: Dust was shut down."})
+		case ctx.Err() != nil:
 			emit(map[string]any{"type": "error", "error": "Stopped after 15 minutes."})
 		}
 	}()
@@ -366,6 +402,9 @@ func (a *app) mountAgentTasks(api func(pattern string, h Handler)) {
 		if err != nil {
 			return err
 		}
+		if a.AgentTasks.isStopped() {
+			return errTasksStopped
+		}
 		body, _ := ReadJSON(r, true)
 		if wait, _ := body["wait"].(bool); wait {
 			if !a.AgentTasks.claim(task.ID) {
@@ -382,3 +421,5 @@ func (a *app) mountAgentTasks(api func(pattern string, h Handler)) {
 }
 
 var errTaskRunning = &HTTPError{409, "this task is running already"}
+
+var errTasksStopped = &HTTPError{503, "Dust is shutting down: run it again once it is back"}
