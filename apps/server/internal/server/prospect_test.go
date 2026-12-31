@@ -180,6 +180,7 @@ func TestFindProspects(t *testing.T) {
 		expectMatch(t, "providers", res.list(), []any{
 			map[string]any{"id": "apollo", "name": "Apollo", "configured": true},
 			map[string]any{"id": "pdl", "name": "People Data Labs", "configured": false},
+			map[string]any{"id": "prospeo", "name": "Prospeo", "configured": false},
 		})
 		if !strings.Contains(path(res.list()[0], "cost", "people").(string), "Searching is free") {
 			t.Fatal(res.text)

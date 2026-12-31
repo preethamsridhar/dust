@@ -56,11 +56,12 @@ export interface FindForm {
 const MAX_VALUES = 50;
 const MAX_DOMAINS = 1000;
 
-/** Splits a filter on commas and new lines; blanks and repeats (any case) are dropped. */
+/** Splits a filter on commas and new lines, or on semicolons and new lines when it has a semicolon (so a place
+ * like "Austin, Texas, United States" keeps its commas); blanks and repeats (any case) are dropped. */
 export function splitList(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const part of text.split(/[,\n]/)) {
+  for (const part of text.split(text.includes(";") ? /[;\n]/ : /[,\n]/)) {
     const v = part.trim();
     if (v && !seen.has(v.toLowerCase())) {
       seen.add(v.toLowerCase());

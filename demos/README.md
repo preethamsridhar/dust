@@ -59,6 +59,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 33 | [Act on a row when it comes to match: add it to a campaign](#33-automations) | ✅ Recorded |
 | 34 | [LeadMagic finds the emails Hunter missed, and mobile numbers](#34-leadmagic) | ✅ Recorded |
 | 35 | [Add rows to a Mailshake campaign](#35-mailshake) | ✅ Recorded |
+| 36 | [Find people with Prospeo, then find their emails](#36-find-people-with-prospeo) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -398,3 +399,14 @@ unsubscribed.
 <img alt="Add to a campaign with Mailshake picked: campaign Founders in Austin (active), lead fields guessed from the columns, an opener variable filled from the AI opener column; then a toast: Added 2 leads to Mailshake's Founders in Austin campaign, 1 already in a campaign and left alone, 1 refused" src="gifs/mailshake.gif" width="860">
 
 [Full-quality video](videos/mailshake.webm)
+
+## 36. Find people with Prospeo
+
+Find people or companies with Prospeo picked: the dialog says a search costs a credit per page of 25. Prospeo's
+place names have commas in them, so the two places are separated with a semicolon. Prospeo finds two VPs of Sales
+in Texas, with no emails, as its search never reveals them. A Work email column then runs the email waterfall and
+fills both.
+
+<img alt="Find people or companies with Prospeo: job titles VP Sales and Head of Sales, locations Texas, United States; Austin, Texas, United States; a new table of two people with company domains and an empty Email column; a Work email enrichment column then fills riley.park@acme.example and sam.okafor@umbrella.example" src="gifs/prospeo-find.gif" width="860">
+
+[Full-quality video](videos/prospeo-find.webm)

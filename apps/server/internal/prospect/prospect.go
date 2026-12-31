@@ -87,7 +87,7 @@ type searcher interface {
 	search(ctx context.Context, pc *core.ProviderContext, key string, q Query) (Result, error)
 }
 
-var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}}
+var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}, "prospeo": prospeo{}}
 
 // Providers are the providers that can search, in the order the app offers them.
 var Providers = []Info{
@@ -98,6 +98,10 @@ var Providers = []Info{
 	{ID: "pdl", Name: "People Data Labs", Cost: map[Kind]string{
 		People:    "1 People Data Labs credit per person found.",
 		Companies: "1 People Data Labs credit per company found.",
+	}},
+	{ID: "prospeo", Name: "Prospeo", Cost: map[Kind]string{
+		People:    "1 Prospeo credit per page of up to 25 people (no emails: the waterfalls find them). A page seen again within 30 days is free.",
+		Companies: "1 Prospeo credit per page of up to 25 companies. A page seen again within 30 days is free.",
 	}},
 }
 
@@ -119,7 +123,7 @@ var (
 func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, error) {
 	s, ok := searchers[q.Provider]
 	if !ok {
-		return Result{}, inputErr("%s can't search; use apollo or pdl", q.Provider)
+		return Result{}, inputErr("%s can't search; use apollo, pdl or prospeo", q.Provider)
 	}
 	if q.Kind != People && q.Kind != Companies {
 		return Result{}, inputErr("find people or companies")
@@ -207,9 +211,9 @@ const attempts = 3
 // fetch sends one request, retrying rate limits and server errors: after Retry-After when the
 // provider sends one, else after 1 s, then 2 s. A paid request is retried only when rate limited:
 // after a timeout or a server error the provider may already have done the work and charged for it.
-func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request, paid bool) (core.JSONResponse, error) {
+func fetch(ctx context.Context, pc *core.ProviderContext, r core.Request, paid bool, accept ...int) (core.JSONResponse, error) {
 	for try := 1; ; try++ {
-		res, err := core.GetJSON(ctx, pc, r)
+		res, err := core.GetJSON(ctx, pc, r, accept...)
 		var pe *core.ProviderError
 		if err == nil || try == attempts || !errors.As(err, &pe) || !pe.Retryable || (paid && pe.Status != 429) || ctx.Err() != nil {
 			return res, err

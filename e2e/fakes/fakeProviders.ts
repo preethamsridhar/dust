@@ -151,6 +151,23 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     }
     return json(res, 404, { status: 404, code: "route_not_found" });
   }
+  // Prospeo search (POST JSON, X-KEY): it only knows its own place names, so a bare "Texas" is refused.
+  if (url.pathname === "/api.prospeo.io/search-person" || url.pathname === "/api.prospeo.io/search-company") {
+    if (req.headers["x-key"] !== "e2e-prospeo" && req.headers["x-key"] !== "demo") return json(res, 400, { error: true, error_code: "INVALID_API_KEY" });
+    const f = (JSON.parse(body || "{}") as { filters?: Record<string, { include?: string[] }> }).filters ?? {};
+    const places = [...(f.person_location_search?.include ?? []), ...(f.company_location_search?.include ?? [])];
+    const bad = places.filter((p) => !p.includes(", "));
+    if (bad.length) return json(res, 400, { error: true, error_code: "INVALID_FILTERS", filter_error: `Invalid location(s) in include list: ['${bad.join("', '")}']` });
+    const people = [
+      { first: "Riley", last: "Park", title: "VP Sales", company: "Acme", domain: "acme.example", city: "Austin" },
+      { first: "Sam", last: "Okafor", title: "Head of Sales", company: "Umbrella", domain: "umbrella.example", city: "Dallas" },
+    ];
+    const company = (p: (typeof people)[number]) => ({ name: p.company, website: `https://${p.domain}`, domain: p.domain, industry: "Software Development", employee_count: 240, location: { country: "United States", state: "Texas", city: p.city } });
+    const results = url.pathname.endsWith("search-person")
+      ? people.map((p, i) => ({ person: { person_id: `pp${i}`, first_name: p.first, last_name: p.last, full_name: `${p.first} ${p.last}`, current_job_title: p.title, linkedin_url: `https://www.linkedin.com/in/${p.first.toLowerCase()}-example`, location: { country: "United States", state: "Texas", city: p.city }, email: { revealed: false } }, company: company(p) }))
+      : people.map((p) => ({ company: company(p) }));
+    return json(res, 200, { error: false, free: false, results, pagination: { current_page: 1, per_page: 25, total_page: 1, total_count: results.length } });
+  }
   // A webhook automations post to (any path on hooks.example); GET /hooks.example/_seen lists what came in.
   if (url.pathname.startsWith("/hooks.example/")) {
     if (url.pathname === "/hooks.example/_seen") return json(res, 200, hookPosts);

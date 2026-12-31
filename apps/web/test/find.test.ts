@@ -22,6 +22,12 @@ describe("Find people and companies", () => {
     expect(splitList("   ")).toEqual([]);
   });
 
+  it("with a semicolon, splits on semicolons only, so a place keeps its commas", async () => {
+    const { value, ms } = await fastest(() => splitList("Texas, United States; Austin, Texas, United States\nLondon, United Kingdom;;"));
+    expect(value).toEqual(["Texas, United States", "Austin, Texas, United States", "London, United Kingdom"]);
+    expect(ms).toBeLessThan(1);
+  });
+
   it("builds the request the server takes", () => {
     expect(
       buildFindRequest(form({ titles: "VP Sales, CRO", locations: "Texas", minEmployees: "50", maxEmployees: "1,000", limit: "250", name: " Texas " })),

@@ -12,7 +12,7 @@ on **30 December 2026**.
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Tables** | Spreadsheet where columns enrich rows | All | ✅ Same core idea: import, edit, formula, enrichment, AI and HTTP columns, sort, filter, search, saved views |
-| **Find people and companies** | Build a list from scratch: search companies and people by filters (industry, size, location, title) | All | 🟡 *Find people or companies* searches Apollo or People Data Labs with your own key (title, industry or keywords, location, headcount, domains) into a new table ready for the waterfalls, also from the CLI and MCP. Two sources, not Clay's dozens, and no lookalike or intent filters |
+| **Find people and companies** | Build a list from scratch: search companies and people by filters (industry, size, location, title) | All | 🟡 *Find people or companies* searches Apollo, People Data Labs or Prospeo with your own key (title, industry or keywords, location, headcount, domains) into a new table ready for the waterfalls, also from the CLI and MCP. Three sources, not Clay's dozens, and no lookalike or intent filters |
 | **Lookups and deduplication** | Pull values from another table; keep rows unique | All | ✅ Lookup columns by a matching key; find and merge duplicates with a preview of what each merge keeps |
 | **Lead scoring** | Score rows from other columns | All | ✅ Weighted rules over any column, explained per cell, updated live |
 | **Waterfall enrichment** | Ask providers in order until one answers; pay only for hits | All | ✅ Waterfalls with per-column order, minimum confidence, retries, 30-day cache, per-cell provenance |

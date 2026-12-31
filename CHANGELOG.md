@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A list filter with a semicolon splits on semicolons only**, in Find people or companies and `dust find`, so a
+  place keeps its commas: `Texas, United States; Austin, Texas, United States`.
 - When every provider in a waterfall fails for the same reason, the cell now says that reason instead of only
   "every provider failed".
 - A calmer layout: the sidebar sits on the page background with no dividing line, and the table sits beside it
@@ -121,6 +123,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Find people or companies with Prospeo.** A third source for building a list, with your own Prospeo key: people
+  or companies by title, keywords, location, headcount and domain, 1 credit per page of up to 25 (pages seen again
+  within 30 days are free). Results carry no email, so the email waterfall finds them. Also `dust find --provider
+  prospeo` and the MCP tool `find_prospects`.
 - **Mailshake.** Send → Add to a campaign (and `dust send`, the MCP tools and automations) adds rows to a
   Mailshake campaign with your own key (`MAILSHAKE_API_KEY` or Settings). Dust waits for Mailshake's import to
   finish, so the toast says who was already in the campaign, unsubscribed or past the account's limit. Archived

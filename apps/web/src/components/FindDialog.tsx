@@ -139,7 +139,11 @@ export function FindDialog({
           <input className={inputClass} placeholder="software, fintech" value={form.keywords} onChange={(e) => set({ keywords: e.target.value })} />
         </Field>
         <Field label="Locations">
-          <input className={inputClass} placeholder="Texas, United Kingdom" value={form.locations} onChange={(e) => set({ locations: e.target.value })} />
+          <input
+            className={inputClass}
+            placeholder={form.provider === "prospeo" ? "Texas, United States; London, United Kingdom" : "Texas, United Kingdom"}
+            title="Separate places with commas, or with semicolons when a place has commas in it"
+            value={form.locations} onChange={(e) => set({ locations: e.target.value })} />
         </Field>
         <Field label="Fewest employees">
           <input className={inputClass} inputMode="numeric" placeholder="50" value={form.minEmployees} onChange={(e) => set({ minEmployees: e.target.value })} />

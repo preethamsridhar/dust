@@ -12,12 +12,17 @@ import (
 	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
 )
 
-// listFlag collects a flag given more than once, or with commas: --title "VP Sales" --title CRO.
+// listFlag collects a flag given more than once, or with commas: --title "VP Sales" --title CRO. A value
+// with a semicolon splits on semicolons only, so a place keeps its commas: "Austin, Texas, United States; London, United Kingdom".
 type listFlag []string
 
 func (l *listFlag) String() string { return strings.Join(*l, ",") }
 func (l *listFlag) Set(v string) error {
-	for _, part := range strings.Split(v, ",") {
+	sep := ","
+	if strings.Contains(v, ";") {
+		sep = ";"
+	}
+	for _, part := range strings.Split(v, sep) {
 		if p := strings.TrimSpace(part); p != "" {
 			*l = append(*l, p)
 		}
@@ -25,7 +30,7 @@ func (l *listFlag) Set(v string) error {
 	return nil
 }
 
-const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl] [--name N]"
+const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo] [--name N]"
 
 // find searches a provider for people or companies into a new table and prints its id.
 func (c *client) find(args []string, out, errOut io.Writer) error {
@@ -38,7 +43,7 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 	minEmp := fs.Int("min-employees", 0, "fewest employees")
 	maxEmp := fs.Int("max-employees", 0, "most employees")
 	limit := fs.Int("limit", 100, "most records to find, up to 1,000")
-	provider := fs.String("provider", "", "apollo or pdl (default: the first with a key)")
+	provider := fs.String("provider", "", "apollo, pdl or prospeo (default: the first with a key)")
 	name := fs.String("name", "", "the new table's name")
 	pos, err := flags(fs, args)
 	if err != nil {

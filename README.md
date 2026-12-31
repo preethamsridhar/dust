@@ -228,12 +228,15 @@ title, company and LinkedIn, under *Also found*. Hashes can be upper or lower ca
 ### 🔭 Find people and companies
 
 No list yet? **Find people or companies** (sidebar) builds one. Search by job title, industry or keywords,
-location, headcount or company domain, and Dust asks a data provider you have a key for (Apollo or People Data
-Labs) and puts what it finds in a new table. People come with first and last name, title, company, company domain,
+location, headcount or company domain, and Dust asks a data provider you have a key for (Apollo, People Data
+Labs or Prospeo) and puts what it finds in a new table. People come with first and last name, title, company, company domain,
 email, LinkedIn URL and location, which are exactly the inputs the email and person waterfalls take, so the next
 step is just adding a column. The dialog says what a search costs before you run it: Apollo's people search is
 free and each person revealed costs 1 credit, its company search costs 1 credit per 100 companies, and People Data
-Labs charges 1 credit per record. Rate limits are retried, but a request that costs credits is never sent twice;
+Labs charges 1 credit per record. Prospeo charges 1 credit per page of up to 25 (a page seen again within 30 days is
+free), and its results carry no email: the email waterfall finds them. Prospeo only takes its own place names, which
+have commas in them ("Austin, Texas, United States"), so separate places with semicolons; Prospeo says which name
+it doesn't know. Rate limits are retried, but a request that costs credits is never sent twice;
 if a provider fails part-way the rows already paid for are kept, and a search finishes even if you close the tab.
 Dust never resells data: you search with your own account.
 API: `POST /api/tables/find {provider, kind, filters, limit, name?}`; also `dust find people --title "VP Sales"
@@ -742,7 +745,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
-| `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
+| `find_prospects` | Search Apollo, People Data Labs or Prospeo for people or companies into a new table (marked as reaching outside services: it spends credits) |
 | `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist, Mailshake or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce or Pipedrive (pull, push or both) |
@@ -904,6 +907,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
+- [x] Prospeo as a third Find source, and semicolons to separate places that have commas
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email
 - [x] Sync rows to a Meta (Facebook and Instagram) customer-list ad audience, hashed
 - [x] Sync rows to a LinkedIn Matched Audience contact list, hashed

@@ -2150,3 +2150,34 @@ test("add a table's rows to a Mailshake campaign: people already in it or unsubs
     await page.request.put("/api/settings", { data: { keys: { mailshake: null } } });
   }
 });
+
+test("find people with Prospeo: its own place names, a credit a page, emails left for the waterfall", async ({ page }) => {
+  // Prospeo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { prospeo: "e2e-prospeo" } } })).ok()).toBe(true);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    await dialog.getByLabel("Search with").selectOption("prospeo");
+    await expect(dialog).toContainText("1 Prospeo credit per page of up to 25 people");
+    await dialog.getByLabel("Job titles").fill("VP Sales, Head of Sales");
+    // Prospeo only takes its own place names: it says which one it doesn't know.
+    await dialog.getByLabel("Locations").fill("Texas");
+    await dialog.getByRole("button", { name: "Find people" }).click();
+    await expect(dialog).toContainText("Prospeo: Invalid location(s) in include list: ['Texas']");
+    // A place keeps its commas when places are separated with semicolons.
+    await expect(dialog.getByLabel("Locations")).toHaveAttribute("placeholder", "Texas, United States; London, United Kingdom");
+    await dialog.getByLabel("Locations").fill("Texas, United States; Austin, Texas, United States");
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Find people" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /^People: VP Sales \+1/ })).toBeVisible();
+    expect(Date.now() - started, "find click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByText("Found 2 people with Prospeo · 1 credit.")).toBeVisible();
+    await expect(cell(page, 1, 0)).toHaveText("Riley");
+    await expect(cell(page, 1, 4)).toHaveText("acme.example");
+    await expect(cell(page, 1, 5)).toHaveText("");
+    await expect(cell(page, 2, 7)).toHaveText("Dallas, Texas, United States");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { prospeo: null } } });
+  }
+});

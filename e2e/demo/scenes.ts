@@ -1128,6 +1128,46 @@ const find: Scene = {
   },
 };
 
+const prospeoFind: Scene = {
+  name: "prospeo-find",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { prospeo: "demo", leadmagic: "demo" } });
+    try {
+      await page.goto("/");
+      await expect(page.getByRole("button", { name: "New table" })).toBeVisible();
+      await caption(page, "Prospeo is a third place to build a list from, with your own key");
+      await click(page, page.getByRole("button", { name: "Find people or companies" }));
+      const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+      await dialog.getByLabel("Search with").selectOption("prospeo");
+      await caption(page, "A credit per page of 25 people; a page seen again within 30 days is free");
+      await moveTo(page, dialog.getByText("1 Prospeo credit per page"));
+      await pause(page, 1600);
+      await type(page, dialog.getByLabel("Job titles"), "VP Sales, Head of Sales");
+      await caption(page, "Prospeo's place names have commas, so separate places with semicolons");
+      await type(page, dialog.getByLabel("Locations"), "Texas, United States; Austin, Texas, United States");
+      await pause(page, 1200);
+      await click(page, dialog.getByRole("button", { name: "Find people" }));
+      await expect(page.getByRole("heading", { level: 1, name: /^People: VP Sales \+1/ })).toBeVisible();
+      await expect(cell(page, 1, 0)).toHaveText("Riley");
+      await caption(page, "Search never reveals emails: the email waterfall finds them");
+      await pause(page, 1800);
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const col = page.getByRole("dialog");
+      await click(page, col.getByRole("button", { name: /^Enrichment/ }));
+      await col.getByLabel("Column name").fill("Work email");
+      await col.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+      await col.getByLabel("Company domain").selectOption({ label: "Company domain" });
+      await pause(page, 900);
+      await click(page, col.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 8)).toHaveText(/@acme\.example$/);
+      await expect(cell(page, 2, 8)).toHaveText(/@umbrella\.example$/);
+      await pause(page, 3000);
+    } finally {
+      await api("PUT", "/settings", { keys: { prospeo: null, leadmagic: null } });
+    }
+  },
+};
+
 const send: Scene = {
   name: "send",
   async play(page) {
@@ -1824,6 +1864,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

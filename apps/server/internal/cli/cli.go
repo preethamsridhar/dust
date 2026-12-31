@@ -56,7 +56,7 @@ const Usage = `Dust command line. It talks to a running Dust server.
                                            ask Claude for a formula column described in words; shows it
                                            and its first values, --add adds it, --column rewrites one
   dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D]
-            [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl] [--name N]
+            [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo] [--name N]
                                            search a provider for people or companies into a new table
                                            (your own key; it spends provider credits); prints its id
   dust campaigns [smartlead|instantly|lemlist|replyio|mailshake|heyreach|apollo|outreach|salesloft|meta|linkedinads|googleads]

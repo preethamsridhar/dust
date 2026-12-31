@@ -368,7 +368,7 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		tableProp, m.refreshImport)
 	addCtx("find_prospects", "Find people or companies",
-		"Builds a list from scratch: searches a data provider (Apollo or People Data Labs, with the user's own key) for people or companies matching the filters, and puts what it finds in a new table. People rows have first and last name, title, company, company domain, email, LinkedIn URL and location, ready for enrichment columns; company rows have name, domain, industry, employees, location, founded year and LinkedIn URL. Give at least one filter; values within a filter are alternatives, and every filter given must match. This spends provider credits (Apollo: 1 per person revealed or per 100 companies; People Data Labs: 1 per record): confirm the search and its limit with the user first. Returns the new table, its columns, how many rows, the total that matched and the credits spent.",
+		"Builds a list from scratch: searches a data provider (Apollo, People Data Labs or Prospeo, with the user's own key) for people or companies matching the filters, and puts what it finds in a new table. People rows have first and last name, title, company, company domain, email, LinkedIn URL and location, ready for enrichment columns; company rows have name, domain, industry, employees, location, founded year and LinkedIn URL. Give at least one filter; values within a filter are alternatives, and every filter given must match. This spends provider credits (Apollo: 1 per person revealed or per 100 companies; People Data Labs: 1 per record): confirm the search and its limit with the user first. Returns the new table, its columns, how many rows, the total that matched and the credits spent.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		`"kind": {"type": "string", "enum": ["people", "companies"], "description": "What to find"},
 		"titles": {"type": "array", "items": {"type": "string"}, "description": "Job titles (people only), e.g. VP Sales; similar titles match too"},
@@ -378,7 +378,7 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		"min_employees": {"type": "integer", "minimum": 0, "description": "Fewest employees at the company"},
 		"max_employees": {"type": "integer", "minimum": 0, "description": "Most employees at the company"},
 		"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Most records to find (default 100); each can cost a credit"},
-		"provider": {"type": "string", "enum": ["apollo", "pdl"], "description": "Default: the first with a key"},
+		"provider": {"type": "string", "enum": ["apollo", "pdl", "prospeo"], "description": "Default: the first with a key"},
 		"name": {"type": "string", "description": "The new table's name; default: named after the filters"}`, m.findProspects)
 	addCtx("list_campaigns", "List sending-tool campaigns",
 		"Lists the campaigns in Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach, Apollo, Outreach or Salesloft, and the audiences in Meta, LinkedIn Ads or Google Ads (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
