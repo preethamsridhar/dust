@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -92,13 +93,24 @@ func (testErr) Error() string { return "rolled back" }
 var errTest = testErr{}
 
 func TestOpenTunesWrites(t *testing.T) {
-	start := time.Now()
-	s, err := Open(filepath.Join(t.TempDir(), "dust.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The fastest of three fresh databases: one slow open on a busy machine isn't a slow open.
+	dir := t.TempDir()
+	n := 0
+	var prev *Store
+	s, took := testutil.Fastest(3, func() *Store {
+		if prev != nil {
+			prev.Close() // only the last one is kept
+		}
+		n++
+		s, err := Open(filepath.Join(dir, fmt.Sprintf("dust%d.db", n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prev = s
+		return s
+	})
 	defer s.Close()
-	testutil.Within(t, "opening a database", time.Since(start), testutil.ColdCall)
+	testutil.Within(t, "opening a database", took, testutil.ColdCall)
 	var journal string
 	var syncMode int
 	if err := s.q.QueryRowContext(bg, "PRAGMA journal_mode").Scan(&journal); err != nil {
@@ -114,7 +126,7 @@ func TestOpenTunesWrites(t *testing.T) {
 	}
 	tbl, _ := s.CreateTable("Leads")
 	col, _ := s.AddColumn(tbl.ID, "Email", core.ColumnConfig{Type: "text"})
-	_, took := testutil.Fastest(3, func() error {
+	_, took = testutil.Fastest(3, func() error {
 		_, err := s.AddRows(tbl.ID, []map[string]core.Cell{{col.ID: core.Text("a@acme.example")}})
 		return err
 	})

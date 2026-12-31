@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A database-open speed test failed CI on a busy runner (259 ms against 250 ms); it now times the fastest of three opens.
 - Attio: a record the token may not edit now fails on its own row instead of stopping the whole push. A token
   without the scopes to read attributes still stops it, naming the scopes it needs.
 - A saved-views speed test could fail on a busy machine; it now times the fastest of three runs.
