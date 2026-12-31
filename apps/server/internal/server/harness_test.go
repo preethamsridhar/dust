@@ -47,6 +47,8 @@ func (c caller) call(method, path string, body any, headers ...string) response 
 		rd, ctype = bytes.NewReader(raw), "application/json"
 	}
 	req := httptest.NewRequest(method, "/api"+path, rd)
+	// As the browser at http://localhost sends it (a test can pass another Host).
+	req.Host = "localhost"
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
@@ -55,7 +57,9 @@ func (c caller) call(method, path string, body any, headers ...string) response 
 			req.Host = headers[i+1]
 			continue
 		}
-		req.Header.Set(headers[i], headers[i+1])
+		if headers[i+1] != "" {
+			req.Header.Set(headers[i], headers[i+1])
+		}
 	}
 	rec := httptest.NewRecorder()
 	c.handler.ServeHTTP(rec, req)

@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -227,6 +228,10 @@ func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
 		p, ok := a.identify(r)
 		if !ok {
 			_ = WriteJSON(w, 401, map[string]string{"error": "unauthorized"})
+			return
+		}
+		if p.Via == "no sign-in" && !a.addressedHere(r) {
+			_ = WriteJSON(w, 403, map[string]string{"error": errNotHere})
 			return
 		}
 		if e := allowed(p.Role, r.Method, r.URL.Path); e != nil {
@@ -501,3 +506,29 @@ func (a *app) soleAdmin(u *store.User) bool {
 }
 
 var errLastAdmin = &HTTPError{409, "Dust needs at least one admin: make someone else an admin first."}
+
+const errNotHere = "With no sign-in, Dust only answers its own pages on this machine. Set up a user (or DUST_TOKEN) to reach it from elsewhere, or add the host name to DUST_ALLOWED_HOSTS."
+
+// addressedHere is whether a request is addressed to this machine (or a DUST_ALLOWED_HOSTS name) and,
+// if a browser sent it, from a page there. With no sign-in, anyone who reaches Dust is an admin:
+// another site's page could POST to it (text/plain needs no preflight), or rebind its own name to
+// 127.0.0.1 and read the answers.
+func (a *app) addressedHere(r *http.Request) bool {
+	ok := func(h string) bool {
+		h = mcpHostname(h)
+		if h == "" {
+			return false
+		}
+		if slices.Contains(localHosts, h) {
+			return true
+		}
+		for _, x := range a.AllowedHosts {
+			if strings.EqualFold(strings.TrimSpace(x), h) {
+				return true
+			}
+		}
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	return ok(r.Host) && (origin == "" || ok(origin))
+}

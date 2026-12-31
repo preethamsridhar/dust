@@ -35,6 +35,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With no sign-in (no users, no `DUST_TOKEN`) anyone who reached Dust was an admin, including another site open in
+  the same browser: its page could POST to localhost (text/plain needs no preflight), for example an automation that
+  sends every row to its own webhook, or rebind its name to 127.0.0.1 and read the answers. Dust now answers only
+  requests addressed to this machine from its own pages, as `/mcp` already did; `DUST_ALLOWED_HOSTS` adds names.
 - HTTP columns, the website lookup, automation webhooks and signal webhooks checked that a URL's name resolved to a
   public address, then connected after resolving it again: a name that changed its answer in between (DNS rebinding)
   reached a private or local address, such as a cloud server's metadata service. The address is now checked as it is

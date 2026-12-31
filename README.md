@@ -595,7 +595,9 @@ days, a new password signs that person out everywhere else, and five wrong passw
 minutes. Dust always keeps at least one admin. `DUST_TOKEN` keeps working as an admin for the CLI, scripts and MCP.
 MCP doesn't take personal sign-ins: without `DUST_TOKEN` it still answers only localhost, so set a token when the
 server is shared.
-Without accounts nothing changes: Dust is open on localhost, or behind `DUST_TOKEN`.
+Without accounts or `DUST_TOKEN`, Dust answers only requests addressed to this machine, from its own pages: another
+site open in the same browser can't use it. To reach it by another name with no sign-in, add the name to
+`DUST_ALLOWED_HOSTS`.
 
 **Single sign-on** works with any OpenID Connect provider (Okta, Microsoft Entra ID, Google Workspace, Auth0,
 Keycloak, ...). Register Dust as a web app with the redirect URI `<your Dust URL>/api/auth/oidc/callback` (set
@@ -854,7 +856,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_SCIM_TOKEN` | *unset* | Turns on SCIM 2.0 provisioning at `/scim/v2`; the identity provider sends it as a bearer token. |
 | `DUST_SCIM_DEFAULT_ROLE` | `viewer` | The role of people SCIM creates without a role. |
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
-| `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
+| `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names Dust answers with no sign-in (the app and `/mcp`), besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `DATAGMA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `KICKBOX_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `OCEAN_API_KEY` · `G2_API_TOKEN` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |

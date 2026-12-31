@@ -123,7 +123,9 @@ func newOutreachEnv(t *testing.T, appToken string) outreachEnv {
 	e.sender.Runner.o.Fetch = fakeFetch(map[string]http.Handler{"https://api.outreach.io/": fake})
 	now := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 	e.sender.Now = func() time.Time { return now }
-	e.caller = caller{t, NewApp(AppDeps{Store: e.sender.Store, Settings: e.sender.Settings, Runner: e.sender.Runner, Bus: e.sender.Bus, Sender: e.sender, Token: appToken})}
+	e.caller = caller{t, NewApp(AppDeps{Store: e.sender.Store, Settings: e.sender.Settings, Runner: e.sender.Runner, Bus: e.sender.Bus, Sender: e.sender, Token: appToken,
+		// Reached at dust.example (its OAuth redirect address), which a Dust with no sign-in must allow.
+		AllowedHosts: []string{"dust.example"}})}
 	return outreachEnv{e, fake, &now}
 }
 
