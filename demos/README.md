@@ -62,6 +62,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 36 | [Find people with Prospeo, then find their emails](#36-find-people-with-prospeo) | ✅ Recorded |
 | 37 | [Social mentions and topic intent signals](#37-social-mentions-and-topic-intent) | ✅ Recorded |
 | 38 | [NeverBounce in the email verification waterfall](#38-neverbounce) | ✅ Recorded |
+| 39 | [Bouncer in the email verification waterfall](#39-bouncer) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -432,3 +433,13 @@ verifier in the waterfall answers for it.
 <img alt="Add an Email check column with Use NeverBounce ticked; the column fills: valid for ada@acme.example, accept_all for hedy@globex.example (the cell details name NeverBounce), and valid for alan@initech.example from the next verifier" src="gifs/neverbounce.gif" width="860">
 
 [Full-quality video](videos/neverbounce.webm)
+
+## 39. Bouncer
+
+Two addresses get an Email check column with Bouncer as the verifier. Acme's address is valid, with Bouncer's own
+score of 97 as the confidence in the cell details; Globex's domain accepts every address, so it is flagged as a
+catch-all.
+
+<img alt="Add an Email check column with Use Bouncer ticked; the column fills: valid for ada@acme.example and accept_all for hedy@globex.example; the cell details show Source Bouncer, confidence 97, 1 credit" src="gifs/bouncer.gif" width="860">
+
+[Full-quality video](videos/bouncer.webm)

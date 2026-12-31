@@ -378,6 +378,47 @@ const neverbounceScene: Scene = {
   },
 };
 
+const bouncerScene: Scene = {
+  name: "bouncer",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { bouncer: "demo" } });
+    try {
+      const table = await importTable("Bouncer checks", [
+        ["First name", "Email"],
+        ["Ada", "ada@acme.example"],
+        ["Hedy", "hedy@globex.example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Bouncer checks" })).toBeVisible();
+      await caption(page, "Bouncer joins the email verification waterfall, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Email check");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+      await dialog.getByLabel("Show in this column").selectOption("status");
+      await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+      // .example domains have no mail server, so the demo leaves the MX check out, and shows Bouncer on its own.
+      await dialog.getByLabel("Use MX check").uncheck();
+      await dialog.getByLabel("Use ZeroBounce").uncheck();
+      await moveTo(page, dialog.getByLabel("Use Bouncer"));
+      await pause(page, 1600);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 2)).toHaveText("valid");
+      await expect(cell(page, 2, 2)).toHaveText("accept_all");
+      await caption(page, "Bouncer's own score becomes the confidence; a catch-all domain is flagged");
+      await click(page, cell(page, 1, 2));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel).toContainText("confidence 97");
+      await pause(page, 3200);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+      await pause(page, 800);
+    } finally {
+      await api("PUT", "/settings", { keys: { bouncer: null } });
+    }
+  },
+};
+
 const aiColumns: Scene = {
   name: "ai-columns",
   async play(page) {
@@ -1945,6 +1986,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

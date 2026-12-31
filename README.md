@@ -39,7 +39,7 @@ find data for you.
 You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
 description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
 
-- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, LeadMagic, Dropcontact, Lusha, People Data Labs, BuiltWith, ZeroBounce, NeverBounce, and free sources) in a
+- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, LeadMagic, Dropcontact, Lusha, People Data Labs, BuiltWith, ZeroBounce, NeverBounce, Bouncer, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
 - **HTTP request columns** call any API per row and keep the field you pick.
@@ -785,7 +785,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
-| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_URL` | *unset* | Snowflake connection for **Export to Snowflake** (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH&role=ROLE`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_PRIVATE_KEY` | *unset* | The unencrypted RSA private key (PEM, or the path of the key file) Dust signs in to Snowflake with. One saved in Settings takes precedence. |
@@ -819,6 +819,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | [Lusha](https://www.lusha.com/) | `LUSHA_API_KEY` | **mobile and direct numbers** (from LinkedIn), work email | Good European coverage. Numbers marked do-not-call are skipped |
 | [ZeroBounce](https://www.zerobounce.net/) | `ZEROBOUNCE_API_KEY` | **email verification**: valid, invalid, catch-all, disposable, do-not-mail | Tried right after the free MX check. An address it can't check (`unknown`) is free and left for the next verifier |
 | [NeverBounce](https://neverbounce.com/) | `NEVERBOUNCE_API_KEY` | **email verification**: valid, invalid, catch-all, disposable | Tried after ZeroBounce. Unknown results go to the next verifier; Dust reports the credits NeverBounce says each check used |
+| [Bouncer](https://www.usebouncer.com/) | `BOUNCER_API_KEY` | **email verification**: deliverable, undeliverable, catch-all, disposable, toxic | Tried after NeverBounce. Its score becomes the confidence. Unknown results go to the next verifier. Bouncer's docs don't say which results are charged, so Dust counts 1 credit per answered check |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
 | [BuiltWith](https://api.builtwith.com/) | `BUILTWITH_API_KEY` | **full tech stack** | Every live technology across the whole site. Tried before the free scan when it has a key |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
@@ -856,7 +857,7 @@ flowchart LR
     API --> RUN[Runner]
     RUN --> WF[Waterfall]
     WF --> FREE[Free sources]
-    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · LeadMagic · Dropcontact · Lusha · PDL · BuiltWith · ZeroBounce · NeverBounce]
+    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · LeadMagic · Dropcontact · Lusha · PDL · BuiltWith · ZeroBounce · NeverBounce · Bouncer]
     RUN --> AI[Claude + web search]
 ```
 
@@ -890,6 +891,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Social mentions and topic intent signals (web search with Claude, per company)
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
 - [x] NeverBounce email verification, after ZeroBounce in the Verify email waterfall
+- [x] Bouncer email verification, after NeverBounce
 - [x] ZeroBounce email verification, first in the Verify email waterfall after the free MX check
 - [x] Push rows to HubSpot as contacts or companies
 - [x] A signed inbound webhook per table

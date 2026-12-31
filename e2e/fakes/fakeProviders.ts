@@ -399,6 +399,13 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const result = email.endsWith("@acme.example") ? "valid" : email.endsWith("@globex.example") ? "catchall" : "unknown";
       return json(res, 200, { status: "success", result, flags: ["has_dns"], suggested_correction: "", execution_time: 120, credits_info: { paid_credits_used: result === "unknown" ? 0 : 1, free_credits_used: 0 } });
     }
+    // Bouncer (x-api-key): acme is deliverable, globex a catch-all (risky), initech unknown (no answer).
+    case "/api.usebouncer.com/v1.1/email/verify": {
+      if (req.headers["x-api-key"] !== "bn-e2e" && req.headers["x-api-key"] !== "demo") return json(res, 401, { status: 401, error: "Unauthorized", message: "user not found" });
+      const email = q.get("email") ?? "";
+      const [status, reason] = email.endsWith("@acme.example") ? ["deliverable", "accepted_email"] : email.endsWith("@globex.example") ? ["risky", "low_deliverability"] : ["unknown", "timeout"];
+      return json(res, 200, { email, status, reason, domain: { name: email.split("@")[1], acceptAll: email.endsWith("@globex.example") ? "yes" : "no", disposable: "no", free: "no" }, score: status === "deliverable" ? 97 : undefined, toxicity: 0 });
+    }
     case "/api.hunter.io/v2/email-verifier": {
       const email = q.get("email") ?? "";
       return json(res, 200, { data: { status: email.includes("globex") ? "invalid" : "valid", score: email.includes("globex") ? 10 : 92 } });

@@ -87,7 +87,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "status", label: "Status" },
       { name: "score", label: "Score" },
     ],
-    defaultProviders: ["mx", "zerobounce", "neverbounce", "leadmagic", "hunter", "findymail", "dropcontact"],
+    defaultProviders: ["mx", "zerobounce", "neverbounce", "bouncer", "leadmagic", "hunter", "findymail", "dropcontact"],
     minConfidence: 50,
   },
   phone_number: {

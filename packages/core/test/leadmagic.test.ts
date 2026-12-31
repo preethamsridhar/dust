@@ -50,6 +50,6 @@ describe("leadmagic", () => {
   it("joins the email, phone and verification waterfalls after the providers already there", () => {
     expect(RECIPES.work_email.defaultProviders).toEqual(["hunter", "apollo", "prospeo", "findymail", "leadmagic", "dropcontact", "lusha", "pdl", "pattern"]);
     expect(RECIPES.phone_number.defaultProviders).toEqual(["findymail", "prospeo", "leadmagic", "lusha", "dropcontact"]);
-    expect(RECIPES.verify_email.defaultProviders).toEqual(["mx", "zerobounce", "neverbounce", "leadmagic", "hunter", "findymail", "dropcontact"]);
+    expect(RECIPES.verify_email.defaultProviders).toEqual(["mx", "zerobounce", "neverbounce", "bouncer", "leadmagic", "hunter", "findymail", "dropcontact"]);
   });
 });

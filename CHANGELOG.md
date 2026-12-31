@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A BigQuery import test could fail on a busy machine; it now times the fastest of three queries.
 - **Tech-stack detection is 4x faster.** A homepage is now read once for every fingerprint instead of once per
   technology: a 1 MB page takes about 2 ms instead of 9.
 - **Deleting a table forgets its Databricks export.** The saved Databricks export settings were left behind when
@@ -123,6 +124,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Bouncer.** Email verification with your own key (`BOUNCER_API_KEY` or Settings), after NeverBounce in the Verify
+  email waterfall. Its score becomes the confidence; catch-all, disposable and toxic addresses are flagged, and an
+  address it can't check goes to the next verifier.
 - **NeverBounce.** Email verification with your own key (`NEVERBOUNCE_API_KEY` or Settings), right after ZeroBounce
   in the Verify email waterfall: valid, invalid, catch-all or disposable. An address it can't check goes to the next
   verifier, and each cell records the credits NeverBounce says the check used.

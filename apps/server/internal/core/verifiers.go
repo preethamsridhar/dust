@@ -117,3 +117,60 @@ func (neverbounceProvider) Run(ctx context.Context, _ string, in map[string]stri
 	}
 	return ProviderResult{Fields: fields("status", st), Confidence: fp64(confidence), Credits: credits}, nil
 }
+
+// ---------------------------------------------------------------- Bouncer
+
+// Bouncer verifies emails. Docs: docs.usebouncer.com (real-time verify, terminology, integration
+// guidelines). Its docs don't say which results are charged, so every answered check counts one
+// credit; unknown is no answer and the waterfall moves on.
+type bouncerProvider struct{}
+
+func (bouncerProvider) Info() ProviderInfo {
+	return ProviderInfo{ID: "bouncer", Name: "Bouncer", Description: "Email verification: deliverable, undeliverable, catch-all, disposable and toxic. Unknown results are left for the next verifier.",
+		KeyEnv: "BOUNCER_API_KEY", SignupURL: "https://app.usebouncer.com/", Recipes: []string{"verify_email"}}
+}
+
+// bouncerStatus is Bouncer's answer in the words the other verifiers use, with how sure it is.
+func bouncerStatus(b *JNode) (string, float64) {
+	// Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable.
+	if tox := jfloat(b.Get("toxicity")); tox != nil && *tox >= 4 {
+		return "do_not_contact", 90
+	}
+	yes := func(keys ...string) bool { return strings.EqualFold(jstr(jget(b, keys...)), "yes") }
+	switch strings.ToLower(jstr(b.Get("status"))) {
+	case "deliverable":
+		if s := jfloat(b.Get("score")); s != nil && *s > 0 {
+			return "valid", *s
+		}
+		return "valid", 95
+	case "undeliverable":
+		return "invalid", 95
+	case "risky":
+		switch {
+		case yes("domain", "disposable"):
+			return "disposable", 90
+		case yes("domain", "acceptAll"):
+			return "accept_all", 45
+		}
+		return "risky", 50
+	}
+	return "", 0
+}
+
+func (bouncerProvider) Run(ctx context.Context, _ string, in map[string]string, pc *ProviderContext) (ProviderResult, error) {
+	key, err := RequireKey(pc, "bouncer")
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	// timeout: how long Bouncer keeps trying, in seconds (its default; 30 at most).
+	q := url.Values{"email": {in["email"]}, "timeout": {"10"}}
+	r, err := GetJSON(ctx, pc, Request{URL: "https://api.usebouncer.com/v1.1/email/verify?" + q.Encode(), Header: map[string]string{"x-api-key": key}})
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	st, confidence := bouncerStatus(r.Body)
+	if st == "" {
+		return ProviderResult{Fields: map[string]string{}}, nil
+	}
+	return ProviderResult{Fields: fields("status", st), Confidence: fp64(confidence), Credits: 1}, nil
+}
