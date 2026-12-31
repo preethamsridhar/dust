@@ -109,3 +109,25 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8787/ | grep -q '<div id="root">'
           docker logs dust
+
+  # The server's tests again under the race detector: data shared between goroutines without a lock.
+  # Latency budgets are widened there (testutil.raceSlowdown); the test job holds them.
+  go-race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+      - name: go test -race
+        working-directory: apps/server
+        shell: bash
+        run: |
+          go test -race -count=1 ./... 2>&1 | tee race.log; status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            grep -E "WARNING: DATA RACE|(Read|Write|Previous (read|write)) at|Goroutine [0-9]+ \(|\.go:[0-9]+|^--- FAIL|^FAIL" race.log | grep -v "/go/src/\|/pkg/mod/\|testing\.go" | head -80 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=go test -race::/'
+            echo
+          fi
+          exit $status

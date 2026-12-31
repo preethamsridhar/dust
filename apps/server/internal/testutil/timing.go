@@ -24,7 +24,7 @@ func Fastest[T any](runs int, fn func() T) (T, time.Duration) {
 // Within fails the test when d is over the budget.
 func Within(t testing.TB, what string, d, budget time.Duration) {
 	t.Helper()
-	if d > budget {
+	if d > budget*raceSlowdown {
 		t.Fatalf("%s took %v, budget %v", what, d, budget)
 	}
 }

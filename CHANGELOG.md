@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- CI runs the server's Go tests again under the race detector (`go test -race`), with latency budgets widened 10x
+  in that run only.
 - **A list filter with a semicolon splits on semicolons only**, in Find people or companies and `dust find`, so a
   place keeps its commas: `Texas, United States; Austin, Texas, United States`.
 - When every provider in a waterfall fails for the same reason, the cell now says that reason instead of only
