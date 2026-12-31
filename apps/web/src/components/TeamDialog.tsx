@@ -125,8 +125,13 @@ export function TeamDialog({ me, onClose, onChanged }: { me: TeamUser | null; on
             <ul aria-label="People" className="mb-4 divide-y divide-stone-200 rounded-lg border border-stone-200">
               {people.map((u) => (
                 <li key={u.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                  <span className="font-medium">{u.name}</span>
+                  <span className="max-w-[40%] shrink-0 truncate font-medium">{u.name}</span>
                   <span className="min-w-0 truncate text-stone-500">{u.email}</span>
+                  {u.active === false && (
+                    <span className="shrink-0 whitespace-nowrap" title="Turned off by your identity provider (SCIM): they can't sign in until it turns them back on.">
+                      <Badge tone="amber">turned off</Badge>
+                    </span>
+                  )}
                   <select aria-label={`Role for ${u.email}`} className="ml-auto h-7 w-24 shrink-0 rounded-md border border-stone-300 bg-white px-1.5 text-[13px] focus:border-stone-500 focus:outline-none" value={u.role} onChange={(e) => change(u, { role: e.target.value as Role })}>
                     {ROLES.map((r) => (
                       <option key={r} value={r}>

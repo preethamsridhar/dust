@@ -106,3 +106,28 @@ test("single sign-on: someone at an allowed domain signs in through the provider
   await admin.getByRole("button", { name: "Ada · admin" }).click();
   await expect(admin.getByRole("dialog", { name: "People" }).getByLabel("Role for grace@acme.example")).toHaveValue("editor");
 });
+
+test("SCIM: the identity provider adds someone and turns them off, and People shows it", async ({ browser, request }) => {
+  const scim = (method: string, path: string, data?: unknown) =>
+    request.fetch(`${TEAM}/scim/v2${path}`, { method, data, headers: { Authorization: "Bearer e2e-scim-token", "Content-Type": "application/scim+json" } });
+  const started = Date.now();
+  const created = await scim("POST", "/Users", {
+    schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
+    userName: "katherine@acme.example",
+    name: { givenName: "Katherine", familyName: "Johnson" },
+    active: true,
+  });
+  expect(created.status()).toBe(201);
+  const id = (await created.json()).id as string;
+  const off = await scim("PATCH", `/Users/${id}`, { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "Replace", path: "active", value: false }] });
+  expect(off.status()).toBe(200);
+  expect(Date.now() - started, "create and turn off over SCIM").toBeLessThan(1000);
+
+  const admin = await browser.newPage({ baseURL: TEAM });
+  await admin.goto("/");
+  await signIn(admin, "ada@acme.example", "correct horse battery");
+  await admin.getByRole("button", { name: "Ada · admin" }).click();
+  const people = admin.getByRole("list", { name: "People" });
+  await expect(people.getByRole("listitem").filter({ hasText: "katherine@acme.example" })).toContainText("turned off");
+  await expect(people.getByRole("listitem").filter({ hasText: "Katherine Johnson" })).toHaveCount(1);
+});

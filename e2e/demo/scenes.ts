@@ -4,7 +4,7 @@ import { createHmac, generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { api, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, HUBSPOT_URL, SHEET, SHEET_VIEW, SNOWFLAKE_URL, STANDIN, Terminal, type, work } from "./harness.ts";
+import { api, BASE, caption, cell, click, columnIds, csv, importTable, LEADS, McpClient, moveTo, pause, SERVICE_ACCOUNT, HUBSPOT_URL, SHEET, SHEET_VIEW, SNOWFLAKE_URL, STANDIN, Terminal, type, work } from "./harness.ts";
 
 export interface Scene {
   name: string;
@@ -1466,6 +1466,17 @@ const team: Scene = {
     await click(page, add.getByRole("button", { name: "Add person" }));
     await expect(people.getByLabel("Role for alan@acme.example")).toHaveValue("viewer");
     await pause(page, 1500);
+
+    await caption(page, "Or let Okta or Entra ID add and turn off people over SCIM");
+    const scim = (method: string, path: string, body: unknown) =>
+      fetch(`${BASE}/scim/v2${path}`, { method, body: JSON.stringify(body), headers: { Authorization: "Bearer demo-scim-token", "Content-Type": "application/scim+json" } });
+    const katherine = (await (await scim("POST", "/Users", { userName: "katherine@acme.example", name: { givenName: "Katherine", familyName: "Johnson" } })).json()) as { id: string };
+    await scim("PATCH", `/Users/${katherine.id}`, { Operations: [{ op: "Replace", path: "active", value: false }] });
+    await click(page, people.getByRole("button", { name: "Done" }));
+    await click(page, page.getByRole("button", { name: "Ada · admin" }));
+    await expect(people.getByRole("listitem").filter({ hasText: "katherine@acme.example" })).toContainText("turned off");
+    await moveTo(page, people.getByText("turned off"));
+    await pause(page, 2500);
     await click(page, people.getByRole("button", { name: "Sign out" }));
 
     await caption(page, "Everyone signs in; a viewer sees every table and changes nothing");

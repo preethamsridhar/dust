@@ -951,6 +951,7 @@ func NewApp(d AppDeps) http.Handler {
 	a.audienceRoutes(api)
 	a.proposalRoutes(api)
 	a.userRoutes(mux, api)
+	a.scimRoutes(mux)
 	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
 	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {

@@ -156,6 +156,8 @@ export interface TeamUser {
   name: string;
   role: Role;
   createdAt: string;
+  /** False when the identity provider turned the account off (SCIM). */
+  active?: boolean;
 }
 
 export const api = {

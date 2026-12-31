@@ -412,6 +412,9 @@ func (a *app) finishSSO(ctx context.Context, flow *oidcFlow, c *oidcConfig, p oi
 			return "", err
 		}
 	}
+	if sc, err := a.Store.UserSCIM(u.ID); err != nil || !sc.Active {
+		return "", ssoFail("your account in this Dust is turned off: ask an admin.")
+	}
 	return a.startSession(u, now)
 }
 

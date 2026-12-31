@@ -332,7 +332,8 @@ After *Approve*, the duplicate row is gone and the table updates in place.
 
 *People* in the left menu creates the first account, an admin, which turns sign-in on. The admin adds Alan as a
 viewer, then signs out; Alan signs in and sees the table, but none of the buttons that would change it. Then
-Grace signs in with *Sign in with Acme SSO* and, being at an allowed domain, gets an editor account.
+Grace signs in with *Sign in with Acme SSO* and, being at an allowed domain, gets an editor account. Before that, Okta adds Katherine over SCIM and turns her off, and People marks her
+*turned off*.
 
 <img alt="The People dialog: Ada creates the first admin account, then adds alan@acme.example as a viewer; after signing out, Alan signs in and sees the Q1 VPs table with View only in the sidebar and no buttons to edit it; then Grace Hopper signs in with Acme SSO as an editor" src="gifs/team.gif" width="860">
 

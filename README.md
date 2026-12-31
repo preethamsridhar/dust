@@ -451,6 +451,14 @@ away, unless their email's domain is in `DUST_OIDC_ALLOWED_DOMAINS`, when they g
 unless set): to keep someone out for good, remove them at the provider too. Dust uses the code flow with PKCE, checks
 the ID token's issuer, audience, expiry and nonce, needs an https issuer, and never puts the session in a URL.
 
+**SCIM provisioning** lets the identity provider keep People in step by itself. Set `DUST_SCIM_TOKEN` to a long random
+secret, then in Okta or Microsoft Entra ID point a SCIM 2.0 app at `<your Dust URL>/scim/v2` with that bearer token.
+It creates people (their email is the SCIM `userName`; no password, they sign in with single sign-on), updates names,
+emails and roles (the SCIM `roles` value admin, editor or viewer, else `DUST_SCIM_DEFAULT_ROLE`, viewer unless set),
+turns people off (`active` false signs them out and keeps them out until turned back on; People marks them *turned
+off*) and deletes them. Both Entra's and Okta's request shapes work. It never turns off or removes the last admin, and
+the first account it makes in an empty Dust is an admin.
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -654,6 +662,8 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_OIDC_NAME` | `single sign-on` | The provider's name on the sign-in button. |
 | `DUST_OIDC_ALLOWED_DOMAINS` | *unset* | Comma-separated email domains whose people may sign in without an account; one is made for them. |
 | `DUST_OIDC_DEFAULT_ROLE` | `viewer` | The role those people get: viewer, editor or admin. |
+| `DUST_SCIM_TOKEN` | *unset* | Turns on SCIM 2.0 provisioning at `/scim/v2`; the identity provider sends it as a bearer token. |
+| `DUST_SCIM_DEFAULT_ROLE` | `viewer` | The role of people SCIM creates without a role. |
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
@@ -790,7 +800,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Ask Dust: an in-app agent that works through Dust's tools and asks before anything that deletes, spends or leaves Dust
 - [x] Team accounts: sign-in with viewer, editor and admin roles
 - [x] Single sign-on (OIDC) for team accounts
-- [ ] SCIM provisioning for team accounts
+- [x] SCIM provisioning for team accounts
+- [ ] Audit log: who changed, ran or exported what, for admins
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

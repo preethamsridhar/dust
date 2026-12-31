@@ -114,6 +114,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SCIM 2.0 provisioning** for team accounts at `/scim/v2` (set `DUST_SCIM_TOKEN`): Okta and Microsoft Entra ID
+  create, update, turn off and delete people by themselves. Users only; filters `userName`, `externalId` and work
+  email with `eq`; PATCH in both Entra's (capitalised ops with paths) and Okta's (path-less value object) shapes;
+  service provider config, schemas and resource types. A turned-off person is signed out and can't sign in by password
+  or single sign-on until turned back on, and People marks them. The last admin can't be turned off or removed.
 - **Single sign-on (OpenID Connect)** for team accounts: set `DUST_OIDC_ISSUER`, `DUST_OIDC_CLIENT_ID` and
   `DUST_OIDC_CLIENT_SECRET` and the sign-in screen offers *Sign in with ...* (Okta, Entra ID, Google Workspace, Auth0,
   Keycloak, ...). Code flow with PKCE (S256), state and nonce; the ID token's issuer, audience (only this app),

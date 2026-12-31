@@ -116,6 +116,7 @@ export default defineConfig({
         DUST_OIDC_NAME: "Acme SSO",
         DUST_OIDC_ALLOWED_DOMAINS: "acme.example",
         DUST_OIDC_DEFAULT_ROLE: "editor",
+        DUST_SCIM_TOKEN: "e2e-scim-token",
       },
     },
   ],

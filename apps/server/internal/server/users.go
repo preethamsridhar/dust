@@ -235,10 +235,12 @@ type userView struct {
 	Name      string `json:"name"`
 	Role      string `json:"role"`
 	CreatedAt string `json:"createdAt"`
+	// Active is false for an account an identity provider turned off (SCIM).
+	Active bool `json:"active"`
 }
 
 func viewOf(u store.User) userView {
-	return userView{u.ID, u.Email, u.Name, u.Role, u.CreatedAt}
+	return userView{u.ID, u.Email, u.Name, u.Role, u.CreatedAt, true}
 }
 
 func readBody(r *http.Request, v any) error {
@@ -284,7 +286,13 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		if u != nil {
 			stored = u.Password
 		}
-		if !checkPassword(stored, body.Password) || u == nil {
+		ok := checkPassword(stored, body.Password) && u != nil
+		if ok {
+			// An account turned off by the identity provider gets the same answer as a wrong password.
+			sc, err := a.Store.UserSCIM(u.ID)
+			ok = err == nil && sc.Active
+		}
+		if !ok {
 			tries.fail(email, now)
 			return &HTTPError{401, "Wrong email or password."}
 		}
@@ -350,9 +358,14 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		if err != nil {
 			return err
 		}
+		off, err := a.Store.InactiveUsers()
+		if err != nil {
+			return err
+		}
 		out := make([]userView, len(users))
 		for i, u := range users {
 			out[i] = viewOf(u)
+			out[i].Active = !off[u.ID]
 		}
 		return WriteJSON(w, 200, out)
 	})
