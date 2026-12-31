@@ -1,9 +1,9 @@
 /** Refreshing a table imported from a warehouse: its query runs again, matched on a key column. */
 import { SYNC_EVERY, type SyncEvery } from "./crmsync.ts";
 
-export type Warehouse = "postgres" | "bigquery" | "snowflake";
+export type Warehouse = "postgres" | "bigquery" | "snowflake" | "databricks";
 
-export const WAREHOUSE_NAMES: Record<Warehouse, string> = { postgres: "Postgres", bigquery: "BigQuery", snowflake: "Snowflake" };
+export const WAREHOUSE_NAMES: Record<Warehouse, string> = { postgres: "Postgres", bigquery: "BigQuery", snowflake: "Snowflake", databricks: "Databricks" };
 
 export interface RefreshRun {
   at: string;

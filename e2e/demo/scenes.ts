@@ -1297,6 +1297,22 @@ const databricks: Scene = {
     await expect(page.getByText("VP Product")).toBeVisible();
     await caption(page, "Updated in place: the new title is there, and the deleted row is gone");
     await pause(page, 3000);
+
+    // And back: a query on the warehouse becomes a new table.
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "And back: a Databricks query becomes a new table (compiled first, so only a query ever runs)");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Import from a warehouse" }));
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
+    await back.getByLabel("Source").selectOption("databricks");
+    await pause(page, 800);
+    await type(page, back.getByLabel("Query"), "SELECT * FROM main.sales.scored_leads");
+    await type(page, back.getByLabel("Table name"), "From Databricks");
+    await click(page, back.getByRole("button", { name: "Import" }));
+    await expect(page.getByText("Imported 4 rows from Databricks.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "From Databricks" })).toBeVisible();
+    await pause(page, 2600);
   },
 };
 

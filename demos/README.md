@@ -54,7 +54,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 28 | [Who is behind a hashed email](#28-person-from-hashed-email) | ✅ Recorded |
 | 29 | [Ask Dust: an agent that works in your tables](#29-ask-dust) | ✅ Recorded |
 | 30 | [Team accounts: viewers, editors and admins](#30-team-accounts) | ✅ Recorded |
-| 31 | [Export a table to Databricks through a SQL warehouse](#31-export-to-databricks) | ✅ Recorded |
+| 31 | [Export a table to Databricks through a SQL warehouse, and import back](#31-export-to-databricks) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -344,8 +344,9 @@ Grace signs in with *Sign in with Acme SSO* and, being at an allowed domain, get
 
 Settings takes a SQL warehouse (its HTTP path, with the catalog tables go to) and an access token. Send → Export to
 Databricks copies the table into a Delta table, keyed by `dust_row_id`. After a title changes and a row is deleted,
-exporting again from a script (`dust export-databricks`) brings it up to date in one MERGE.
+exporting again from a script (`dust export-databricks`) brings it up to date in one MERGE. Then Import from a
+warehouse with source Databricks reads the four rows back into a new table.
 
-<img alt="Settings with a Databricks connection and access token typed in; Send, Export to Databricks to sales.scored_leads in the main catalog; the stand-in warehouse shows five rows keyed by dust_row_id; a terminal runs dust export-databricks after a title changes and a row is deleted, and the warehouse then shows four rows with the new title" src="gifs/databricks.gif" width="860">
+<img alt="Settings with a Databricks connection and access token typed in; Send, Export to Databricks to sales.scored_leads in the main catalog; the stand-in warehouse shows five rows keyed by dust_row_id; a terminal runs dust export-databricks after a title changes and a row is deleted, and the warehouse then shows four rows with the new title; back in the app, Import from a warehouse with source Databricks reads the four rows into a new table" src="gifs/databricks.gif" width="860">
 
 [Full-quality video](videos/databricks.webm)

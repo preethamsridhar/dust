@@ -118,6 +118,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   table through a SQL warehouse's Statement Execution API with an access token: rows are staged and one MERGE inserts,
   updates and deletes, so exporting again mirrors the table. Set the warehouse and token in Settings or
   `DUST_DATABRICKS_URL` and `DUST_DATABRICKS_TOKEN`.
+- **Import from Databricks.** Import from a warehouse with source Databricks (and `dust import-databricks`, and the MCP
+  tool `import_from_databricks`) makes a table from one query on the SQL warehouse, compiled first with EXPLAIN so only
+  a query runs; it refreshes like the other warehouse imports.
 - **Google Ads Customer Match audiences.** Send -> Add to a campaign -> Google Ads adds a table's people to a customer
   list through Google's Data Manager API, signed in as the Google service account Dust uses for Sheets, as SHA-256
   email hashes (Gmail addresses without dots or +tags), up to 10,000 per request. Set the Google Ads account id in

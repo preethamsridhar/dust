@@ -40,8 +40,22 @@ function done(cols: string[], rows: Cell[][] = []) {
 }
 const failed = (message: string) => ({ status: { state: "FAILED", error: { error_code: "BAD_REQUEST", message } } });
 
+// The one query shape the stand-in answers: SELECT * FROM catalog.schema.table, over the tables it holds.
+const SELECT_ALL = /^SELECT \* FROM ([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)$/i;
+
 function run(sql: string, params: Record<string, string>) {
   let m: RegExpMatchArray | null;
+  if ((m = sql.match(/^EXPLAIN SELECT \* FROM \(([\s\S]*)\) AS dust_q$/))) {
+    const q = m[1]!.match(SELECT_ALL);
+    if (!q) return failed(`[PARSE_SYNTAX_ERROR] Syntax error at or near '${m[1]!.split(/\s/)[0]}'.`);
+    if (!tables.has(q[1]!.toLowerCase())) return failed(`[TABLE_OR_VIEW_NOT_FOUND] The table or view ${q[1]} cannot be found.`);
+    return done(["plan"], [["== Physical Plan =="]]);
+  }
+  if ((m = sql.match(SELECT_ALL))) {
+    const t = tables.get(m[1]!.toLowerCase());
+    if (!t) return failed(`[TABLE_OR_VIEW_NOT_FOUND] The table or view ${m[1]} cannot be found.`);
+    return done(t.cols, [...t.rows.values()]);
+  }
   if (sql.startsWith("CREATE SCHEMA IF NOT EXISTS ")) return done([]);
   if ((m = sql.match(re.columns))) {
     const t = tables.get(`${unquote(m[1]!)}.${(params.schema ?? "").toLowerCase()}.${(params.table ?? "").toLowerCase()}`);

@@ -460,6 +460,13 @@ CREATE SCHEMA on it (or USE SCHEMA and CREATE TABLE on the schema). Each Dust co
 new ones inserted and rows deleted in Dust removed, so a reader never sees half an export; columns you add in
 Databricks are left alone. From scripts: `dust export-databricks "Q3 leads" --to sales.leads`.
 
+**Import from a warehouse** with source Databricks goes the other way: one query, run on the same warehouse as the
+token's user, becomes a new table, and **Refresh** runs it again (when asked, or hourly, daily or weekly). It is
+compiled first as `EXPLAIN SELECT * FROM (query)`, which runs nothing and which only a query can be, so a statement
+that would change anything never runs. At most 50,000 rows. From scripts:
+`dust import-databricks "SELECT name, domain FROM main.sales.accounts"`; for agents, the MCP tool
+`import_from_databricks`.
+
 <p align="center"><img alt="Settings with a Databricks connection and token; Send, Export to Databricks; the stand-in warehouse shows the rows keyed by dust_row_id; after a change, dust export-databricks updates the row in place and removes the deleted one" src="demos/gifs/databricks.gif" width="860"></p>
 <p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/databricks.webm">Full-quality video</a></sub></p>
 
@@ -630,6 +637,7 @@ dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from B
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
 dust export-databricks "Q3 leads" --to sales.leads  # or into Databricks
+dust import-databricks "SELECT name, domain FROM main.sales.accounts"  # a Databricks query as a new table
 dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake query as a new table
 dust refresh "Accounts"                   # run an imported table's query again
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
@@ -653,7 +661,7 @@ spent, and exits 1 when the run stopped early (at its credit budget, say). It ta
 
 ### ✨ Ask Dust: an agent inside the app
 
-**Ask Dust** in the sidebar opens a chat with Claude that works through Dust's own tools, the same 31 the MCP
+**Ask Dust** in the sidebar opens a chat with Claude that works through Dust's own tools, the same 32 the MCP
 server offers: *"merge the duplicate emails in this table"*, *"add a column with each company's domain and run
 it"*, *"import last week's signups from Postgres"*. It reads before it writes, shows each step as it runs, and the
 table updates in place. Anything that deletes or merges rows, spends provider credits, runs a warehouse query or
@@ -836,7 +844,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Export a table to BigQuery
 - [x] Export a table to Snowflake (key-pair sign-in, no driver)
 - [x] Export a table to Databricks (a SQL warehouse and an access token, one MERGE)
-- [ ] Import from Databricks: a read-only query becomes a new table
+- [x] Import from Databricks: a read-only query becomes a new table
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows

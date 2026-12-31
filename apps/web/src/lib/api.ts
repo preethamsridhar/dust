@@ -228,6 +228,7 @@ export const api = {
   importPostgres: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/postgres", body),
   importBigQuery: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/bigquery", body),
   importSnowflake: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/snowflake", body),
+  importDatabricks: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/databricks", body),
   findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
   sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
   campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),

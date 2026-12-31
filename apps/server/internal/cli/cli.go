@@ -45,6 +45,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
                                            as that user; prints its id
   dust export-databricks <table> [--to schema.table] copy a table into Databricks (DUST_DATABRICKS_URL
                                            and token, or Settings); again to the same place by default
+  dust import-databricks <query> [--name N] make a new table from one read-only query, run on that
+                                           Databricks warehouse; prints its id
   dust refresh <table>                     run a warehouse import's query again: new rows added, changed
                                            ones updated, matched on its key column
   dust dedupe <table> --by <column>[,<column>] [--merge]
@@ -78,7 +80,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -122,6 +124,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.importQuery("import-bq", "/tables/import/bigquery", "\"SELECT name, domain FROM `sales.accounts`\"", rest, stdout, stderr)
 	case "import-snowflake":
 		err = c.importQuery("import-snowflake", "/tables/import/snowflake", `"SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"`, rest, stdout, stderr)
+	case "import-databricks":
+		err = c.importQuery("import-databricks", "/tables/import/databricks", `"SELECT name, domain FROM main.sales.accounts"`, rest, stdout, stderr)
 	case "refresh":
 		err = c.refresh(rest, stdout)
 	case "export-pg":

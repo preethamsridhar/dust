@@ -25,7 +25,7 @@ const RefreshTimeout = 5 * time.Minute
 
 // WarehouseRefresh is where a table's rows come from and how it is kept up to date.
 type WarehouseRefresh struct {
-	Source string `json:"source"` // postgres, bigquery or snowflake
+	Source string `json:"source"` // postgres, bigquery, snowflake or databricks
 	Query  string `json:"query"`
 	// Key is the column whose values tell rows apart; "" until one is picked.
 	Key       string      `json:"key"`
@@ -50,7 +50,7 @@ type RefreshRun struct {
 
 func refreshKey(tableID string) string { return "wh_refresh:" + tableID }
 
-var warehouseNames = map[string]string{"postgres": "Postgres", "bigquery": "BigQuery", "snowflake": "Snowflake"}
+var warehouseNames = map[string]string{"postgres": "Postgres", "bigquery": "BigQuery", "snowflake": "Snowflake", "databricks": "Databricks"}
 
 // warehouseQuery runs a read-only query in a warehouse, as an import does.
 func warehouseQuery(ctx context.Context, settings *Settings, source, sql string) (pgexport.QueryResult, error) {
@@ -81,6 +81,17 @@ func warehouseQuery(ctx context.Context, settings *Settings, source, sql string)
 		}
 		if c == nil {
 			return pgexport.QueryResult{}, httpErr(400, "%s", NoSnowflakeMessage)
+		}
+		ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
+		defer cancel()
+		return c.Query(ctx, sql, MaxRows)
+	case "databricks":
+		c, err := settings.Databricks()
+		if err != nil {
+			return pgexport.QueryResult{}, httpErr(400, "%s", err.Error())
+		}
+		if c == nil {
+			return pgexport.QueryResult{}, httpErr(400, "%s", NoDatabricksMessage)
 		}
 		ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
 		defer cancel()

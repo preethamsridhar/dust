@@ -155,6 +155,7 @@ type result struct {
 				Name string `json:"name"`
 			} `json:"columns"`
 		} `json:"schema"`
+		TotalRows   int  `json:"total_row_count"`
 		TotalChunks int  `json:"total_chunk_count"`
 		Truncated   bool `json:"truncated"`
 	} `json:"manifest"`
@@ -252,8 +253,16 @@ func (c *Client) send(ctx context.Context, method, path string, body any, out an
 
 // run runs one statement with STRING :name parameters, waiting while it runs.
 func (c *Client) run(ctx context.Context, sql string, params map[string]string) (*result, error) {
+	return c.runLimit(ctx, sql, params, 0)
+}
+
+// runLimit is run returning at most limit rows (0: no limit).
+func (c *Client) runLimit(ctx context.Context, sql string, params map[string]string, limit int) (*result, error) {
 	body := map[string]any{"statement": sql, "warehouse_id": c.Conn.Warehouse, "wait_timeout": "30s", "on_wait_timeout": "CONTINUE",
 		"disposition": "INLINE", "format": "JSON_ARRAY"}
+	if limit > 0 {
+		body["row_limit"] = limit
+	}
 	if len(params) > 0 {
 		ps := []map[string]string{}
 		for k, v := range params {

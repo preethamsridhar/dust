@@ -30,7 +30,7 @@ on **30 December 2026**.
 | **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
 | **AI formulas** | Describe a formula in words and get it written | All | ✅ The formula helper: describe it, see it explained and tried on the first rows, then save it. Also from the CLI and MCP |
 | **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ✅ An AI column that remembers its last answer and reports what changed, with new answers waiting for approval before they reach the table or a CRM push; run it on an audience with a schedule and CRM sync |
-| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | 🟡 *Ask Dust*: an agent in the app that works through all 31 of Dust's tools on request, asking before anything that deletes, spends or leaves Dust. Not long-running: no inbound SDR agent that works on its own |
+| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | 🟡 *Ask Dust*: an agent in the app that works through all 32 of Dust's tools on request, asking before anything that deletes, spends or leaves Dust. Not long-running: no inbound SDR agent that works on its own |
 
 ## Orchestration and automation
 
@@ -39,7 +39,7 @@ on **30 December 2026**.
 | **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
 | **Functions** | Reusable building blocks | Flex+ | ✅ Saved columns: save an enrichment, AI prompt, HTTP call, formula or lookup once and add it to any table, its inputs matched by name or picked (also over the API and MCP). No multi-step functions: one column each |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
-| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 31 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, warehouse imports, audiences, approvals) |
+| **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 32 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, warehouse imports, audiences, approvals) |
 
 ## Data sync and segments
 
@@ -47,7 +47,7 @@ on **30 December 2026**.
 | --- | --- | --- | --- |
 | **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ✅ Audiences: a table that follows the rows of other tables (CRM imports, signals, enriched lists, Sheets), each narrowed by a saved view, merged on Email or Domain and refreshed on its own when a source changes. It can be pushed to a CRM, a campaign, an ad audience (Meta, LinkedIn, Google Ads) or a warehouse like any table. Ad audiences are sent when you push, not kept in sync on their own |
 | **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
-| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres, BigQuery, Snowflake and Databricks (re-exporting updates rows in place), import from Postgres, BigQuery and Snowflake with a read-only SQL query, and Google Sheets in and out, on demand or from cron. An imported table refreshes when asked or hourly, daily or weekly. No import from Databricks yet, and no Fivetran |
+| **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres, BigQuery, Snowflake and Databricks (re-exporting updates rows in place), import from all four with a read-only SQL query, and Google Sheets in and out, on demand or from cron. An imported table refreshes when asked or hourly, daily or weekly. No Fivetran |
 
 ## Signals
 

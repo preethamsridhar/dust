@@ -1,7 +1,8 @@
 package server
 
 // Import from a warehouse: one read-only query, run against Postgres (the connection in Settings or
-// DUST_POSTGRES_URL), BigQuery (the Google service account) or Snowflake (its connection and key),
+// DUST_POSTGRES_URL), BigQuery (the Google service account), Snowflake (its connection and key) or
+// Databricks (its SQL warehouse and token),
 // becomes a new table.
 
 import (
@@ -29,6 +30,12 @@ func (d *Ops) ImportBigQuery(ctx context.Context, settings *Settings, query, nam
 // named name or "Snowflake import".
 func (d *Ops) ImportSnowflake(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
 	return d.importFrom(ctx, settings, "snowflake", query, name)
+}
+
+// ImportDatabricks runs a query on the Databricks SQL warehouse and makes a table of its rows, named
+// name or "Databricks import".
+func (d *Ops) ImportDatabricks(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
+	return d.importFrom(ctx, settings, "databricks", query, name)
 }
 
 // importFrom makes a table from a query in source and remembers the query, so the table can be

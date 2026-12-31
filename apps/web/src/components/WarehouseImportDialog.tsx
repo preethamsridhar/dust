@@ -3,7 +3,7 @@ import { api } from "../lib/api.ts";
 import type { Table } from "@dust/core";
 import { Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 
-export type Warehouse = "postgres" | "bigquery" | "snowflake";
+export type Warehouse = "postgres" | "bigquery" | "snowflake" | "databricks";
 
 const WAREHOUSES: Record<Warehouse, { label: string; placeholder: string; setup: string; run: (body: { query: string; name?: string }) => Promise<Table> }> = {
   postgres: {
@@ -23,6 +23,12 @@ const WAREHOUSES: Record<Warehouse, { label: string; placeholder: string; setup:
     placeholder: "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS WHERE CUSTOMER",
     setup: "Add a Snowflake connection and private key in Settings to import from Snowflake.",
     run: api.importSnowflake,
+  },
+  databricks: {
+    label: "Databricks",
+    placeholder: "SELECT name, domain FROM main.sales.accounts WHERE customer",
+    setup: "Add a Databricks SQL warehouse and an access token in Settings to import from Databricks.",
+    run: api.importDatabricks,
   },
 };
 
@@ -95,6 +101,7 @@ export function WarehouseImportDialog({ where, onClose, onImported, onSettings }
             Runs one query {source === "bigquery" ? "as" : "on"} <span className="font-mono text-xs">{target}</span>, read-only, and makes a table of its rows: each result column becomes a column. Up to 50,000 rows.
             {source === "bigquery" && " BigQuery bills the service account's project for the bytes the query scans."}
             {source === "snowflake" && " Snowflake bills the warehouse time it takes."}
+            {source === "databricks" && " Databricks bills the warehouse time it takes."}
           </p>
           <Field label="Query" hint="A SELECT. Ctrl+Enter imports.">
             <textarea

@@ -50,7 +50,7 @@ Typical flow: list_tables -> describe_table -> read_rows. To fill a table, use w
 match_on). To enrich, list_enrichments shows what can run and which providers have keys, add_column
 creates the column, run_column runs it and waits for the result. suggest_formula writes a formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
-tables in and out of Google Sheets; import_from_postgres, import_from_bigquery and import_from_snowflake make a table from a read-only SQL query, and refresh_import runs it again to bring the table up to date. find_prospects builds a new table of people or companies from
+tables in and out of Google Sheets; import_from_postgres, import_from_bigquery, import_from_snowflake and import_from_databricks make a table from a read-only SQL query, and refresh_import runs it again to bring the table up to date. find_prospects builds a new table of people or companies from
 scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
 to a Smartlead, Instantly, Lemlist, Reply.io or Apollo campaign, matched by email, or a HeyReach
 LinkedIn campaign, matched by LinkedIn profile. sync_with_crm keeps a table and a
@@ -362,8 +362,13 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		`"query": {"type": "string", "minLength": 1, "description": "One SELECT, e.g. SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"},
 		"name": {"type": "string", "description": "The new table's name; default: Snowflake import"}`, m.importFromSnowflake)
+	addCtx("import_from_databricks", "Import from Databricks",
+		"Makes a new table from one SQL query run on the Databricks SQL warehouse in Dust's Settings (or DUST_DATABRICKS_URL), as the access token's user: each result column becomes a column, each row a row. The query is first compiled as EXPLAIN SELECT * FROM (query), which runs nothing and which only a query can be, so only a query ever runs. Warehouse time is billed to the workspace. At most 50,000 rows and 60 seconds. Returns the new table's id and name, its rows and columns.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		`"query": {"type": "string", "minLength": 1, "description": "One SELECT, e.g. SELECT name, domain FROM main.sales.accounts"},
+		"name": {"type": "string", "description": "The new table's name; default: Databricks import"}`, m.importFromDatabricks)
 	addCtx("refresh_import", "Refresh a warehouse import",
-		"Runs the query a table was imported with (from Postgres, BigQuery or Snowflake) again and brings the table up to date, matched on its key column: new rows are added (auto-run columns then enrich them), changed values updated and new result columns added. Rows the query no longer returns stay, and a blank never clears a cell. Warehouse time is billed to the account. Returns how many rows were added, updated and are no longer in the query.",
+		"Runs the query a table was imported with (from Postgres, BigQuery, Snowflake or Databricks) again and brings the table up to date, matched on its key column: new rows are added (auto-run columns then enrich them), changed values updated and new result columns added. Rows the query no longer returns stay, and a blank never clears a cell. Warehouse time is billed to the account. Returns how many rows were added, updated and are no longer in the query.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		tableProp, m.refreshImport)
 	addCtx("find_prospects", "Find people or companies",

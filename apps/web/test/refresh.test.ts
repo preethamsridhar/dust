@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { refreshLine, type WarehouseRefresh } from "../src/lib/refresh.ts";
+import { WAREHOUSE_NAMES, refreshLine, type WarehouseRefresh } from "../src/lib/refresh.ts";
 
 const now = new Date("2026-12-31T09:00:00Z");
 const ref = (every: WarehouseRefresh["every"], minutes: number): WarehouseRefresh => ({
@@ -22,5 +22,12 @@ describe("warehouse refresh", () => {
       "Refreshes weekly: next in 3 days.",
       "Refreshes daily: next in a minute or so.",
     ]);
+  });
+
+  it("knows every warehouse a table can be imported from, Databricks included", async () => {
+    const dbx: WarehouseRefresh = { source: "databricks", query: "SELECT 1", key: "name", every: "", nextRunAt: "" };
+    const { value, ms } = await fastest(() => [WAREHOUSE_NAMES[dbx.source], refreshLine(dbx, now), Object.keys(WAREHOUSE_NAMES)]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual(["Databricks", "Refreshes only when you ask.", ["postgres", "bigquery", "snowflake", "databricks"]]);
   });
 });

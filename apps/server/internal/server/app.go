@@ -780,6 +780,7 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/import/postgres", a.importQuery(a.ops.ImportPostgres))
 	api("POST /tables/import/bigquery", a.importQuery(a.ops.ImportBigQuery))
 	api("POST /tables/import/snowflake", a.importQuery(a.ops.ImportSnowflake))
+	api("POST /tables/import/databricks", a.importQuery(a.ops.ImportDatabricks))
 	api("POST /agent", a.serveAgent)
 	a.refreshRoutes(api)
 	api("GET /tables/{id}/sheets", a.sheetsInfo)

@@ -963,7 +963,7 @@ export function App() {
       )}
       {importWarehouseOpen && (
         <WarehouseImportDialog
-          where={{ postgres: meta?.postgres?.target ?? null, bigquery: meta?.google?.email ?? null, snowflake: meta?.snowflake?.source && meta.snowflake.keySource ? (meta.snowflake.target ?? "Snowflake") : null }}
+          where={{ postgres: meta?.postgres?.target ?? null, bigquery: meta?.google?.email ?? null, snowflake: meta?.snowflake?.source && meta.snowflake.keySource ? (meta.snowflake.target ?? "Snowflake") : null, databricks: meta?.databricks?.source && meta.databricks.tokenSource ? (meta.databricks.target ?? "Databricks") : null }}
           onClose={() => setImportWarehouseOpen(false)}
           onSettings={() => {
             setImportWarehouseOpen(false);

@@ -25,6 +25,7 @@ var auditNames = map[string]string{
 	"POST /tables/import/postgres":                                "Imported from Postgres",
 	"POST /tables/import/bigquery":                                "Imported from BigQuery",
 	"POST /tables/import/snowflake":                               "Imported from Snowflake",
+	"POST /tables/import/databricks":                              "Imported from Databricks",
 	"POST /tables/find":                                           "Found people or companies",
 	"POST /crm/{crm}/{object}/import":                             "Imported from a CRM",
 	"POST /audiences":                                             "Created an audience",

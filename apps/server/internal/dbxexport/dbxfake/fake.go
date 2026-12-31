@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -35,8 +36,13 @@ type Databricks struct {
 	Pending bool
 	// Fail makes a statement containing the key fail with the value as its message.
 	Fail map[string]string
+	// Results are the answers to queries, by their exact text.
+	Results map[string]*QueryResult
+	// ChunkRows is how many rows go in each result chunk (default 1000).
+	ChunkRows int
 
 	srv     *httptest.Server
+	chunks  map[string][][][]*string
 	tables  map[string]*table
 	pending map[string]map[string]any
 	n       int
@@ -44,7 +50,7 @@ type Databricks struct {
 
 // New starts the fake; it stops when the test ends.
 func New(t testing.TB) *Databricks {
-	f := &Databricks{tables: map[string]*table{}, pending: map[string]map[string]any{}, Fail: map[string]string{}}
+	f := &Databricks{tables: map[string]*table{}, pending: map[string]map[string]any{}, Fail: map[string]string{}, Results: map[string]*QueryResult{}, chunks: map[string][][][]*string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -91,6 +97,21 @@ func (f *Databricks) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
+	if m := reChunk.FindStringSubmatch(r.URL.Path); r.Method == "GET" && m != nil {
+		cs := f.chunks[m[1]]
+		n, _ := strconv.Atoi(m[2])
+		if n >= len(cs) {
+			write(w, 404, map[string]any{"error_code": "NOT_FOUND", "message": "no such chunk"})
+			return
+		}
+		out := map[string]any{"chunk_index": n, "row_count": len(cs[n]), "data_array": cs[n]}
+		if n+1 < len(cs) {
+			out["next_chunk_index"] = n + 1
+			out["next_chunk_internal_link"] = fmt.Sprintf("/api/2.0/sql/statements/%s/result/chunks/%d", m[1], n+1)
+		}
+		write(w, 200, out)
+		return
+	}
 	if r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/2.0/sql/statements/") {
 		id := strings.TrimPrefix(r.URL.Path, "/api/2.0/sql/statements/")
 		if res, ok := f.pending[id]; ok {
@@ -109,6 +130,7 @@ func (f *Databricks) serve(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Statement   string `json:"statement"`
 		WarehouseID string `json:"warehouse_id"`
+		RowLimit    int    `json:"row_limit"`
 		Parameters  []struct {
 			Name  string  `json:"name"`
 			Value *string `json:"value"`
@@ -128,6 +150,9 @@ func (f *Databricks) serve(w http.ResponseWriter, r *http.Request) {
 	f.n++
 	id := fmt.Sprintf("stmt-%d", f.n)
 	res := f.run(req.Statement, params)
+	if q := f.Results[req.Statement]; q != nil && res["status"].(map[string]any)["state"] == "SUCCEEDED" {
+		res = f.answer(id, q, req.RowLimit)
+	}
 	res["statement_id"] = id
 	if f.Pending {
 		f.pending[id] = res
@@ -148,6 +173,8 @@ var (
 	reColumns = regexp.MustCompile("^SELECT column_name FROM " + ident + "\\.information_schema\\.columns WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position$")
 	reCatalog = regexp.MustCompile("^SELECT column_name FROM (" + ident + ")\\.information_schema")
 	reIdent   = regexp.MustCompile(ident)
+	reChunk   = regexp.MustCompile(`^/api/2.0/sql/statements/([^/]+)/result/chunks/(\d+)$`)
+	reExplain = regexp.MustCompile(`^EXPLAIN SELECT \* FROM \((?s:(.*))\) AS dust_q$`)
 )
 
 func unquote(s string) string {
@@ -190,6 +217,15 @@ func (f *Databricks) run(sql string, params map[string]string) map[string]any {
 		if strings.Contains(sql, k) {
 			return failed(msg)
 		}
+	}
+	if m := reExplain.FindStringSubmatch(sql); m != nil {
+		if f.Results[m[1]] == nil {
+			return failed("[PARSE_SYNTAX_ERROR] Syntax error at or near '" + strings.Fields(m[1] + " x")[0] + "'.")
+		}
+		return done([]string{"plan"}, [][]*string{{str("== Physical Plan ==")}})
+	}
+	if f.Results[sql] != nil {
+		return done(nil, nil)
 	}
 	switch {
 	case strings.HasPrefix(sql, "CREATE SCHEMA IF NOT EXISTS "):
@@ -277,4 +313,47 @@ func (f *Databricks) run(sql string, params map[string]string) map[string]any {
 		return done(nil, nil)
 	}
 	return failed("[PARSE_SYNTAX_ERROR] the fake doesn't know: " + sql)
+}
+
+// QueryResult is a query's answer: its columns (name and Databricks type) and rows.
+type QueryResult struct {
+	Columns []Column
+	Rows    [][]*string
+}
+
+// Column is a result column.
+type Column struct{ Name, Type string }
+
+// answer is a query's first chunk, the rest kept to be fetched; at most limit rows (0: all).
+func (f *Databricks) answer(id string, q *QueryResult, limit int) map[string]any {
+	rows := q.Rows
+	truncated := false
+	if limit > 0 && len(rows) > limit {
+		rows, truncated = rows[:limit], true
+	}
+	per := f.ChunkRows
+	if per <= 0 {
+		per = 1000
+	}
+	var cs [][][]*string
+	for i := 0; i < len(rows); i += per {
+		cs = append(cs, rows[i:min(i+per, len(rows))])
+	}
+	if len(cs) == 0 {
+		cs = [][][]*string{{}}
+	}
+	f.chunks[id] = cs
+	cols := []map[string]any{}
+	for i, c := range q.Columns {
+		cols = append(cols, map[string]any{"name": c.Name, "type_name": c.Type, "position": i})
+	}
+	result := map[string]any{"chunk_index": 0, "row_count": len(cs[0]), "data_array": cs[0]}
+	if len(cs) > 1 {
+		result["next_chunk_index"] = 1
+		result["next_chunk_internal_link"] = "/api/2.0/sql/statements/" + id + "/result/chunks/1"
+	}
+	return map[string]any{"status": map[string]any{"state": "SUCCEEDED"},
+		"manifest": map[string]any{"format": "JSON_ARRAY", "schema": map[string]any{"column_count": len(cols), "columns": cols},
+			"total_row_count": len(rows), "total_chunk_count": len(cs), "truncated": truncated},
+		"result": result}
 }

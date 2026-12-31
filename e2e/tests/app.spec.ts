@@ -1258,6 +1258,21 @@ test("connects a Databricks SQL warehouse in Settings, then mirrors a table into
     await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
     await expect(page.getByText(/Exported 1 row to .*: 1 removed\./)).toBeVisible();
     expect((await rows()).rows).toHaveLength(1);
+
+    // And back: a query on the warehouse becomes a new table.
+    await page.getByRole("button", { name: "Import from a warehouse" }).click();
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
+    await back.getByLabel("Source").selectOption("databricks");
+    await back.getByLabel("Query").fill("DELETE FROM main.dust.x");
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(back.getByText("an import only reads")).toBeVisible();
+    await back.getByLabel("Query").fill(`SELECT * FROM main.dust.${table}`);
+    await back.getByLabel("Table name").fill(`${name} back`);
+    const asked = Date.now();
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: `${name} back` })).toBeVisible();
+    expect(Date.now() - asked, "import -> new table on screen").toBeLessThan(2500);
+    await expect(page.getByText("Imported 1 row from Databricks.")).toBeVisible();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { databricks: null, databricks_token: null } } });
   }
