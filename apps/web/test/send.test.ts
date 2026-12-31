@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { buildSendRequest, initialSendForm, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
+import { buildSendRequest, campaignWord, initialSendForm, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
 
 const form = (over: Partial<SendForm> = {}): SendForm => ({
   tool: "smartlead",
@@ -47,6 +47,16 @@ describe("Add rows to a campaign", () => {
     // The other tools take no mailbox.
     expect(buildSendRequest({ ...form(), from: "7" })).toMatchObject({ ok: true, request: { tool: "smartlead" } });
     expect((buildSendRequest({ ...form(), from: "7" }) as { request: object }).request).not.toHaveProperty("from");
+  });
+
+  it("Reply.io: a first name for every lead, and its campaigns are sequences", async () => {
+    const { value, ms } = await fastest(() => [
+      buildSendRequest(form({ tool: "replyio", campaign: "12345", fields: { email: "col_email" } })),
+      buildSendRequest(form({ tool: "replyio", campaign: "12345" })).ok,
+      campaignWord("replyio"),
+    ]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([{ ok: false, error: "Map a column to First name: Reply.io needs one for every lead." }, true, "sequence"]);
   });
 
   it("names what the button will do", () => {

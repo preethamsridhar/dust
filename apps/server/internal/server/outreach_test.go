@@ -279,8 +279,13 @@ func TestOutreachConnection(t *testing.T) {
 func TestSendToOutreach(t *testing.T) {
 	e := newOutreachEnv(t, "")
 	e.connect(t)
-	tools := e.call("GET", "/sending/tools", nil).json.([]any)
-	expectMatch(t, "tools", tools[3], map[string]any{"id": "outreach", "name": "Outreach", "configured": true, "oauth": true})
+	var outreach any
+	for _, tool := range e.call("GET", "/sending/tools", nil).json.([]any) {
+		if tool.(map[string]any)["id"] == "outreach" {
+			outreach = tool
+		}
+	}
+	expectMatch(t, "tools", outreach, map[string]any{"id": "outreach", "name": "Outreach", "configured": true, "oauth": true})
 	expectMatch(t, "mailboxes", e.call("GET", "/sending/outreach/mailboxes", nil).json, []any{map[string]any{"id": "7", "email": "ada@acme.example"}})
 
 	if res := e.call("POST", "/tables/"+e.table+"/send", e.body(map[string]any{"tool": "outreach", "campaign": "5", "custom": map[string]any{}})); res.status != 400 || !strings.Contains(res.text, "pick a mailbox to send from") {

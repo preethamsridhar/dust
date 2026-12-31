@@ -979,7 +979,7 @@ const send: Scene = {
     await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
     const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
     await expect(dialog.getByLabel("Sending tool")).toHaveValue("smartlead");
-    await caption(page, "Smartlead, Instantly or Lemlist, with your own key: pick a campaign");
+    await caption(page, "Smartlead, Instantly, Lemlist or Reply.io, with your own key: pick a campaign");
     await pause(page, 900);
     await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
     await pause(page, 900);
@@ -994,6 +994,18 @@ const send: Scene = {
     await caption(page, "Matched by email: each address once, and nobody already in a campaign is emailed twice");
     await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
     await expect(page.getByText("Added 3 leads to Smartlead's Q1 VP outreach campaign.")).toBeVisible();
+    await pause(page, 2600);
+
+    // The same leads into a Reply.io sequence: it needs a first name, which the table has.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Reply.io works the same way: pick one of your sequences");
+    await dialog.getByLabel("Sending tool").selectOption("replyio");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added 3 leads to Reply\.io's Q1 VP outreach sequence\./)).toBeVisible();
     await pause(page, 3600);
   },
 };

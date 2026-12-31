@@ -266,6 +266,7 @@ func (s *Settings) describeSending() []map[string]any {
 		"smartlead": "Add rows to a Smartlead campaign.",
 		"instantly": "Add rows to an Instantly campaign.",
 		"lemlist":   "Add rows to a Lemlist campaign.",
+		"replyio":   "Add rows to a Reply.io sequence.",
 		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
 	}
 	out := []map[string]any{}

@@ -1432,6 +1432,30 @@ test("add a table's rows to a Smartlead campaign, matched by email", async ({ pa
   }
 });
 
+test("add a table's rows to a Reply.io sequence, which needs a first name", async ({ page }) => {
+  // Reply.io here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { replyio: "e2e-replyio" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Reply leads", "Email,First name,Company\nada@acme.example,Ada,Acme\ngrace@globex.example,Grace,Globex\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("replyio");
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
+    // Without a first name Reply.io makes no contact: the dialog says so before sending.
+    await dialog.getByLabel("First name column").selectOption("");
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(dialog).toContainText("Map a column to First name: Reply.io needs one for every lead.");
+    await dialog.getByLabel("First name column").selectOption({ label: "First name" });
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 2 rows" }).click();
+    await expect(page.getByText("Added 1 lead to Reply.io's Q1 VP outreach sequence. 1 was already in a sequence and left alone.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { replyio: null } } });
+  }
+});
+
 test("connect Outreach by signing in, then add rows to a sequence from a mailbox", async ({ page }) => {
   // Outreach here is the providers stand-in: its sign-in page signs straight in. Fictional people only.
   try {

@@ -30,7 +30,7 @@ func (m *mcpTools) listCampaigns(ctx context.Context, a args, _ *core.JNode) (an
 			}
 		}
 		if len(tools) == 0 {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings")
 		}
 	}
 	out := []map[string]any{}
@@ -66,7 +66,7 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 			}
 		}
 		if tool == "" {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings")
 		}
 	}
 	req := SendRequest{Tool: tool, Fields: GuessLeadFields(columns), Custom: map[string]string{}}

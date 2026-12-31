@@ -62,7 +62,7 @@ on **30 December 2026**.
 | --- | --- | --- | --- |
 | **Clay Sequencer** | Cold email sequences, inbox and domain buying, AI copy, reply routing | Flex (1,000 leads) and up | ⛔ Dust stops at clean data. Export to your sending tool |
 | **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | ❌ |
-| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 Send → Add to a campaign pushes rows to Smartlead, Instantly, Lemlist or an Outreach sequence (connected by signing in, sent from a mailbox you pick), matched by email, with AI-written copy as custom variables. The other tools take a CSV export or an HTTP column |
+| **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 Send → Add to a campaign pushes rows to Smartlead, Instantly, Lemlist, a Reply.io sequence or an Outreach sequence (connected by signing in, sent from a mailbox you pick), matched by email, with AI-written copy as custom variables. The other tools take a CSV export or an HTTP column |
 
 ## Platform
 
@@ -86,7 +86,7 @@ The gaps that matter most now are the ones behind Clay's most common uses, in th
 
 1. ~~**Find people and companies.**~~ Done: search Apollo or People Data Labs by title, industry, location,
    headcount and domains into a new table, with your own key; Dust still never resells data.
-2. ~~**Push leads to sending tools.**~~ Done for Smartlead, Instantly, Lemlist and Outreach: Send → Add to a
+2. ~~**Push leads to sending tools.**~~ Done for Smartlead, Instantly, Lemlist, Reply.io and Outreach: Send → Add to a
    campaign, matched by email, with the AI column's copy as custom variables. Outreach is connected with your own
    OAuth app (sign in from Settings) and sends from a mailbox you pick; sequencing itself stays out of scope.
 3. ~~**Champion tracking.**~~ Done: *When they move* on a job-change column adds the person at their new company as

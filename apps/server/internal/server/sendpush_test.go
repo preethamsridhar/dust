@@ -106,6 +106,7 @@ func TestSendToSendingTools(t *testing.T) {
 			map[string]any{"id": "smartlead", "name": "Smartlead", "configured": true},
 			map[string]any{"id": "instantly", "name": "Instantly", "configured": false},
 			map[string]any{"id": "lemlist", "name": "Lemlist", "configured": false},
+			map[string]any{"id": "replyio", "name": "Reply.io", "configured": false},
 			map[string]any{"id": "outreach", "name": "Outreach", "configured": false, "oauth": true},
 		})
 		start := time.Now()
@@ -196,15 +197,22 @@ func TestSendToSendingTools(t *testing.T) {
 			{map[string]any{"fields": map[string]any{"email": "col_nope"}}, 400, "Unknown column: col_nope"},
 			{map[string]any{"fields": map[string]any{"email": e.cols["Email"], "fax": e.cols["Company"]}}, 400, "Unknown lead field: fax"},
 			{map[string]any{"custom": map[string]any{"bad name!": e.cols["Opener"]}}, 400, "Custom variable names are letters, digits and underscores: bad name!"},
-			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist or outreach)"},
+			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio or outreach)"},
 			{map[string]any{"tool": "outreach"}, 400, "Connect Outreach in Settings first."},
 			{map[string]any{"campaign": ""}, 400, "pick a campaign"},
 			{map[string]any{"tool": "lemlist", "campaign": "cam_1"}, 400, "Add a Lemlist API key in Settings first."},
+			{map[string]any{"tool": "replyio", "campaign": "12345"}, 400, "Add a Reply.io API key in Settings first."},
 		} {
 			res := e.call("POST", "/tables/"+e.table+"/send", e.body(c.over))
 			if res.status != c.status || path(res.json, "error") != c.msg {
 				t.Fatalf("%v: %d %s", c.over, res.status, res.text)
 			}
+		}
+		// Reply.io makes no contact without a first name: say so before sending anything.
+		rp := newSendEnv(t, map[string]string{"REPLYIO_API_KEY": "rp-key"}, sl)
+		res := rp.call("POST", "/tables/"+rp.table+"/send", rp.body(map[string]any{"tool": "replyio", "campaign": "12345", "fields": map[string]any{"email": rp.cols["Email"]}}))
+		if res.status != 400 || path(res.json, "error") != "Map a column to First name: Reply.io needs one for every lead." {
+			t.Fatalf("%d %s", res.status, res.text)
 		}
 		if len(sl.uploads) != 0 {
 			t.Fatal("called the tool")

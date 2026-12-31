@@ -17,7 +17,7 @@ import {
 } from "../lib/send.ts";
 import { Button, Dialog, ErrorText, Field, inputClass, Select } from "./ui.tsx";
 
-/** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, or an Outreach
+/** Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, a Reply.io sequence, or an Outreach
  * sequence sent from one of your mailboxes, matched by email. */
 export function SendDialog({
   tableId,
@@ -149,7 +149,7 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly or Lemlist API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
       )}
       {tools && configured && (
         <>

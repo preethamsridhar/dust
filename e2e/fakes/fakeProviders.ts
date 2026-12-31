@@ -106,6 +106,29 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const already = leads.filter((l) => l.email.endsWith("@globex.example")).length;
       return json(res, 200, { ok: true, upload_count: leads.length - already, total_leads: leads.length, already_added_to_campaign: already });
     }
+    // Reply.io: two sequences; anyone at globex.example is a contact already, so the import skips them.
+    case "/api.reply.io/v3/sequences":
+      if (!/^Bearer \S+$/.test(req.headers.authorization ?? "")) return json(res, 401, {});
+      return json(res, 200, {
+        items: [
+          { id: 501, name: "Q1 VP outreach", status: "active", isArchived: false },
+          { id: 502, name: "Webinar follow-up", status: "paused", isArchived: false },
+        ],
+        hasMore: false,
+      });
+    case "/api.reply.io/v3/contacts/import": {
+      if (!/^Bearer \S+$/.test(req.headers.authorization ?? "")) return json(res, 401, {});
+      const items = (JSON.parse(body || "{}") as { items?: { email: string; firstName?: string }[] }).items ?? [];
+      return json(res, 200, {
+        items: items.map((it, i) =>
+          !it.firstName
+            ? { id: null, status: "failed", error: "Invalid data", enrollment: null }
+            : it.email.endsWith("@globex.example")
+              ? { id: 900 + i, status: "skipped", error: null, enrollment: { status: "notEnrolled", error: null, reason: "contactAlreadyInSequence" } }
+              : { id: 800 + i, status: "created", error: null, enrollment: { status: "enrolled", error: null, reason: null } },
+        ),
+      });
+    }
     // Outreach: the sign-in page signs straight in and goes back with a code.
     case "/api.outreach.io/oauth/authorize": {
       const back = new URL(q.get("redirect_uri") ?? "");

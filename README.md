@@ -322,10 +322,11 @@ them as they arrive, and changed values are updated; a blank never clears a cell
 column mapping saved by its last push. **Sync now** runs it on the spot, and each run says what it did. Also
 `PUT /api/tables/{id}/crm-sync`, `dust sync` and the MCP tool `sync_with_crm`.
 
-### 📨 Add leads to Smartlead, Instantly, Lemlist or Outreach
+### 📨 Add leads to Smartlead, Instantly, Lemlist, Reply.io or Outreach
 
 Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
-your sending tool. Pick Smartlead, Instantly or Lemlist (your own API key, in Settings) and one of your campaigns;
+your sending tool. Pick Smartlead, Instantly, Lemlist or Reply.io (your own API key, in Settings) and one of your
+campaigns (a sequence, in Reply.io);
 Dust guesses which columns are the email, name, company, title, website and LinkedIn URL from their names, and you
 can fill the campaign's own template variables (an `opener`, say) from any column. Leads are matched by email:
 each address is sent once, rows without a usable email are left out, and people already in one of your campaigns
@@ -333,6 +334,10 @@ are left alone, so pushing the same table twice never emails anyone twice. It ru
 rows, the rows in view or the ones selected, and a toast says what happened: added, already there, refused (an
 invalid email or a blocked address) or left out. API: `GET /api/sending/{tool}/campaigns`,
 `POST /api/tables/{id}/send`; also `dust send` and the MCP tools `list_campaigns` and `send_to_campaign`.
+
+Reply.io creates the leads as contacts and enrolls them in the sequence, 100 at a time. It needs a first name for
+every lead, and a person Reply.io already has is left as they are and not enrolled again, since they may be in
+another of your sequences. Custom variables fill the Reply.io custom fields with the same names.
 
 **Outreach** has no API keys: you connect it by signing in. Register an app in
 [Outreach's developer portal](https://developers.outreach.io/) with the redirect URI that Settings shows
@@ -530,7 +535,7 @@ dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake q
 dust refresh "Accounts"                   # run an imported table's query again
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
-dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
+dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly, Lemlist or Reply.io
 dust send Leads --tool outreach --campaign "Q1 VP outreach" --from sam@acme.example --custom custom1="AI opener"
 dust sync "HubSpot contacts" --crm hubspot --object contacts --every daily --pull   # keep it in step
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
@@ -586,7 +591,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
-| `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist, and the sequences in Outreach, that rows can be added to |
+| `list_campaigns` | The campaigns in Smartlead, Instantly or Lemlist, and the sequences in Reply.io and Outreach, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot or Salesforce (pull, push or both) |
 
@@ -728,7 +733,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
-- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, and Outreach connected by signing in), matched by email
+- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, and Outreach connected by signing in), matched by email
 - [x] Champion tracking: when someone changes jobs, add them at their new company
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table

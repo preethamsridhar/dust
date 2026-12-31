@@ -1,5 +1,5 @@
 // Package sending adds leads to campaigns in cold-email sending tools (Smartlead, Instantly,
-// Lemlist) with the user's own API key. Leads are matched by email: a lead already in the
+// Lemlist, Reply.io) with the user's own API key. Leads are matched by email: a lead already in the
 // campaign, or in another of the user's campaigns, is left alone and counted, never sent twice.
 package sending
 
@@ -70,6 +70,7 @@ var Tools = []Info{
 	{ID: "smartlead", Name: "Smartlead", KeyEnv: "SMARTLEAD_API_KEY", SignupURL: "https://app.smartlead.ai/app/settings/profile"},
 	{ID: "instantly", Name: "Instantly", KeyEnv: "INSTANTLY_API_KEY", SignupURL: "https://app.instantly.ai/app/settings/integrations"},
 	{ID: "lemlist", Name: "Lemlist", KeyEnv: "LEMLIST_API_KEY", SignupURL: "https://app.lemlist.com/settings/integrations"},
+	{ID: "replyio", Name: "Reply.io", KeyEnv: "REPLYIO_API_KEY", SignupURL: "https://docs.reply.io/"},
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 }
 
@@ -94,6 +95,14 @@ func (e *InputError) Error() string { return e.msg }
 
 func inputErr(f string, a ...any) error { return &InputError{fmt.Sprintf(f, a...)} }
 
+// CampaignWord is what the tool calls a campaign: Outreach and Reply.io run sequences.
+func CampaignWord(id string) string {
+	if id == "outreach" || id == "replyio" {
+		return "sequence"
+	}
+	return "campaign"
+}
+
 // Name is the tool's display name, or the id if unknown.
 func Name(id string) string {
 	for _, t := range Tools {
@@ -110,7 +119,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist or outreach)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio or outreach)", id)
 }
 
 var (
@@ -134,6 +143,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = instantlyCampaigns(ctx, pc, key)
 	case "outreach":
 		out, err = outreachCampaigns(ctx, pc, key)
+	case "replyio":
+		out, err = replyioCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -152,7 +163,7 @@ func CheckCampaign(tool, campaign string) error {
 		return err
 	}
 	id := plainID
-	if tool == "smartlead" || tool == "outreach" {
+	if tool == "smartlead" || tool == "outreach" || tool == "replyio" {
 		id = numericID
 	}
 	if !id.MatchString(campaign) {
@@ -202,6 +213,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = smartleadPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "instantly":
 		err = instantlyPush(ctx, pc, key, campaign, leads, &res, onProgress)
+	case "replyio":
+		err = replyioPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	default:
 		err = lemlistPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	}

@@ -110,6 +110,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Reply.io**: *Send → Add to a campaign* adds rows to a Reply.io sequence with your own API key (API v3). Leads are
+  created as contacts and enrolled 100 at a time; a person Reply.io already has is left alone and counted as already
+  there; a lead needs a first name, and the dialog, API, CLI and MCP tools say so before anything is sent. Refusals
+  (opted out, bounced before, blacklisted) are listed by email. `REPLYIO_API_KEY` or a key in Settings.
+
 - **Refresh warehouse imports**: a table imported from Postgres, BigQuery or Snowflake remembers its query and a key
   column (guessed as the first whose values are all there and all different). **Refresh** in the table header runs
   the query again: new rows are added, changed values updated and new result columns added; rows the query no longer

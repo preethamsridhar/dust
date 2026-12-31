@@ -55,7 +55,7 @@ const Usage = `Dust command line. It talks to a running Dust server.
             [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl] [--name N]
                                            search a provider for people or companies into a new table
                                            (your own key; it spends provider credits); prints its id
-  dust campaigns [smartlead|instantly|lemlist]
+  dust campaigns [smartlead|instantly|lemlist|replyio|outreach]
                                            list sending-tool campaigns: tool, id, name, status
   dust send <table> --campaign C [--tool T] [--field email=Column] [--custom var=Column] [--row id]
                                            add a table's rows as leads to a campaign, by email; lead

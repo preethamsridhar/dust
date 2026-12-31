@@ -1,6 +1,6 @@
 package server
 
-// Adds a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist),
+// Adds a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist, Reply.io),
 // in the background, one push per table at a time. Leads are matched by email: each address is
 // sent once, rows without a usable email are left out and counted, and the tools themselves skip
 // people already in a campaign. Progress goes out as "send" events and the last push is saved.
@@ -194,7 +194,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist or outreach)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio or outreach)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -324,6 +324,9 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 	}
 	if fields["email"] == "" {
 		return none, nil, httpErr(400, "Map a column to Email: %s matches leads by it.", sending.Name(req.Tool))
+	}
+	if req.Tool == "replyio" && fields["firstName"] == "" {
+		return none, nil, httpErr(400, "Map a column to First name: Reply.io needs one for every lead.")
 	}
 	custom := map[string]string{}
 	for name, col := range req.Custom {
@@ -678,11 +681,7 @@ func SendSummary(s SendState) string {
 	if campaign == "" {
 		campaign = s.Campaign
 	}
-	// Outreach calls its campaigns sequences.
-	kind := "campaign"
-	if s.Tool == "outreach" {
-		kind = "sequence"
-	}
+	kind := sending.CampaignWord(s.Tool)
 	var out string
 	switch s.Status {
 	case "running":
