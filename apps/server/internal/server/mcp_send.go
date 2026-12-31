@@ -30,7 +30,7 @@ func (m *mcpTools) listCampaigns(ctx context.Context, a args, _ *core.JNode) (an
 			}
 		}
 		if len(tools) == 0 {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings")
 		}
 	}
 	out := []map[string]any{}
@@ -66,7 +66,7 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 			}
 		}
 		if tool == "" {
-			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings")
+			return nil, toolErr("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings")
 		}
 	}
 	req := SendRequest{Tool: tool, Fields: GuessLeadFields(columns), Custom: map[string]string{}}
@@ -114,8 +114,12 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 		}
 		return nil, toolErr(`no %s campaign "%s". Campaigns: %s`, sending.Name(tool), want, list)
 	}
-	if tool == "outreach" {
-		// The mailbox by id or address; the only one when there is one.
+	if tool == "outreach" || tool == "heyreach" {
+		// The mailbox (Outreach) or LinkedIn account (HeyReach) by id or address; the only one when there is one.
+		one, many := "mailbox", "Mailboxes"
+		if tool == "heyreach" {
+			one, many = "LinkedIn account", "LinkedIn accounts"
+		}
 		boxes, err := m.ops.Sender.Mailboxes(ctx, tool)
 		if err != nil {
 			return nil, mcpErr(err)
@@ -137,9 +141,9 @@ func (m *mcpTools) sendToCampaign(ctx context.Context, a args, _ *core.JNode) (a
 				list = "none can send"
 			}
 			if from == "" {
-				return nil, toolErr("pick the Outreach mailbox to send from. Mailboxes: %s", list)
+				return nil, toolErr("pick the %s %s to send from. %s: %s", sending.Name(tool), one, many, list)
 			}
-			return nil, toolErr(`no Outreach mailbox "%s". Mailboxes: %s`, from, list)
+			return nil, toolErr(`no %s %s "%s". %s: %s`, sending.Name(tool), one, from, many, list)
 		}
 	}
 	if _, err := m.ops.Sender.Start(t.ID, req); err != nil {

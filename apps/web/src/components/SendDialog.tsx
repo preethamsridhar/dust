@@ -4,6 +4,7 @@ import { api } from "../lib/api.ts";
 import {
   buildSendRequest,
   campaignWord,
+  senderWord,
   initialSendForm,
   keepCampaign,
   LEAD_FIELDS,
@@ -85,12 +86,13 @@ export function SendDialog({
     };
   }, [form.tool]);
 
-  // Outreach sends from one of your mailboxes: the only one, or the last push's, is picked.
+  // Outreach sends from one of your mailboxes, HeyReach from one of your LinkedIn accounts: the
+  // only one, or the last push's, is picked.
   useEffect(() => {
-    if (form.tool !== "outreach") return;
+    if (!senderWord(form.tool)) return;
     let live = true;
     setMailboxes(null);
-    api.mailboxes("outreach").then((ms) => {
+    api.mailboxes(form.tool as SendToolId).then((ms) => {
       if (!live) return;
       setMailboxes(ms);
       const usable = ms.filter((m) => !m.disabled);
@@ -126,7 +128,9 @@ export function SendDialog({
   };
 
   const configured = tools?.some((t) => t.configured) ?? false;
-  const outreach = form.tool === "outreach";
+  const sender = senderWord(form.tool);
+  const linkedin = form.tool === "heyreach";
+  const toolName = tools?.find((t) => t.id === form.tool)?.name ?? "the tool";
   const word = campaignWord(form.tool);
   return (
     <Dialog
@@ -140,7 +144,7 @@ export function SendDialog({
               Open Settings
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => void submit()} disabled={!tools || !campaigns || campaignsFailed || (outreach && !mailboxes) || busy || rowCount === 0}>
+            <Button variant="primary" onClick={() => void submit()} disabled={!tools || !campaigns || campaignsFailed || (sender !== null && !mailboxes) || busy || rowCount === 0}>
               {busy ? "Adding…" : sendButtonLabel(rowCount)}
             </Button>
           )}
@@ -149,24 +153,25 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist or Reply.io API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
       )}
       {tools && configured && (
         <>
           <p className="mb-3 text-sm text-stone-600">
-            Adds {scopeLabel} as leads, matched by email: each address goes once, rows without one are left out, and people already in one of your {word}s are left
-            alone. The {word} then emails them.
+            Adds {scopeLabel} as leads, matched by {linkedin ? "LinkedIn profile URL" : "email"}: each person goes once, rows without one are left out, and people already
+            in one of your {word}s are left alone. The {word} then {linkedin ? "reaches out to them on LinkedIn" : "emails them"}.
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sending tool">
               <Select
                 aria-label="Sending tool"
                 value={form.tool}
-                onChange={(v) => set({ tool: v as SendToolId, campaign: "", campaignName: "", from: "" })}
+                // Picking the tool already picked keeps the campaign and sender: nothing reloads them.
+                onChange={(v) => v !== form.tool && set({ tool: v as SendToolId, campaign: "", campaignName: "", from: "" })}
                 options={tools.filter((t) => t.configured).map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
-            <Field label={outreach ? "Sequence" : "Campaign"} hint={campaigns && campaigns.length === 0 ? `No ${word}s yet: create one in the tool first.` : undefined}>
+            <Field label={word === "sequence" ? "Sequence" : "Campaign"} hint={campaigns && campaigns.length === 0 ? `No ${word}s yet: create one in the tool first.` : undefined}>
               <Select
                 aria-label="Campaign"
                 value={form.campaign}
@@ -175,12 +180,12 @@ export function SendDialog({
                 options={(campaigns ?? []).map((c) => ({ value: c.id, label: c.status ? `${c.name} (${c.status})` : c.name }))}
               />
             </Field>
-            {outreach && (
-              <Field label="Send from" hint={mailboxes && !mailboxes.some((m) => !m.disabled) ? "No mailbox can send: set one up in Outreach first." : undefined}>
+            {sender && (
+              <Field label="Send from" hint={mailboxes && !mailboxes.some((m) => !m.disabled) ? `No ${sender} can send: set one up in ${toolName} first.` : undefined}>
                 <Select
                   aria-label="Send from"
                   value={form.from ?? ""}
-                  placeholder={mailboxes ? "Pick a mailbox" : "Loading…"}
+                  placeholder={mailboxes ? `Pick a ${sender}` : "Loading…"}
                   onChange={(v) => set({ from: v })}
                   options={(mailboxes ?? []).filter((m) => !m.disabled).map((m) => ({ value: m.id, label: m.email }))}
                 />
@@ -190,7 +195,7 @@ export function SendDialog({
           <h3 className="mt-2 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Lead fields</h3>
           <div className="grid grid-cols-2 gap-x-3">
             {LEAD_FIELDS.map((f) => (
-              <Field key={f.id} label={f.id === "email" ? "Email (required)" : f.label}>
+              <Field key={f.id} label={f.id === (linkedin ? "linkedin" : "email") ? `${f.label} (required)` : f.label}>
                 <Select
                   aria-label={`${f.label} column`}
                   value={form.fields[f.id] ?? ""}
@@ -203,16 +208,16 @@ export function SendDialog({
           </div>
           <h3 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Custom variables</h3>
           <p className="mb-2 text-xs text-stone-500">
-            {outreach
+            {form.tool === "outreach"
               ? "Fill Outreach's custom fields (custom1 to custom150), which your sequence templates read, such as an AI-written opener, from columns."
-              : "Fill the campaign's own template variables, such as an AI-written opener, from columns."}
+              : `Fill the ${word}'s own template variables, such as an AI-written opener, from columns.`}
           </p>
           {form.custom.map((v, i) => (
             <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_auto] gap-2">
               <input
                 className={inputClass}
                 aria-label="Variable name"
-                placeholder={outreach ? "custom1" : "opener"}
+                placeholder={form.tool === "outreach" ? "custom1" : "opener"}
                 value={v.name}
                 onChange={(e) => set({ custom: form.custom.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
               />

@@ -71,6 +71,7 @@ var Tools = []Info{
 	{ID: "instantly", Name: "Instantly", KeyEnv: "INSTANTLY_API_KEY", SignupURL: "https://app.instantly.ai/app/settings/integrations"},
 	{ID: "lemlist", Name: "Lemlist", KeyEnv: "LEMLIST_API_KEY", SignupURL: "https://app.lemlist.com/settings/integrations"},
 	{ID: "replyio", Name: "Reply.io", KeyEnv: "REPLYIO_API_KEY", SignupURL: "https://docs.reply.io/"},
+	{ID: "heyreach", Name: "HeyReach", KeyEnv: "HEYREACH_API_KEY", SignupURL: "https://docs.heyreach.io/"},
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 }
 
@@ -94,6 +95,14 @@ type InputError struct{ msg string }
 func (e *InputError) Error() string { return e.msg }
 
 func inputErr(f string, a ...any) error { return &InputError{fmt.Sprintf(f, a...)} }
+
+// KeyField is the lead field a tool matches leads by: HeyReach works on LinkedIn, the rest by email.
+func KeyField(id string) string {
+	if id == "heyreach" {
+		return "linkedin"
+	}
+	return "email"
+}
 
 // CampaignWord is what the tool calls a campaign: Outreach and Reply.io run sequences.
 func CampaignWord(id string) string {
@@ -119,7 +128,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio or outreach)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach or outreach)", id)
 }
 
 var (
@@ -145,6 +154,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = outreachCampaigns(ctx, pc, key)
 	case "replyio":
 		out, err = replyioCampaigns(ctx, pc, key)
+	case "heyreach":
+		out, err = heyreachCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -163,7 +174,7 @@ func CheckCampaign(tool, campaign string) error {
 		return err
 	}
 	id := plainID
-	if tool == "smartlead" || tool == "outreach" || tool == "replyio" {
+	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "heyreach" {
 		id = numericID
 	}
 	if !id.MatchString(campaign) {
@@ -178,9 +189,13 @@ func Push(ctx context.Context, pc *core.ProviderContext, tool, key, campaign str
 	return PushFrom(ctx, pc, tool, key, campaign, "", leads, onProgress)
 }
 
-// CheckFrom says whether from can be the mailbox a push of tool sends from: Outreach needs one
-// (a mailbox id from Mailboxes); the other tools send from the campaign's own settings.
+// CheckFrom says whether from can be the sender a push of tool goes out from: Outreach needs a
+// mailbox and HeyReach a LinkedIn account (an id from Mailboxes); the other tools send from the
+// campaign's own settings.
 func CheckFrom(tool, from string) error {
+	if tool == "heyreach" && !numericID.MatchString(from) {
+		return inputErr("pick a LinkedIn account to send from")
+	}
 	if tool == "outreach" && !numericID.MatchString(from) {
 		return inputErr("pick a mailbox to send from")
 	}
@@ -215,6 +230,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = instantlyPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "replyio":
 		err = replyioPush(ctx, pc, key, campaign, leads, &res, onProgress)
+	case "heyreach":
+		err = heyreachPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
 	default:
 		err = lemlistPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	}

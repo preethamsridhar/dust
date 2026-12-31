@@ -964,12 +964,12 @@ const send: Scene = {
   name: "send",
   async play(page) {
     const table = await importTable("Q1 VPs", [
-      ["First name", "Last name", "Company", "Title", "Email", "AI opener"],
-      ["Ada", "Lovelace", "Acme", "VP Sales", "ada@acme.example", "Saw Acme just opened a Denver office: congrats on the growth."],
-      ["Alan", "Turing", "Initech", "VP Engineering", "alan@initech.example", "Your post on on-call rotations was spot on."],
-      ["Katherine", "Johnson", "Umbrella", "Head of Ops", "katherine@umbrella.example", "Loved the Umbrella ops playbook you shared."],
-      ["Hedy", "Lamarr", "Globex", "VP Sales", "hedy@globex.example", "Globex's new pricing page reads great."],
-      ["Grace", "Hopper", "Hooli", "Engineer", "", ""],
+      ["First name", "Last name", "Company", "Title", "Email", "AI opener", "LinkedIn"],
+      ["Ada", "Lovelace", "Acme", "VP Sales", "ada@acme.example", "Saw Acme just opened a Denver office: congrats on the growth.", "https://www.linkedin.com/in/ada-example"],
+      ["Alan", "Turing", "Initech", "VP Engineering", "alan@initech.example", "Your post on on-call rotations was spot on.", "https://www.linkedin.com/in/alan-example"],
+      ["Katherine", "Johnson", "Umbrella", "Head of Ops", "katherine@umbrella.example", "Loved the Umbrella ops playbook you shared.", ""],
+      ["Hedy", "Lamarr", "Globex", "VP Sales", "hedy@globex.example", "Globex's new pricing page reads great.", "https://www.linkedin.com/in/hedy-globex"],
+      ["Grace", "Hopper", "Hooli", "Engineer", "", "", "https://www.linkedin.com/in/grace-example"],
     ]);
     await page.goto(`/#/t/${table.id}`);
     await expect(page.getByRole("heading", { level: 1, name: "Q1 VPs" })).toBeVisible();
@@ -979,7 +979,7 @@ const send: Scene = {
     await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
     const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
     await expect(dialog.getByLabel("Sending tool")).toHaveValue("smartlead");
-    await caption(page, "Smartlead, Instantly, Lemlist or Reply.io, with your own key: pick a campaign");
+    await caption(page, "Smartlead, Instantly, Lemlist, Reply.io or HeyReach, with your own key: pick a campaign");
     await pause(page, 900);
     await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VP outreach (active)" });
     await pause(page, 900);
@@ -1006,6 +1006,19 @@ const send: Scene = {
     await pause(page, 1200);
     await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
     await expect(page.getByText(/Added 3 leads to Reply\.io's Q1 VP outreach sequence\./)).toBeVisible();
+    await pause(page, 2600);
+
+    // And to LinkedIn: HeyReach matches people on their profile URL and sends from one of your LinkedIn accounts.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "HeyReach takes them to LinkedIn: matched on the profile URL, sent from one of your LinkedIn accounts");
+    await dialog.getByLabel("Sending tool").selectOption("heyreach");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "LinkedIn VPs (active)" });
+    await moveTo(page, dialog.getByLabel("Send from"));
+    await pause(page, 1600);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added 3 leads to HeyReach's LinkedIn VPs campaign\./)).toBeVisible();
     await pause(page, 3600);
   },
 };

@@ -110,6 +110,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **HeyReach**: *Send → Add to a campaign* adds rows to a HeyReach LinkedIn campaign with your own API key, sent from
+  one of your LinkedIn accounts (`GET /api/sending/heyreach/mailboxes` lists them; `--from` in `dust send`, `from` in
+  `send_to_campaign`). Leads are matched on their LinkedIn profile URL, however it's written, so rows without one are
+  left out and a profile in two rows is sent once; paused and finished campaigns are never resumed by a push.
+  `HEYREACH_API_KEY` or a key in Settings.
+
 - **Reply.io**: *Send → Add to a campaign* adds rows to a Reply.io sequence with your own API key (API v3). Leads are
   created as contacts and enrolled 100 at a time; a person Reply.io already has is left alone and counted as already
   there; a lead needs a first name, and the dialog, API, CLI and MCP tools say so before anything is sent. Refusals

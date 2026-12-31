@@ -145,3 +145,33 @@ func TestCLISendOutreach(t *testing.T) {
 		t.Fatal(states)
 	}
 }
+
+// dust send --tool heyreach: LinkedIn leads, matched on the profile URL, sent from a LinkedIn account.
+func TestCLISendHeyReach(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api.heyreach.io/api/public/campaign/GetAll":
+			fmt.Fprint(w, `{"totalCount":"1","items":[{"id":77,"name":"LinkedIn VPs","status":"IN_PROGRESS"}]}`)
+		case "/api.heyreach.io/api/public/li_account/GetAll":
+			fmt.Fprint(w, `{"totalCount":"2","items":[{"id":5,"emailAddress":"sam@dust-demo.example","isActive":true,"authIsValid":true},{"id":6,"emailAddress":"kim@dust-demo.example","isActive":true,"authIsValid":true}]}`)
+		case "/api.heyreach.io/api/public/campaign/AddLeadsToCampaignV2":
+			fmt.Fprint(w, `{"addedLeadsCount":1,"updatedLeadsCount":0,"failedLeadsCount":0}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer fake.Close()
+	env, _ := serveDust(t, map[string]string{"DUST_STANDIN_URL": fake.URL, "HEYREACH_API_KEY": "demo"})
+	dust(env, "First name,LinkedIn\nAda,https://www.linkedin.com/in/ada-example\n", "import", "-", "--name", "Leads")
+
+	// Two LinkedIn accounts: say which.
+	if r := dust(env, "", "send", "Leads", "--tool", "heyreach", "--campaign", "LinkedIn VPs"); r.code != 1 || !strings.Contains(r.err, "pick a LinkedIn account with --from: sam@dust-demo.example, kim@dust-demo.example") {
+		t.Fatalf("%d %q", r.code, r.err)
+	}
+	r := dust(env, "", "send", "Leads", "--tool", "heyreach", "--campaign", "LinkedIn VPs", "--from", "kim@dust-demo.example")
+	testutil.Within(t, "dust send to HeyReach against a local stand-in", r.took, time.Second)
+	if r.code != 0 || strings.TrimSpace(r.err) != "Added 1 lead to HeyReach's LinkedIn VPs campaign." {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+}

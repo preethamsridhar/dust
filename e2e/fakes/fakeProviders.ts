@@ -129,6 +129,25 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
         ),
       });
     }
+    // HeyReach: one LinkedIn campaign and two LinkedIn accounts (one signed out); a globex profile is in it already.
+    case "/api.heyreach.io/api/public/campaign/GetAll":
+      if (!req.headers["x-api-key"]) return json(res, 401, {});
+      return json(res, 200, { totalCount: "1", items: [{ id: 77, name: "LinkedIn VPs", status: "IN_PROGRESS" }] });
+    case "/api.heyreach.io/api/public/li_account/GetAll":
+      if (!req.headers["x-api-key"]) return json(res, 401, {});
+      return json(res, 200, {
+        totalCount: "2",
+        items: [
+          { id: 5, emailAddress: "sam@dust-demo.example", isActive: true, authIsValid: true },
+          { id: 6, emailAddress: "old@dust-demo.example", isActive: true, authIsValid: false },
+        ],
+      });
+    case "/api.heyreach.io/api/public/campaign/AddLeadsToCampaignV2": {
+      if (!req.headers["x-api-key"]) return json(res, 401, {});
+      const pairs = (JSON.parse(body || "{}") as { accountLeadPairs?: { lead: { profileUrl: string } }[] }).accountLeadPairs ?? [];
+      const already = pairs.filter((p) => p.lead.profileUrl.includes("globex")).length;
+      return json(res, 200, { addedLeadsCount: pairs.length - already, updatedLeadsCount: already, failedLeadsCount: 0 });
+    }
     // Outreach: the sign-in page signs straight in and goes back with a code.
     case "/api.outreach.io/oauth/authorize": {
       const back = new URL(q.get("redirect_uri") ?? "");

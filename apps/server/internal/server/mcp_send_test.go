@@ -67,3 +67,21 @@ func TestSendToOutreachOverMCP(t *testing.T) {
 	expectMatch(t, "by address", e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "5", "from": "ADA@acme.example"}), map[string]any{"status": "done", "already": 0})
 	mustMatch(t, "no such mailbox", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "campaign": "5", "from": "bob@acme.example"}), `no Outreach mailbox "bob@acme.example". Mailboxes: ada@acme.example`)
 }
+
+func TestSendToHeyReachOverMCP(t *testing.T) {
+	hr := &fakeHeyReach{}
+	e := newMCPEnv(t, mcpOpts{env: map[string]string{"HEYREACH_API_KEY": "hr-key"}, fetch: fakeFetch(map[string]http.Handler{"https://api.heyreach.io/": hr})})
+	ops := &Ops{Store: e.store, Bus: NewEventBus()}
+	if _, err := ops.TableFromRows("Leads", []string{"First name", "LinkedIn URL"}, [][]string{{"Ada", "https://www.linkedin.com/in/ada-example"}}); err != nil {
+		t.Fatal(err)
+	}
+	c := e.connect("", "")
+	mustMatch(t, "unknown account", e.fail(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "heyreach", "campaign": "LinkedIn VPs", "from": "nobody@dust-demo.example"}),
+		`no HeyReach LinkedIn account "nobody@dust-demo.example". LinkedIn accounts: sam@dust-demo.example`)
+	start := time.Now()
+	// The only LinkedIn account is used, and leads are matched on the profile column, found by its name.
+	got := e.call(c, "send_to_campaign", map[string]any{"table": "Leads", "tool": "heyreach", "campaign": "LinkedIn VPs"})
+	testutil.Within(t, "send_to_campaign to HeyReach against a local fake", time.Since(start), 2*testutil.ColdCall)
+	expectMatch(t, "sent", got, map[string]any{"status": "done", "from": "sam@dust-demo.example", "added": 1,
+		"fields": map[string]any{"linkedin": "LinkedIn URL", "firstName": "First name"}})
+}

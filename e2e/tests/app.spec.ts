@@ -1456,6 +1456,35 @@ test("add a table's rows to a Reply.io sequence, which needs a first name", asyn
   }
 });
 
+test("add a table's rows to a HeyReach LinkedIn campaign, matched by profile URL", async ({ page }) => {
+  // HeyReach here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { heyreach: "e2e-heyreach" } } })).ok()).toBe(true);
+  try {
+    await importCsv(
+      page,
+      "LinkedIn leads",
+      "First name,LinkedIn,Company\nAda,https://www.linkedin.com/in/ada-example,Acme\nGrace,https://www.linkedin.com/in/grace-globex,Globex\nNobody,,\n",
+    );
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("heyreach");
+    await dialog.getByLabel("Campaign").selectOption({ label: "LinkedIn VPs (active)" });
+    // The only account that can send is picked; the signed-out one isn't offered.
+    await expect(dialog.getByLabel("Send from").locator("option:checked")).toHaveText("sam@dust-demo.example");
+    await expect(dialog.getByLabel("Send from").locator("option")).toHaveCount(2);
+    await expect(dialog.getByLabel("LinkedIn URL column").locator("option:checked")).toHaveText("LinkedIn");
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(
+      page.getByText("Added 1 lead to HeyReach's LinkedIn VPs campaign. 1 was already in a campaign and left alone. 1 row without a LinkedIn profile URL was left out."),
+    ).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { heyreach: null } } });
+  }
+});
+
 test("connect Outreach by signing in, then add rows to a sequence from a mailbox", async ({ page }) => {
   // Outreach here is the providers stand-in: its sign-in page signs straight in. Fictional people only.
   try {

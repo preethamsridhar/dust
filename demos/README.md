@@ -44,7 +44,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 18 | [Let an agent work in your tables over MCP](#18-agents-over-mcp) | ✅ Recorded |
 | 19 | [Settings: bring your own keys, and a dark theme](#19-settings-and-theme) | ✅ Recorded |
 | 20 | [Find people and companies: build a list from scratch](#20-find-people-and-companies) | ✅ Recorded |
-| 21 | [Add leads to a Smartlead, Instantly, Lemlist or Reply.io campaign](#21-add-leads-to-a-campaign) | ✅ Recorded |
+| 21 | [Add leads to a Smartlead, Instantly, Lemlist, Reply.io or HeyReach campaign](#21-add-leads-to-a-campaign) | ✅ Recorded |
 | 22 | [Connect Outreach by signing in and add leads to a sequence](#22-add-leads-to-an-outreach-sequence) | ✅ Recorded |
 | 23 | [Saved columns: reuse a lead score in another table](#23-saved-columns) | ✅ Recorded |
 | 24 | [Audiences: a live segment across two tables](#24-audiences) | ✅ Recorded |
@@ -241,9 +241,9 @@ waterfalls. Then the same for companies, by keyword and location.
 An enriched table with an AI-written opener per lead goes to a Smartlead campaign: the lead fields are guessed from
 the column names, the opener fills one of the campaign's template variables, and leads are matched by email, so
 nobody already in a campaign is emailed twice and rows without an email are left out. Then the same leads go to a
-Reply.io sequence.
+Reply.io sequence, and to a HeyReach LinkedIn campaign, matched on their LinkedIn profiles.
 
-<img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added; then Reply.io and its Q1 VP outreach sequence, and a toast saying 3 leads were added there too" src="gifs/send.gif" width="860">
+<img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added; then Reply.io and its Q1 VP outreach sequence, and a toast saying 3 leads were added there too; then HeyReach, its LinkedIn VPs campaign and a LinkedIn account to send from, and a toast saying 3 leads were added" src="gifs/send.gif" width="860">
 
 [Full-quality video](videos/send.webm)
 

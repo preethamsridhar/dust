@@ -194,7 +194,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio or outreach)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach or outreach)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -298,7 +298,7 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 	if err := sending.CheckFrom(req.Tool, req.From); err != nil {
 		return none, nil, httpErr(400, "%s", err.Error())
 	}
-	if req.Tool != "outreach" {
+	if req.Tool != "outreach" && req.Tool != "heyreach" {
 		req.From = ""
 	}
 	columns, err := p.Store.ListColumns(tableID)
@@ -322,8 +322,13 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 		}
 		fields[f] = col
 	}
-	if fields["email"] == "" {
-		return none, nil, httpErr(400, "Map a column to Email: %s matches leads by it.", sending.Name(req.Tool))
+	keyField := sending.KeyField(req.Tool)
+	if fields[keyField] == "" {
+		label := "Email"
+		if keyField == "linkedin" {
+			label = "LinkedIn URL"
+		}
+		return none, nil, httpErr(400, "Map a column to %s: %s matches leads by it.", label, sending.Name(req.Tool))
 	}
 	if req.Tool == "replyio" && fields["firstName"] == "" {
 		return none, nil, httpErr(400, "Map a column to First name: Reply.io needs one for every lead.")
@@ -378,17 +383,28 @@ func (p *SendPusher) prepare(tableID string, req SendRequest) (SendState, []send
 			return strings.TrimSpace(c.Str())
 		}
 		email := get(fields["email"])
-		if !sendEmail.MatchString(email) {
+		linkedin := get(fields["linkedin"])
+		// The lead's key: its email, or for HeyReach its LinkedIn profile. A row without one is left out.
+		key := strings.ToLower(email)
+		if keyField == "linkedin" {
+			key = linkedinProfile(linkedin)
+			if !sendEmail.MatchString(email) {
+				email = ""
+			}
+		} else if !sendEmail.MatchString(email) {
+			key = ""
+		}
+		if key == "" {
 			state.NoEmail++
 			continue
 		}
-		if seen[strings.ToLower(email)] {
+		if seen[key] {
 			state.Duplicates++
 			continue
 		}
-		seen[strings.ToLower(email)] = true
+		seen[key] = true
 		l := sending.Lead{Email: email, FirstName: get(fields["firstName"]), LastName: get(fields["lastName"]), Company: get(fields["company"]),
-			Title: get(fields["title"]), Website: get(fields["website"]), LinkedIn: get(fields["linkedin"])}
+			Title: get(fields["title"]), Website: get(fields["website"]), LinkedIn: linkedin}
 		for name, col := range custom {
 			if v := get(col); v != "" {
 				if l.Custom == nil {
@@ -700,11 +716,27 @@ func SendSummary(s SendState) string {
 	if s.Refused > 0 {
 		out += fmt.Sprintf(" %s refused (an invalid email, or on a block or unsubscribe list).", plural(s.Refused, "was", "were"))
 	}
+	missing, repeated := "an email", "an email"
+	if sending.KeyField(s.Tool) == "linkedin" {
+		missing, repeated = "a LinkedIn profile URL", "a LinkedIn profile"
+	}
 	if s.NoEmail > 0 {
-		out += " " + plural(s.NoEmail, "row without an email was", "rows without an email were") + " left out."
+		out += " " + plural(s.NoEmail, "row without "+missing+" was", "rows without "+missing+" were") + " left out."
 	}
 	if s.Duplicates > 0 {
-		out += " " + plural(s.Duplicates, "row repeated an email and was", "rows repeated an email and were") + " sent once."
+		out += " " + plural(s.Duplicates, "row repeated "+repeated+" and was", "rows repeated "+repeated+" and were") + " sent once."
 	}
 	return out
+}
+
+var linkedinIn = regexp.MustCompile(`(?i)^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/([^/?#\s]+)`)
+
+// linkedinProfile is the key of a LinkedIn profile URL (its /in/ handle, lower case), or "" if s
+// isn't one: the same person however the URL is written.
+func linkedinProfile(s string) string {
+	m := linkedinIn.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return ""
+	}
+	return strings.ToLower(m[1])
 }

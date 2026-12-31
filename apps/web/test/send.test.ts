@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { buildSendRequest, campaignWord, initialSendForm, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
+import { buildSendRequest, campaignWord, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
 
 const form = (over: Partial<SendForm> = {}): SendForm => ({
   tool: "smartlead",
@@ -57,6 +57,26 @@ describe("Add rows to a campaign", () => {
     ]);
     expect(ms).toBeLessThan(5);
     expect(value).toEqual([{ ok: false, error: "Map a column to First name: Reply.io needs one for every lead." }, true, "sequence"]);
+  });
+
+  it("HeyReach: matched on the LinkedIn profile, sent from a LinkedIn account", async () => {
+    const hey = { tool: "heyreach" as const, campaign: "77", fields: { linkedin: "col_li", firstName: "col_first" }, from: "5" };
+    const { value, ms } = await fastest(() => [
+      buildSendRequest(form({ ...hey, fields: { email: "col_email" } })),
+      buildSendRequest(form({ ...hey, from: "" })),
+      buildSendRequest(form(hey)),
+      [senderWord("heyreach"), senderWord("outreach"), senderWord("smartlead")],
+    ]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: false, error: "Map a column to LinkedIn URL: HeyReach matches leads by it." },
+      { ok: false, error: "Pick a LinkedIn account to send from." },
+      {
+        ok: true,
+        request: { tool: "heyreach", campaign: "77", campaignName: "Q1 VPs", fields: { linkedin: "col_li", firstName: "col_first" }, custom: { opener: "col_opener" }, from: "5" },
+      },
+      ["LinkedIn account", "mailbox", null],
+    ]);
   });
 
   it("names what the button will do", () => {

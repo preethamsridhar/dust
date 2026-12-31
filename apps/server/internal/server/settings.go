@@ -267,6 +267,7 @@ func (s *Settings) describeSending() []map[string]any {
 		"instantly": "Add rows to an Instantly campaign.",
 		"lemlist":   "Add rows to a Lemlist campaign.",
 		"replyio":   "Add rows to a Reply.io sequence.",
+		"heyreach":  "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
 		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
 	}
 	out := []map[string]any{}

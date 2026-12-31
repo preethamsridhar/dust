@@ -1,7 +1,7 @@
 /** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist, Reply.io),
  * or to an Outreach sequence. */
 
-export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "outreach";
+export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "outreach";
 
 export interface SendTool {
   id: SendToolId;
@@ -84,7 +84,7 @@ export interface SendState {
   summary: string;
 }
 
-const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", outreach: "Outreach" };
+const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", outreach: "Outreach" };
 const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
 /** Outreach templates read only its own custom fields. */
 export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
@@ -92,17 +92,23 @@ export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
 /** What the tool calls a campaign: Outreach and Reply.io run sequences. */
 export const campaignWord = (tool: SendToolId | "") => (tool === "outreach" || tool === "replyio" ? "sequence" : "campaign");
 
+/** What a push is sent from, for the tools that need one: an Outreach mailbox, a HeyReach LinkedIn account. */
+export const senderWord = (tool: SendToolId | ""): string | null => (tool === "outreach" ? "mailbox" : tool === "heyreach" ? "LinkedIn account" : null);
+
 /** Checks the form as the server would, so mistakes show before anything is sent. */
 export function buildSendRequest(form: SendForm): { ok: true; request: SendRequest } | { ok: false; error: string } {
   if (!form.tool) return { ok: false, error: "Pick a sending tool." };
   if (!form.campaign.trim()) return { ok: false, error: "Pick a campaign." };
-  if (form.tool === "outreach" && !form.from) return { ok: false, error: "Pick a mailbox to send from." };
+  const sender = senderWord(form.tool);
+  if (sender && !form.from) return { ok: false, error: `Pick a ${sender} to send from.` };
   const fields: SendRequest["fields"] = {};
   for (const f of LEAD_FIELDS) {
     const col = form.fields[f.id];
     if (col) fields[f.id] = col;
   }
-  if (!fields.email) return { ok: false, error: `Map a column to Email: ${TOOL_NAMES[form.tool]} matches leads by it.` };
+  // HeyReach works on LinkedIn: it matches leads by their profile URL, the others by email.
+  if (form.tool === "heyreach" ? !fields.linkedin : !fields.email)
+    return { ok: false, error: `Map a column to ${form.tool === "heyreach" ? "LinkedIn URL" : "Email"}: ${TOOL_NAMES[form.tool]} matches leads by it.` };
   if (form.tool === "replyio" && !fields.firstName) return { ok: false, error: "Map a column to First name: Reply.io needs one for every lead." };
   const custom: Record<string, string> = {};
   const seen = new Set<string>();
@@ -118,7 +124,7 @@ export function buildSendRequest(form: SendForm): { ok: true; request: SendReque
     custom[name] = v.column;
   }
   const request: SendRequest = { tool: form.tool, campaign: form.campaign.trim(), campaignName: form.campaignName, fields, custom };
-  if (form.tool === "outreach") request.from = form.from;
+  if (sender) request.from = form.from;
   return { ok: true, request };
 }
 
