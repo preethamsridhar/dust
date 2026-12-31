@@ -110,3 +110,20 @@ func TestMailshakeErrors(t *testing.T) {
 	}
 	equal(t, res.Added, 0)
 }
+
+func TestMailshakeNothingToImport(t *testing.T) {
+	// Every address was invalid: Mailshake has nothing to import and no status to ask about.
+	f := &fake{routes: map[string]func(c call) (int, string){
+		"api.mailshake.com/2017-04-01/recipients/add": func(call) (int, string) {
+			return 200, `{"invalidEmails":["person0@acme.example","person1@acme.example"],"isEmpty":true,"checkStatusID":null}`
+		},
+	}}
+	res := timed(t, "an empty Mailshake import", testutil.ColdCall, func() (Result, error) {
+		return Push(context.Background(), f.pc(), "mailshake", "ms-key", "42", leads(2), func(int) {})
+	})
+	equal(t, res, Result{Sent: 2, Refused: 2, Problems: []Problem{
+		{Email: "person0@acme.example", Reason: "Mailshake: invalid email"},
+		{Email: "person1@acme.example", Reason: "Mailshake: invalid email"},
+	}})
+	equal(t, len(f.calls), 1)
+}

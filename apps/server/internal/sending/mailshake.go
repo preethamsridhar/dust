@@ -128,14 +128,18 @@ func mailshakePush(ctx context.Context, pc *core.ProviderContext, key, campaign 
 		}
 		var added struct {
 			Invalid []string `json:"invalidEmails"`
+			Empty   bool     `json:"isEmpty"`
 			Status  any      `json:"checkStatusID"`
 		}
 		if err := res.Decode(&added); err != nil {
 			return errors.New("unexpected answer adding recipients")
 		}
-		problems, err := mailshakeWaitFor(ctx, pc, key, idText(added.Status))
-		if err != nil {
-			return err
+		// Nothing left to import (every address was invalid): there is no import to wait for.
+		var problems mailshakeProblems
+		if statusID := idText(added.Status); !added.Empty && statusID != "" {
+			if problems, err = mailshakeWaitFor(ctx, pc, key, statusID); err != nil {
+				return err
+			}
 		}
 		seen := map[string]bool{}
 		refuse := func(emails []string, reason string) {
