@@ -106,20 +106,20 @@ func (o ocean) search(ctx context.Context, pc *core.ProviderContext, key string,
 		if r.Status >= 400 {
 			return res, oceanRefusal(r)
 		}
-		var page struct {
+		var ans struct {
 			Companies []struct {
 				Company map[string]any `json:"company"`
 			} `json:"companies"`
 			Total       int    `json:"total"`
 			SearchAfter string `json:"searchAfter"`
 		}
-		if err := r.Decode(&page); err != nil {
+		if err := r.Decode(&ans); err != nil {
 			return res, &core.ProviderError{Message: "unreadable search answer"}
 		}
-		res.Total = page.Total
+		res.Total = ans.Total
 		// Every company returned is charged, kept or not.
-		res.Credits = roundCredits(res.Credits + oceanCreditsPerCompany*float64(len(page.Companies)))
-		for _, it := range page.Companies {
+		res.Credits = roundCredits(res.Credits + oceanCreditsPerCompany*float64(len(ans.Companies)))
+		for _, it := range ans.Companies {
 			if len(res.Rows) == q.Limit {
 				break
 			}
@@ -130,7 +130,7 @@ func (o ocean) search(ctx context.Context, pc *core.ProviderContext, key string,
 			seen[k] = true
 			res.Rows = append(res.Rows, row)
 		}
-		if after = page.SearchAfter; after == "" || len(page.Companies) == 0 {
+		if after = ans.SearchAfter; after == "" || len(ans.Companies) == 0 {
 			break
 		}
 	}

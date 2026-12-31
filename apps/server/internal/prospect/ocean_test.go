@@ -98,6 +98,8 @@ func TestOcean(t *testing.T) {
 			{403, `{"detail":"Invalid API token"}`, "Ocean.io: API key rejected"},
 			{401, `{"detail":"Unauthorized"}`, "Ocean.io: API key rejected"},
 			{402, `{"detail":"Insufficient credits"}`, "Ocean.io: out of credits"},
+			{403, `{"detail":"Token does not have permission for this operation"}`, "Ocean.io: Token does not have permission"},
+			{400, `{}`, "Ocean.io: refused the search"},
 			{422, `{"detail":[{"loc":["body","companiesFilters","companySizes",0],"msg":"'XL' is not a valid company size","type":"enum"}]}`, "Ocean.io: 'XL' is not a valid company size"},
 		} {
 			f := &fake{routes: map[string]func(c call) (int, string){oceanSearch: func(call) (int, string) { return c.status, c.body }}}
