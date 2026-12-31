@@ -35,6 +35,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Sign-in remembered each wrong password's email until that email was tried again, so made-up emails, tried once
+  each, piled up in memory for as long as Dust ran. Past 10,000 emails, those whose 15-minute window has passed are
+  dropped.
 - A viewer could read an automation's full webhook URL, such as a Slack incoming webhook that lets whoever has it
   post to the channel. Viewers now see only its host, as settings already showed the signal webhook.
 - With no sign-in (no users, no `DUST_TOKEN`) anyone who reached Dust was an admin, including another site open in

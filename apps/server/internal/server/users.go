@@ -112,9 +112,15 @@ func hashToken(token string) string {
 // ------------------------------------------------------------ sign-in throttling
 
 // throttle locks an email out after maxWrongTries wrong passwords within the lockout window.
+// maxThrottled is how many emails it remembers before it drops those whose window has passed (an
+// email tried once is otherwise never looked at again).
+const maxThrottled = 10000
+
 type throttle struct {
 	mu    sync.Mutex
 	fails map[string][]time.Time
+	// swept is when expired emails were last dropped: at most once a minute, so a flood stays cheap.
+	swept time.Time
 }
 
 func (t *throttle) locked(email string, now time.Time) bool {
@@ -143,6 +149,12 @@ func (t *throttle) fail(email string, now time.Time) {
 	defer t.mu.Unlock()
 	if t.fails == nil {
 		t.fails = map[string][]time.Time{}
+	}
+	if len(t.fails) >= maxThrottled && now.Sub(t.swept) >= time.Minute {
+		t.swept = now
+		for e := range t.fails {
+			t.recent(e, now)
+		}
 	}
 	t.fails[email] = append(t.recent(email, now), now)
 }
