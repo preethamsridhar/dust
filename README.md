@@ -459,6 +459,12 @@ turns people off (`active` false signs them out and keeps them out until turned 
 off*) and deletes them. Both Entra's and Okta's request shapes work. It never turns off or removes the last admin, and
 the first account it makes in an empty Dust is an admin.
 
+**Activity** (at the bottom of People, admins only) is the audit log: who created, changed, ran, sent, exported or
+deleted what, newest first, with sign-ins, wrong passwords, single sign-on and SCIM changes. A person is named by
+email; the server token and changes made before there were accounts are named as such. It records what was done and to
+which table or person, never cell values, prompts or keys, and keeps the latest 50,000 entries
+(`GET /api/audit?before=<id>&limit=<n>` pages through it).
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -801,7 +807,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Team accounts: sign-in with viewer, editor and admin roles
 - [x] Single sign-on (OIDC) for team accounts
 - [x] SCIM provisioning for team accounts
-- [ ] Audit log: who changed, ran or exported what, for admins
+- [x] Audit log: who changed, ran or exported what, for admins
+- [ ] Per-table sharing: give a person or role access to only some tables
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

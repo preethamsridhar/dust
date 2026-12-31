@@ -114,6 +114,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Activity: an audit log for admins.** Every change through the API is recorded by who made it (a person, the
+  server token, or SCIM) in plain words ("Deleted a table", "Ran a column", "Exported a table as CSV"), with the table
+  or person it touched; so are sign-ins, wrong passwords and single sign-on. Refused calls and reads (apart from
+  exports) aren't, and values, prompts and keys never are. It shows at the bottom of People with *Show older*, is
+  admin-only at `GET /api/audit`, and keeps the latest 50,000 entries.
 - **SCIM 2.0 provisioning** for team accounts at `/scim/v2` (set `DUST_SCIM_TOKEN`): Okta and Microsoft Entra ID
   create, update, turn off and delete people by themselves. Users only; filters `userName`, `externalId` and work
   email with `eq`; PATCH in both Entra's (capitalised ops with paths) and Okta's (path-less value object) shapes;

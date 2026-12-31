@@ -39,3 +39,14 @@ export function ssoReturn(hash: string): { code: string } | { error: string } | 
 }
 
 export const SSO_ERROR_KEY = "dust.ssoError";
+
+/** When an activity entry happened: "just now", "48 min ago", "6 h ago", then "Dec 29" (with the year if not this one). */
+export function whenAgo(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const secs = (now.getTime() - at.getTime()) / 1000;
+  if (secs < 60) return "just now";
+  if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)} h ago`;
+  const sameYear = at.getUTCFullYear() === now.getUTCFullYear();
+  return at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: sameYear ? undefined : "numeric", timeZone: "UTC" });
+}

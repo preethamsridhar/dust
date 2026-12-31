@@ -150,6 +150,15 @@ export type HookInfo =
       deliveries: HookDeliveryInfo[];
     };
 
+/** One thing someone did, from the audit log (admins only). */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target?: string;
+}
+
 export interface TeamUser {
   id: string;
   email: string;
@@ -171,6 +180,7 @@ export const api = {
   addUser: (u: { email: string; name: string; role: Role; password: string }) => request<TeamUser>("POST", "/users", u),
   updateUser: (id: string, patch: { name?: string; role?: Role; password?: string }) => request<TeamUser>("PATCH", `/users/${id}`, patch),
   removeUser: (id: string) => request<{ deleted: boolean }>("DELETE", `/users/${id}`),
+  audit: (before?: number) => request<{ entries: AuditEntry[]; next: number | null }>("GET", `/audit${before ? `?before=${before}` : ""}`),
   meta: () => request<Meta>("GET", "/meta"),
   updateSettings: (patch: {
     keys?: Record<string, string | null>;

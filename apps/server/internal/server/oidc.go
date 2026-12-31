@@ -406,6 +406,7 @@ func (a *app) finishSSO(ctx context.Context, flow *oidcFlow, c *oidcConfig, p oi
 			if err != nil {
 				return "", err
 			}
+			a.audit(email, "Joined through single sign-on as "+c.role, nu.ID)
 			u = &nu
 		}
 		if err := a.Store.LinkIdentity(c.issuer, claims.Sub, u.ID); err != nil {
@@ -415,6 +416,7 @@ func (a *app) finishSSO(ctx context.Context, flow *oidcFlow, c *oidcConfig, p oi
 	if sc, err := a.Store.UserSCIM(u.ID); err != nil || !sc.Active {
 		return "", ssoFail("your account in this Dust is turned off: ask an admin.")
 	}
+	a.audit(u.Email, "Signed in with single sign-on", "")
 	return a.startSession(u, now)
 }
 

@@ -211,7 +211,7 @@ func NewApp(d AppDeps) http.Handler {
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
-		mux.HandleFunc(method+" /api"+path, a.auth(serve(h)))
+		mux.HandleFunc(method+" /api"+path, a.auth(a.audited(pattern, serve(h))))
 	}
 
 	mux.HandleFunc("GET /api/health", serve(func(w http.ResponseWriter, r *http.Request) error {
@@ -952,6 +952,7 @@ func NewApp(d AppDeps) http.Handler {
 	a.proposalRoutes(api)
 	a.userRoutes(mux, api)
 	a.scimRoutes(mux)
+	a.auditRoutes(api)
 	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
 	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {

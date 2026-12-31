@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, setToken, type TeamUser } from "../lib/api.ts";
-import { canAdmin, newUserProblem, passwordProblem, ROLES, roleNote, SSO_ERROR_KEY, type Role } from "../lib/team.ts";
+import { api, setToken, type AuditEntry, type TeamUser } from "../lib/api.ts";
+import { canAdmin, newUserProblem, passwordProblem, ROLES, roleNote, SSO_ERROR_KEY, type Role, whenAgo } from "../lib/team.ts";
 import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 
 /** People and your own account. With no accounts yet, it creates the first admin, which turns
@@ -174,9 +174,53 @@ export function TeamDialog({ me, onClose, onChanged }: { me: TeamUser | null; on
               {first ? "Create admin and turn on sign-in" : "Add person"}
             </Button>
           </fieldset>
+          {!first && <ActivityLog />}
         </>
       )}
     </Dialog>
+  );
+}
+
+/** Who changed, ran or exported what, newest first, for admins: the audit log. */
+function ActivityLog() {
+  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  const [next, setNext] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const more = (before?: number) =>
+    api
+      .audit(before)
+      .then((r) => {
+        setEntries((old) => [...(before ? (old ?? []) : []), ...r.entries]);
+        setNext(r.next);
+      })
+      .catch((e: Error) => setError(e.message));
+  useEffect(() => {
+    void more();
+  }, []);
+  return (
+    <section aria-label="Activity" className="mt-4">
+      <h3 className="mb-1.5 text-sm font-medium">Activity</h3>
+      {error && <ErrorText>{error}</ErrorText>}
+      {entries?.length === 0 && <p className="text-[13px] text-stone-500">Nothing yet.</p>}
+      {entries && entries.length > 0 && (
+        <ol className="max-h-56 divide-y divide-stone-100 overflow-y-auto rounded-lg border border-stone-200 text-[13px]">
+          {entries.map((x) => (
+            <li key={x.id} className="flex items-baseline gap-2 px-3 py-1.5">
+              <span className="min-w-0 truncate text-stone-500">{x.actor}</span>
+              <span className="min-w-0 flex-1 truncate">{x.action}</span>
+              <time dateTime={x.at} title={new Date(x.at).toLocaleString()} className="shrink-0 text-stone-400">
+                {whenAgo(x.at)}
+              </time>
+            </li>
+          ))}
+        </ol>
+      )}
+      {next !== null && (
+        <Button variant="secondary" className="mt-2" onClick={() => void more(next)}>
+          Show older
+        </Button>
+      )}
+    </section>
   );
 }
 

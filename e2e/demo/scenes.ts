@@ -1474,9 +1474,18 @@ const team: Scene = {
     await scim("PATCH", `/Users/${katherine.id}`, { Operations: [{ op: "Replace", path: "active", value: false }] });
     await click(page, people.getByRole("button", { name: "Done" }));
     await click(page, page.getByRole("button", { name: "Ada · admin" }));
-    await expect(people.getByRole("listitem").filter({ hasText: "katherine@acme.example" })).toContainText("turned off");
-    await moveTo(page, people.getByText("turned off"));
+    const list = people.getByRole("list", { name: "People" });
+    await expect(list.getByRole("listitem").filter({ hasText: "katherine@acme.example" })).toContainText("turned off");
+    await moveTo(page, list.getByText("turned off"));
     await pause(page, 2500);
+    await caption(page, "And admins see who changed, ran or exported what");
+    const activity = page.getByRole("region", { name: "Activity" });
+    await moveTo(page, page.getByRole("heading", { name: "Activity" }));
+    await page.mouse.wheel(0, 400);
+    await pause(page, 800);
+    await expect(activity.getByRole("listitem").filter({ hasText: "Turned off katherine@acme.example" })).toBeVisible();
+    await moveTo(page, activity.getByRole("listitem").first());
+    await pause(page, 3000);
     await click(page, people.getByRole("button", { name: "Sign out" }));
 
     await caption(page, "Everyone signs in; a viewer sees every table and changes nothing");

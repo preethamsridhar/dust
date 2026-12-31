@@ -474,6 +474,7 @@ func (a *app) scimRoutes(mux *http.ServeMux) {
 		if err := a.Store.SetUserSCIM(u.ID, acc.scim); err != nil {
 			return &scimError{500, "", err.Error()}
 		}
+		a.audit("SCIM", "Added "+u.Email, u.ID)
 		w.Header().Set("Location", "/scim/v2/Users/"+u.ID)
 		writeSCIM(w, 201, scimResource(u, acc.scim))
 		return nil
@@ -503,6 +504,7 @@ func (a *app) scimRoutes(mux *http.ServeMux) {
 		if e := a.saveAccount(acc); e != nil {
 			return e
 		}
+		a.auditSCIMChange(acc)
 		writeSCIM(w, 200, scimResource(acc.user, acc.scim))
 		return nil
 	})
@@ -534,6 +536,7 @@ func (a *app) scimRoutes(mux *http.ServeMux) {
 		if e := a.saveAccount(acc); e != nil {
 			return e
 		}
+		a.auditSCIMChange(acc)
 		writeSCIM(w, 200, scimResource(acc.user, acc.scim))
 		return nil
 	})
@@ -549,6 +552,7 @@ func (a *app) scimRoutes(mux *http.ServeMux) {
 		if err := a.Store.DeleteUser(acc.user.ID); err != nil {
 			return &scimError{500, "", err.Error()}
 		}
+		a.audit("SCIM", "Removed "+acc.user.Email, acc.user.ID)
 		writeSCIM(w, 204, nil)
 		return nil
 	})
@@ -587,4 +591,16 @@ func (a *app) scimRoutes(mux *http.ServeMux) {
 		writeSCIM(w, 200, map[string]any{"schemas": []string{scimListSchema}, "totalResults": 1, "startIndex": 1, "itemsPerPage": 1, "Resources": []any{rt}})
 		return nil
 	})
+}
+
+// auditSCIMChange records a PUT or PATCH, naming a turn off or on.
+func (a *app) auditSCIMChange(acc *account) {
+	action := "Changed "
+	switch {
+	case acc.was && !acc.scim.Active:
+		action = "Turned off "
+	case !acc.was && acc.scim.Active:
+		action = "Turned back on "
+	}
+	a.audit("SCIM", action+acc.user.Email, acc.user.ID)
 }

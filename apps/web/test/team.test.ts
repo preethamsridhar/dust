@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { canAdmin, canEdit, newUserProblem, ROLES, roleNote, ssoReturn } from "../src/lib/team.ts";
+import { canAdmin, canEdit, newUserProblem, ROLES, roleNote, ssoReturn, whenAgo } from "../src/lib/team.ts";
 
 describe("team roles", () => {
   it("viewers only read; editors and admins edit; only admins manage", async () => {
@@ -43,5 +43,15 @@ describe("coming back from single sign-on", () => {
     ]);
     expect(ms).toBeLessThan(2);
     expect(value).toEqual([{ code: "abc_123" }, { error: "Single sign-on failed: User cancelled" }, null, null]);
+  });
+});
+
+describe("activity times", () => {
+  it("says how long ago, then the date once it's more than a day", async () => {
+    const now = new Date("2026-12-31T15:00:00Z");
+    const at = ["2026-12-31T14:59:40Z", "2026-12-31T14:12:00Z", "2026-12-31T09:00:00Z", "2026-12-29T09:00:00Z", "2025-06-01T09:00:00Z"];
+    const { value, ms } = await fastest(() => at.map((t) => whenAgo(t, now)));
+    expect(ms).toBeLessThan(2);
+    expect(value).toEqual(["just now", "48 min ago", "6 h ago", "Dec 29", "Jun 1, 2025"]);
   });
 });

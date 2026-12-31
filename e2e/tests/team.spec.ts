@@ -131,3 +131,17 @@ test("SCIM: the identity provider adds someone and turns them off, and People sh
   await expect(people.getByRole("listitem").filter({ hasText: "katherine@acme.example" })).toContainText("turned off");
   await expect(people.getByRole("listitem").filter({ hasText: "Katherine Johnson" })).toHaveCount(1);
 });
+
+test("activity: an admin sees who changed what, including the identity provider", async ({ browser }) => {
+  const admin = await browser.newPage({ baseURL: TEAM });
+  await admin.goto("/");
+  await signIn(admin, "ada@acme.example", "correct horse battery");
+  const started = Date.now();
+  await admin.getByRole("button", { name: "Ada · admin" }).click();
+  const activity = admin.getByRole("region", { name: "Activity" });
+  await expect(activity.getByRole("listitem").first()).toBeVisible({ timeout: 2000 });
+  expect(Date.now() - started, "activity on screen").toBeLessThan(2000);
+  await expect(activity.getByRole("listitem").filter({ hasText: "Turned off katherine@acme.example" })).toContainText("SCIM");
+  await expect(activity.getByRole("listitem").filter({ hasText: "Signed in with single sign-on" }).first()).toContainText("grace@acme.example");
+  await expect(activity.getByRole("listitem").filter({ hasText: "Wrong password" }).first()).toBeVisible();
+});

@@ -47,6 +47,7 @@ type principal struct {
 	User      *store.User
 	Role      string
 	TokenHash string // the session's, when signed in
+	Via       string // without a user: "server token", or "no sign-in" before there are accounts
 }
 
 type principalKey struct{}
@@ -164,7 +165,7 @@ func (a *app) now() time.Time {
 func (a *app) identify(r *http.Request) (*principal, bool) {
 	header := r.Header.Get("Authorization")
 	if a.Token != "" && SafeEqual(header, "Bearer "+a.Token) {
-		return &principal{Role: "admin"}, true
+		return &principal{Role: "admin", Via: "server token"}, true
 	}
 	if token, ok := strings.CutPrefix(header, "Bearer "); ok && strings.HasPrefix(token, sessionPrefix) {
 		h := hashToken(token)
@@ -174,7 +175,7 @@ func (a *app) identify(r *http.Request) (*principal, bool) {
 		return nil, false
 	}
 	if a.Token == "" && a.Store.CountUsers() == 0 {
-		return &principal{Role: "admin"}, true
+		return &principal{Role: "admin", Via: "no sign-in"}, true
 	}
 	return nil, false
 }
@@ -188,6 +189,8 @@ var (
 func adminOnly(method, path string) bool {
 	switch {
 	case strings.HasPrefix(path, "/api/users"):
+		return true
+	case path == "/api/audit":
 		return true
 	case strings.HasPrefix(path, "/api/oauth/"):
 		return true
@@ -294,6 +297,7 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		}
 		if !ok {
 			tries.fail(email, now)
+			a.audit(email, "Wrong password", "")
 			return &HTTPError{401, "Wrong email or password."}
 		}
 		tries.clear(email)
@@ -301,6 +305,7 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		if err != nil {
 			return err
 		}
+		a.audit(u.Email, "Signed in", "")
 		return WriteJSON(w, 200, map[string]any{"token": token, "user": viewOf(*u)})
 	})
 
