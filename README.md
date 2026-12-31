@@ -296,7 +296,7 @@ tick *Also act on the rows that match now*.
 
 Each automation shows how many rows it acted on and its last run, with a log of the last 50. It reuses the run
 condition rules, so numbers like 1,200 compare as numbers. Over MCP, `automate` makes one and `list_automations`
-lists them.
+lists them; `dust automations` lists them from a script, and turns one on or off.
 
 ### 📤 Import from and push to HubSpot, Salesforce or Pipedrive
 
@@ -679,6 +679,7 @@ dust find people --title "VP Sales" --location Texas --limit 200   # with your A
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo
 dust send Leads --tool outreach --campaign "Q1 VP outreach" --from sam@acme.example --custom custom1="AI opener"
 dust sync "HubSpot contacts" --crm hubspot --object contacts --every daily --pull   # keep it in step
+dust automations Leads --off "Hot leads to Smartlead"   # list automations, or turn one on or off
 dust import-sheet "https://docs.google.com/spreadsheets/d/…/edit" --name Leads
 dust formula Leads "score VPs at big companies higher" --add Score   # Claude writes it
 dust export-sheet Leads --url "https://docs.google.com/spreadsheets/d/…/edit" --tab Scored

@@ -38,15 +38,18 @@ type AutomationAction struct {
 
 // AutomationView is an automation as the API shows it.
 type AutomationView struct {
-	ID        string               `json:"id"`
-	TableID   string               `json:"tableId"`
-	Name      string               `json:"name"`
-	Enabled   bool                 `json:"enabled"`
-	When      *core.RunCondition   `json:"when"`
-	Action    AutomationAction     `json:"action"`
-	CreatedAt string               `json:"createdAt"`
-	Fired     int                  `json:"fired"`
-	Last      *store.AutomationRun `json:"last"`
+	ID        string             `json:"id"`
+	TableID   string             `json:"tableId"`
+	Name      string             `json:"name"`
+	Enabled   bool               `json:"enabled"`
+	When      *core.RunCondition `json:"when"`
+	Action    AutomationAction   `json:"action"`
+	CreatedAt string             `json:"createdAt"`
+	Fired     int                `json:"fired"`
+	// WhenText and ThenText say the rule and the action in words.
+	WhenText string               `json:"whenText"`
+	ThenText string               `json:"thenText"`
+	Last     *store.AutomationRun `json:"last"`
 }
 
 // Automations watches the tables that have automations and fires them.
@@ -471,7 +474,10 @@ func (a *Automations) post(au store.Automation, raw string, ids []string) (strin
 func (a *Automations) view(au store.Automation) AutomationView {
 	when, act, _ := parseAutomation(au)
 	n, _ := a.Store.FiredCount(au.ID)
-	v := AutomationView{ID: au.ID, TableID: au.TableID, Name: au.Name, Enabled: au.Enabled, When: when, Action: act, CreatedAt: au.CreatedAt, Fired: n}
+	v := AutomationView{ID: au.ID, TableID: au.TableID, Name: au.Name, Enabled: au.Enabled, When: when, Action: act, CreatedAt: au.CreatedAt, Fired: n, ThenText: describeAutomationAction(act)}
+	if columns, err := a.Store.ListColumns(au.TableID); err == nil && when != nil {
+		v.WhenText = describeCondition(when, columns)
+	}
 	if log, err := a.Store.AutomationLog(au.ID); err == nil && len(log) > 0 {
 		v.Last = &log[0]
 	}

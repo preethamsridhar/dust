@@ -35,11 +35,8 @@ func describeAutomationAction(a AutomationAction) string {
 }
 
 // mcpAutomation is an automation as tools show it: its rule and action in words.
-func mcpAutomation(v AutomationView, columns []core.Column) map[string]any {
-	out := map[string]any{"id": v.ID, "name": v.Name, "enabled": v.Enabled, "then": describeAutomationAction(v.Action), "fired": v.Fired}
-	if v.When != nil {
-		out["when"] = describeCondition(v.When, columns)
-	}
+func mcpAutomation(v AutomationView) map[string]any {
+	out := map[string]any{"id": v.ID, "name": v.Name, "enabled": v.Enabled, "when": v.WhenText, "then": v.ThenText, "fired": v.Fired}
 	if v.Last != nil {
 		out["last"] = map[string]any{"status": v.Last.Status, "rows": v.Last.Rows, "detail": v.Last.Detail}
 	}
@@ -67,10 +64,9 @@ func (m *mcpTools) listAutomations(a args, _ *core.JNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	columns, _ := m.ops.Store.ListColumns(t.ID)
 	out := []any{}
 	for _, v := range list {
-		out = append(out, mcpAutomation(v, columns))
+		out = append(out, mcpAutomation(v))
 	}
 	return map[string]any{"table": t.Name, "automations": out}, nil
 }
@@ -162,5 +158,5 @@ func (m *mcpTools) automate(ctx context.Context, a args, _ *core.JNode) (any, er
 	if err != nil {
 		return nil, mcpSyncErr(err)
 	}
-	return mcpAutomation(v, columns), nil
+	return mcpAutomation(v), nil
 }

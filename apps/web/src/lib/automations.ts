@@ -29,6 +29,9 @@ export interface Automation {
   action: AutomationAction;
   createdAt: string;
   fired: number;
+  /** The rule and the action in words, as the server says them. */
+  whenText: string;
+  thenText: string;
   last: AutomationRun | null;
 }
 

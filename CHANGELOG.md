@@ -124,7 +124,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   line Slack and Teams show as is). Edits, runs, imports, inbound webhooks and CRM syncs all count; rows that matched
   before are left alone unless you say otherwise. Each has a log; a webhook that's down is tried again, and one
   that stays down turns its automation off.
-  Agents can make and list them with the MCP tools `automate` and `list_automations`.
+  Agents can make and list them with the MCP tools `automate` and `list_automations`, and `dust automations`
+  lists them or turns one on or off from a script.
 - **Pipedrive.** Send -> Push to Pipedrive writes a table's rows as people (matched by exact email) or organizations
   (by exact name) with a personal API token, writing each person's ID back; Import from CRM reads them into a new
   table, and Keep in sync, `dust sync --crm pipedrive` and the MCP tool `sync_with_crm` work with it too.

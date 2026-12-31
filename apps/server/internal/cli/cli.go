@@ -68,6 +68,9 @@ const Usage = `Dust command line. It talks to a running Dust server.
             [--now] [--off]           keep a table and a CRM in step on a schedule: pull new and
                                            changed records in, push the table out; shows the sync
                                            with no flags, --now runs it, --off stops it
+  dust automations <table> [--on NAME | --off NAME | --delete NAME]
+                                           list a table's automations (rule, action, rows acted on,
+                                           last run), or turn one on or off, or delete it
   dust import-sheet <link> [--tab T] [--name N]
                                            import a Google Sheet's tab into a new table; prints its id
   dust export-sheet <table> [--url <link>] [--tab T]
@@ -80,7 +83,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "automations", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -146,6 +149,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.send(rest, stdout, stderr)
 	case "sync":
 		err = c.sync(rest, stdout)
+	case "automations":
+		err = c.automations(rest, stdout)
 	case "find":
 		err = c.find(rest, stdout, stderr)
 	case "import-sheet":
