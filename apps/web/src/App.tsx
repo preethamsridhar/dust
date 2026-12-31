@@ -83,6 +83,8 @@ export function App() {
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [importWarehouseOpen, setImportWarehouseOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  // Once opened, Ask Dust stays mounted (hidden when closed), so the chat and a running answer survive.
+  const [agentMounted, setAgentMounted] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
@@ -489,7 +491,10 @@ export function App() {
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
         onImportWarehouse={() => void loadMeta().then(() => setImportWarehouseOpen(true))}
-        onAsk={() => setAgentOpen((o) => !o)}
+        onAsk={() => {
+          setAgentMounted(true);
+          setAgentOpen((o) => !o);
+        }}
         askOpen={agentOpen}
         onFind={() => setFindOpen(true)}
         onAudience={() => setAudienceOpen("new")}
@@ -728,8 +733,9 @@ export function App() {
           </>
         )}
       </main>
-      {agentOpen && (
+      {agentMounted && (
         <AgentPanel
+          hidden={!agentOpen}
           tableId={currentId}
           tableNames={Object.fromEntries(tables.map((t) => [t.id, t.name]))}
           onClose={() => setAgentOpen(false)}

@@ -9,14 +9,28 @@ const EXAMPLES = ["What tables do I have?", "Find duplicate emails in this table
  * Ask Dust: a chat with Claude that works through Dust's own tools. Steps that delete or merge,
  * spend money or reach outside Dust wait here for Approve or Decline.
  */
-export function AgentPanel({ tableId, tableNames, onClose, onChanged }: { tableId: string | null; tableNames: Record<string, string>; onClose: () => void; onChanged: () => void }) {
+export function AgentPanel({
+  tableId,
+  tableNames,
+  hidden,
+  onClose,
+  onChanged,
+}: {
+  tableId: string | null;
+  tableNames: Record<string, string>;
+  hidden: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   const [state, setState] = useState<AgentState>(emptyAgent);
   const [draft, setDraft] = useState("");
   const abort = useRef<AbortController | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    if (!hidden) input.current?.focus();
+  }, [hidden]);
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
     const el = list.current;
@@ -56,7 +70,7 @@ export function AgentPanel({ tableId, tableNames, onClose, onChanged }: { tableI
   };
 
   return (
-    <aside aria-label="Ask Dust" className="my-2 mr-2 flex w-[360px] shrink-0 flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-[0_1px_3px_rgba(28,25,23,0.05)]">
+    <aside aria-label="Ask Dust" hidden={hidden} className="my-2 mr-2 flex w-[360px] shrink-0 flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-[0_1px_3px_rgba(28,25,23,0.05)]">
       <header className="flex items-center gap-2 border-b border-stone-200 px-4 py-2.5">
         <Sparkles size={15} className="text-accent" />
         <h2 className="text-sm font-semibold">Ask Dust</h2>

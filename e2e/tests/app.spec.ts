@@ -1712,6 +1712,12 @@ test("Ask Dust works through Dust's tools and asks before merging; a declined st
     await expect(chat.getByText(/^Merged: 1 row removed/)).toBeVisible();
     await expect(page.getByRole("row")).toHaveCount(3);
     expect(Date.now() - approved, "approve -> merged rows on screen").toBeLessThan(2500);
+
+    // Closing the panel keeps the chat.
+    await chat.getByRole("button", { name: "Close Ask Dust" }).click();
+    await expect(chat).toBeHidden();
+    await page.getByRole("button", { name: "Ask Dust" }).click();
+    await expect(chat.getByText(/^Merged: 1 row removed/)).toBeVisible();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
   }

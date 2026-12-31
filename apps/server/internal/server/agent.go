@@ -397,3 +397,22 @@ func (a *app) serveAgent(w http.ResponseWriter, r *http.Request) error {
 	emit(map[string]any{"type": "done"})
 	return nil
 }
+
+// modelPerKey makes the model once per Anthropic key and keeps it, so what it learns lasts.
+func modelPerKey(make func(string) (AgentModel, error)) func(string) (AgentModel, error) {
+	var mu sync.Mutex
+	var lastKey string
+	var last AgentModel
+	return func(key string) (AgentModel, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if last != nil && key == lastKey {
+			return last, nil
+		}
+		m, err := make(key)
+		if err == nil {
+			last, lastKey = m, key
+		}
+		return m, err
+	}
+}

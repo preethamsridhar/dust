@@ -324,3 +324,17 @@ func TestAgentStop(t *testing.T) {
 		t.Fatalf("%+v", c.messages)
 	}
 }
+
+// The model is made once per key, so what it learns (a model that refuses thinking) lasts.
+func TestAgentModelPerKey(t *testing.T) {
+	made := 0
+	mk := modelPerKey(func(key string) (AgentModel, error) { made++; return &scripted{}, nil })
+	start := time.Now()
+	a1, _ := mk("sk-1")
+	a2, _ := mk("sk-1")
+	b, _ := mk("sk-2")
+	testutil.Within(t, "three lookups", time.Since(start), 5*time.Millisecond)
+	if a1 != a2 || a1 == b || made != 2 {
+		t.Fatal(made)
+	}
+}

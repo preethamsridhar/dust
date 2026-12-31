@@ -197,7 +197,7 @@ func NewApp(d AppDeps) http.Handler {
 	}
 	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences}}
 	if d.MakeAgentModel == nil {
-		d.MakeAgentModel = func(key string) (AgentModel, error) { return NewClaudeAgent(key) }
+		d.MakeAgentModel = modelPerKey(func(key string) (AgentModel, error) { return NewClaudeAgent(key) })
 	}
 	a.agent = newAgent(a.ops, d.Settings, d.MakeAgentModel)
 	mux := http.NewServeMux()
