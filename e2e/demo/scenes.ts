@@ -1096,6 +1096,51 @@ const pipedriveScene: Scene = {
   },
 };
 
+const attioScene: Scene = {
+  name: "attio",
+  async play(page) {
+    const table = await importTable("Attio leads", [
+      ["First name", "Last name", "Email", "Job title"],
+      ["Ada", "Lovelace", "ada@acme.example", "CTO"],
+      ["Alan", "Turing", "alan@initech.example", "VP Engineering"],
+      ["Katherine", "Johnson", "katherine@umbrella.example", "Head of Ops"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Attio leads" })).toBeVisible();
+    await caption(page, "Push rows to Attio as people, with your own access token");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Push to Attio" }));
+    const push = page.getByRole("dialog", { name: "Push to Attio" });
+    await expect(push.getByLabel("Attio attribute for Job title")).toHaveValue("job_title");
+    await caption(page, "Columns are matched to Attio attributes; first and last name become one Attio name");
+    await moveTo(page, push.getByLabel("Attio attribute for First name"));
+    await pause(page, 2400);
+    await click(page, push.getByRole("button", { name: "Push all 3 rows" }));
+    await expect(push.getByRole("status")).toHaveText("3 created");
+    await pause(page, 1600);
+    await click(page, push.getByRole("button", { name: "Done" }));
+    await caption(page, "The record IDs come back into the table, so pushing again updates the same people");
+    await expect(page.getByRole("columnheader", { name: /Attio person ID/ })).toBeVisible();
+    await pause(page, 2200);
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Push to Attio" }));
+    await click(page, push.getByRole("button", { name: "Push all 3 rows" }));
+    await expect(push.getByRole("status")).toHaveText("3 updated");
+    await pause(page, 1600);
+    await click(page, push.getByRole("button", { name: "Done" }));
+
+    await caption(page, "And back: Attio's people as a new table, ready to enrich");
+    await click(page, page.getByRole("button", { name: "Import from CRM" }));
+    const imp = page.getByRole("dialog", { name: "Import from a CRM" });
+    await imp.getByLabel("CRM", { exact: true }).selectOption("attio");
+    await pause(page, 1600);
+    await click(page, imp.getByRole("button", { name: "Import", exact: true }));
+    await expect(page.getByRole("heading", { level: 1, name: "Attio people" })).toBeVisible();
+    await expect(page.getByRole("grid")).toContainText("Head of Ops");
+    await pause(page, 3000);
+  },
+};
+
 const webhooks: Scene = {
   name: "webhooks",
   async play(page) {
@@ -2069,6 +2114,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

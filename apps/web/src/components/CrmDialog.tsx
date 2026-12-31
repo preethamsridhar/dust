@@ -122,6 +122,19 @@ export function CrmDialog({
               <li>Paste it in Settings, or set PIPEDRIVE_API_TOKEN on the server.</li>
             </ol>
           </>
+        ) : crm === "attio" ? (
+          <>
+            <p className="mb-3 text-[13px] text-stone-700">Add an Attio access token first. Dust pushes with your own token, straight from this server to Attio.</p>
+            <ol className="mb-4 list-decimal space-y-1 pl-5 text-[13px] text-stone-600">
+              <li>
+                In Attio, open <b>Workspace settings → Developers</b> and create an access token.
+              </li>
+              <li>
+                Give it <b>record_permission:read-write</b> and <b>object_configuration:read</b>, so it can read your attributes and write people and companies.
+              </li>
+              <li>Paste it in Settings, or set ATTIO_API_TOKEN on the server.</li>
+            </ol>
+          </>
         ) : (
           <>
             <p className="mb-3 text-[13px] text-stone-700">Connect a Salesforce org first. Dust signs in as an app you create, straight from this server to Salesforce.</p>

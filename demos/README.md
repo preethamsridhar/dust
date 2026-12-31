@@ -65,6 +65,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 39 | [Bouncer in the email verification waterfall](#39-bouncer) | ✅ Recorded |
 | 40 | [Enrow in the work email waterfall](#40-enrow) | ✅ Recorded |
 | 41 | [RocketReach in the phone number waterfall](#41-rocketreach) | ✅ Recorded |
+| 42 | [Attio as a CRM: push, write back, import](#42-attio) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -465,3 +466,13 @@ confidence 90; RocketReach doesn't know Hedy, so her cell has no result and cost
 <img alt="Add a Mobile column with Use RocketReach ticked; Ada and Katherine get +1628555 mobile numbers, Hedy gets no result, the header shows 2 credits used, and the cell details show confidence 90" src="gifs/rocketreach.gif" width="860">
 
 [Full-quality video](videos/rocketreach.webm)
+
+## 42. Attio
+
+Three leads are pushed to Attio as people. Columns are matched to Attio attributes, and the first and last name
+columns become one Attio name. The record IDs come back into the table, so the second push updates the same three
+people. Then **Import from CRM** brings Attio's people back as a new table.
+
+<img alt="Send, Push to Attio: the mapping matches Email, First name, Last name and Job title, and 3 people are created; the Attio person ID column appears and a second push updates 3; Import from CRM with Attio makes an Attio people table with names, emails and job titles" src="gifs/attio.gif" width="860">
+
+[Full-quality video](videos/attio.webm)

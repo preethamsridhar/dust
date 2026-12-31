@@ -36,6 +36,7 @@ type handler func(body obj) answer
 type call struct {
 	method, path, auth string
 	body               obj
+	query              string
 }
 
 // fakeAPI routes "METHOD /path" to handlers and records every request. Waits are recorded, not slept.
@@ -65,7 +66,7 @@ func (f *fakeAPI) ctx(base string) *Context {
 			if tok := req.Header.Get("x-api-token"); tok != "" {
 				auth = "x-api-token " + tok
 			}
-			f.calls = append(f.calls, call{req.Method, req.URL.Path, auth, body})
+			f.calls = append(f.calls, call{req.Method, req.URL.Path, auth, body, req.URL.RawQuery})
 			h, ok := f.routes[req.Method+" "+req.URL.Path]
 			a := answer{status: 404, body: obj{"status": "error", "message": "no route"}}
 			if ok {

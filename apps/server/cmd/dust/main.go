@@ -5,7 +5,7 @@
 // Settings come from the environment: PORT (8787), HOST (127.0.0.1), DUST_DB (data/dust.db),
 // DUST_WEB_DIR (the built web app), DUST_TOKEN, DUST_MCP (off to turn /mcp off),
 // DUST_ALLOWED_HOSTS, provider keys such as ANTHROPIC_API_KEY, and DUST_HUBSPOT_API_URL /
-// DUST_SALESFORCE_API_URL / DUST_PIPEDRIVE_API_URL (stand-in CRMs for the browser tests), and DUST_STANDIN_URL (one
+// DUST_SALESFORCE_API_URL / DUST_PIPEDRIVE_API_URL / DUST_ATTIO_API_URL (stand-in CRMs for the browser tests), and DUST_STANDIN_URL (one
 // stand-in for every provider, HTTP column and signal call, for demos and tests).
 package main
 
@@ -154,7 +154,7 @@ func run(ctx context.Context, env map[string]string, out io.Writer, ready func(a
 	} else if n > 0 {
 		fmt.Fprintf(out, "marked %d CRM push(es) cut off by the last shutdown as failed\n", n)
 	}
-	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"], PipedriveURL: env["DUST_PIPEDRIVE_API_URL"]}
+	crm := &server.CrmPusher{Store: st, Settings: settings, Bus: bus, BaseURL: env["DUST_HUBSPOT_API_URL"], SalesforceURL: env["DUST_SALESFORCE_API_URL"], PipedriveURL: env["DUST_PIPEDRIVE_API_URL"], AttioURL: env["DUST_ATTIO_API_URL"]}
 	sender := &server.SendPusher{Store: st, Settings: settings, Bus: bus, Runner: runner, OutreachAuthorizeURL: outreachAuthorize}
 	crmSync := &server.CrmSyncer{Store: st, CRM: crm, Runner: runner, Bus: bus}
 	crmSync.Start()

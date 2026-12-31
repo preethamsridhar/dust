@@ -126,6 +126,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Attio as a CRM.** Push rows to Attio as people (matched by email) or companies (matched by domain) through
+  Attio's upsert, with write-back of the record IDs; import people or companies into a new table; and keep a table in
+  step with *Keep in sync*. Email addresses, phone numbers and domains are added to, never replaced, and first and
+  last name columns become one Attio name. Use an access token (`ATTIO_API_TOKEN` or Settings). In the app, the CLI
+  (`dust import-crm attio`, `dust sync --crm attio`) and the MCP tools.
 - **RocketReach.** Mobile and direct-dial numbers from a LinkedIn profile, with your own key (`ROCKETREACH_API_KEY` or
   Settings), after Lusha in the Find phone number waterfall. A mobile beats a direct dial, and RocketReach's grade
   becomes the confidence. A lookup that is still running is checked again for up to 2 minutes, never looked up twice.

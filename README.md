@@ -298,8 +298,8 @@ tick *Also act on the rows that match now*.
 
 - **Add to a campaign** keeps adding to the campaign of the table's last *Add to a campaign*, with the same fields
   and custom variables, in any sending tool Dust supports.
-- **Push to a CRM** uses the field mapping (and write-back) of the table's last push to that HubSpot, Salesforce
-  or Pipedrive object.
+- **Push to a CRM** uses the field mapping (and write-back) of the table's last push to that HubSpot, Salesforce,
+  Pipedrive or Attio object.
 - **Post to a webhook** sends the rows as JSON with a `text` line, so a Slack, Teams, Zapier or n8n webhook works as
   is. Private and local addresses are refused. A webhook that's down is tried again; after 10 failures in a row the
   automation turns itself off and says why in its log.
@@ -312,7 +312,7 @@ Each automation shows how many rows it acted on and its last run, with a log of 
 condition rules, so numbers like 1,200 compare as numbers. Over MCP, `automate` makes one and `list_automations`
 lists them; `dust automations` lists them from a script, and turns one on or off.
 
-### 📤 Import from and push to HubSpot, Salesforce or Pipedrive
+### 📤 Import from and push to HubSpot, Salesforce, Pipedrive or Attio
 
 **Import from CRM** in the left menu reads HubSpot contacts or companies, or Salesforce leads, contacts or accounts,
 into a new table: pick the fields (the usual ones start ticked) and how many records, up to 10,000. Each row keeps
@@ -344,6 +344,13 @@ leads are left alone, because Salesforce won't update them.
 phones are left as Pipedrive has them. Custom fields that take text, numbers or dates are offered by their label.
 Pipedrive has no batch write, so a push makes one request a row; **Import from CRM** reads people or organizations,
 500 a page. Pushes and imports act as you.
+
+**Attio:** create an access token in *Workspace settings → Developers* with the `record_permission:read-write` and
+`object_configuration:read` scopes, and paste it in Settings, or set `ATTIO_API_TOKEN`. **Send → Push to Attio** writes
+**people** (matched by email) or **companies** (matched by domain) through Attio's own upsert; lists such as email
+addresses, phone numbers and domains are added to, never replaced. First and last name columns become one Attio name.
+Attributes that take text, numbers, dates, checkboxes, emails, phone numbers or domains are offered by their title;
+selects and links to other records are left out. **Import from CRM** reads people or companies, 500 a page.
 
 <table>
 <tr>
@@ -755,7 +762,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_prospects` | Search Apollo, People Data Labs or Prospeo for people or companies into a new table (marked as reaching outside services: it spends credits) |
 | `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist, Mailshake or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
-| `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce or Pipedrive (pull, push or both) |
+| `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce, Pipedrive or Attio (pull, push or both) |
 | `list_automations` | List a table's automations: rule, action, rows acted on, last run |
 | `automate` | Make, change, turn off or delete an automation: when a row comes to match, add it to the last campaign, push it to a CRM or post it to a webhook |
 
@@ -798,6 +805,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
 | `PIPEDRIVE_API_TOKEN` | *unset* | Pipedrive personal API token for **Push to Pipedrive** and imports. A token saved in Settings takes precedence. |
+| `ATTIO_API_TOKEN` | *unset* | Attio access token for **Push to Attio** and imports. A token saved in Settings takes precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
@@ -901,6 +909,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts
 - [x] Push rows to Pipedrive as people or organizations, and import them
+- [x] Push rows to Attio as people or companies, and import them
 - [x] Automations: add a row to a campaign, push it to a CRM or post it to a webhook when it comes to match
 - [x] MCP server, so Claude and coding agents can read and fill tables
 - [x] AI prompt presets and per-cell run history
@@ -929,7 +938,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Sync rows to a LinkedIn Matched Audience contact list, hashed
 - [x] Sync rows to a Google Ads Customer Match audience, through the Data Manager API
 - [x] Champion tracking: when someone changes jobs, add them at their new company
-- [x] Automatic CRM sync: keep a table and a HubSpot, Salesforce or Pipedrive list in step on a schedule
+- [x] Automatic CRM sync: keep a table and a HubSpot, Salesforce, Pipedrive or Attio list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table
 - [x] Account agents: AI columns that remember what they found and ask before changing a value
 - [x] Person from hashed email: who is behind an MD5 or SHA-256 email hash (People Data Labs, Apollo)

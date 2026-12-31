@@ -1,6 +1,6 @@
 package server
 
-// Pushes table rows to a CRM (HubSpot, Salesforce or Pipedrive) in the background, one push per table
+// Pushes table rows to a CRM (HubSpot, Salesforce, Pipedrive or Attio) in the background, one push per table
 // at a time. Progress goes out as "push" events on the table's event stream and is saved, so
 // the UI can show it and a later push knows which CRM record each row went to.
 
@@ -29,7 +29,7 @@ const (
 )
 
 // CrmIDs are the CRMs a push can go to.
-var CrmIDs = []string{"hubspot", "salesforce", "pipedrive"}
+var CrmIDs = []string{"hubspot", "salesforce", "pipedrive", "attio"}
 
 // PushRequest is what a push is started with.
 type PushRequest struct {
@@ -69,7 +69,9 @@ type CrmPusher struct {
 	SalesforceURL string
 	// PipedriveURL is a stand-in Pipedrive for tests (DUST_PIPEDRIVE_API_URL), in place of its API v2.
 	PipedriveURL string
-	Sleep        func(ctx context.Context, d time.Duration) error
+	// AttioURL is a stand-in Attio for tests (DUST_ATTIO_API_URL), in place of https://api.attio.com.
+	AttioURL string
+	Sleep    func(ctx context.Context, d time.Duration) error
 
 	mu         sync.Mutex
 	running    map[string]bool
@@ -116,6 +118,33 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 				"companies": {"name", "domain", "industry", "numberofemployees", "city", "country"},
 			},
 			account: fingerprint("hubspot", token),
+		}, nil
+	}
+	if id == "attio" {
+		token := p.Settings.AttioToken()
+		if token == "" {
+			return nil, httpErr(400, "Add an Attio access token in Settings first.")
+		}
+		c := &crm.Context{ProviderContext: base, Token: token, BaseURL: p.AttioURL}
+		return &crmKind{
+			name:     "Attio",
+			key:      map[string][2]string{"people": {"email_addresses", "Email"}, "companies": {"domains", "Domain"}},
+			idColumn: map[string]string{"people": "Attio person ID", "companies": "Attio company ID"},
+			fields: func(ctx context.Context, object string) ([]crm.Property, error) {
+				return crm.AttioFields(ctx, c, object)
+			},
+			value: func(f crm.Property, raw string) (any, bool) { return crm.ToAttioValue(f.Type, raw) },
+			push: func(ctx context.Context, object string, records []crm.Record, fields []crm.Property, onProgress func(int)) ([]crm.Outcome, error) {
+				return crm.AttioPush(ctx, c, object, records, fields, onProgress)
+			},
+			list: func(ctx context.Context, object string, fields []string, limit int) ([]crm.Pulled, error) {
+				return crm.AttioList(ctx, c, object, fields, limit)
+			},
+			defaults: map[string][]string{
+				"people":    {"name", "email_addresses", "job_title", "phone_numbers", "linkedin"},
+				"companies": {"name", "domains", "description", "linkedin"},
+			},
+			account: fingerprint("attio", token),
 		}, nil
 	}
 	if id == "pipedrive" {
@@ -198,13 +227,15 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 // Resolve checks the CRM and object from a URL.
 func (p *CrmPusher) Resolve(id, object string) error {
 	if !slices.Contains(CrmIDs, id) {
-		return httpErr(400, "CRM must be hubspot, salesforce or pipedrive")
+		return httpErr(400, "CRM must be hubspot, salesforce, pipedrive or attio")
 	}
 	objects := crm.Objects
 	if id == "salesforce" {
 		objects = crm.SalesforceObjects
 	} else if id == "pipedrive" {
 		objects = crm.PipedriveObjects
+	} else if id == "attio" {
+		objects = crm.AttioObjects
 	}
 	if !slices.Contains(objects, object) {
 		return httpErr(400, "object must be %s", strings.Join(objects, ", "))

@@ -5,7 +5,7 @@ import { CRM_SPECS } from "../lib/crm.ts";
 import { guessSync, SYNC_EVERY, syncLine, syncRequest, type CrmSyncForm, type CrmSyncInfo, type SyncEvery } from "../lib/crmsync.ts";
 import { Button, Dialog, ErrorText, Field, Select } from "./ui.tsx";
 
-/** Keeps the table and a HubSpot, Salesforce or Pipedrive object in step on a schedule. */
+/** Keeps the table and a HubSpot, Salesforce, Pipedrive or Attio object in step on a schedule. */
 export function SyncDialog({
   tableId,
   columns,
@@ -95,7 +95,7 @@ export function SyncDialog({
           </>
         }
       >
-        <p className="text-sm text-stone-600">Add a HubSpot, Salesforce or Pipedrive key in Settings, then keep this table and your CRM in step on a schedule.</p>
+        <p className="text-sm text-stone-600">Add a HubSpot, Salesforce, Pipedrive or Attio key in Settings, then keep this table and your CRM in step on a schedule.</p>
       </Dialog>
     );
   }

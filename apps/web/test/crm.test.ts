@@ -149,3 +149,32 @@ describe("Pipedrive", () => {
     ]);
   });
 });
+
+describe("Attio", () => {
+  it("guesses person attributes from column names, keeps written-back IDs out, and names imports", async () => {
+    const props = [...P("name", "first_name", "last_name", "email_addresses", "job_title", "phone_numbers", "linkedin")];
+    const cols = [
+      { id: "c1", name: "Work email" },
+      { id: "c2", name: "First name" },
+      { id: "c3", name: "Surname" },
+      { id: "c4", name: "Job title" },
+      { id: "c5", name: "LinkedIn URL" },
+      { id: "c6", name: "Attio person ID" },
+    ];
+    const { value, ms } = await fastest(() => [
+      suggestMapping(cols, "people", props, "attio"),
+      WRITE_BACK.test("Attio company ID"),
+      importTableName("attio", "people"),
+      importDefaults("attio", "people", props),
+      CRM_SPECS.attio.objects.map((o) => `${o.value}:${o.key}`),
+    ]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { c1: "email_addresses", c2: "first_name", c3: "last_name", c4: "job_title", c5: "linkedin" },
+      true,
+      "Attio people",
+      ["name", "email_addresses", "job_title", "phone_numbers", "linkedin"],
+      ["people:email_addresses", "companies:domains"],
+    ]);
+  });
+});

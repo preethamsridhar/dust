@@ -375,7 +375,7 @@ func (a *Automations) fire(au store.Automation, act AutomationAction, ids []stri
 }
 
 func crmName(id string) string {
-	return map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive"}[id]
+	return map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive", "attio": "Attio"}[id]
 }
 
 // checkWebhookURL is a public http(s) address, or why not.

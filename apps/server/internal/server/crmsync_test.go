@@ -132,7 +132,7 @@ func TestCrmSync(t *testing.T) {
 		}{
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily"}, "Pick pull, push or both."},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "monthly", "pull": true}, "every must be hourly, daily or weekly"},
-			{map[string]any{"crm": "zoho", "object": "contacts", "every": "daily", "pull": true}, "unknown CRM zoho (hubspot, salesforce or pipedrive)"},
+			{map[string]any{"crm": "zoho", "object": "contacts", "every": "daily", "pull": true}, "unknown CRM zoho (hubspot, salesforce, pipedrive or attio)"},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "pull": true}, "Pull needs a HubSpot contact ID column: import the table from HubSpot, or turn pull off."},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "push": true}, "Push needs a saved column mapping: push to HubSpot contacts once first."},
 		}

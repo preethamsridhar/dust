@@ -30,6 +30,8 @@ type Property struct {
 	Createable       *bool `json:"createable,omitempty"`
 	Updateable       *bool `json:"updateable,omitempty"`
 	RequiredOnCreate *bool `json:"requiredOnCreate,omitempty"`
+	// Attio only: the attribute holds a list (email addresses, phone numbers, domains).
+	Multiselect *bool `json:"multiselect,omitempty"`
 }
 
 // Prop is one property value: text for HubSpot, typed (string, float64, bool) for Salesforce.

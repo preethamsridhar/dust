@@ -2307,3 +2307,51 @@ test("RocketReach finds a mobile from a LinkedIn profile, polling until its look
     await page.request.put("/api/settings", { data: { keys: { rocketreach: null } } });
   }
 });
+
+test("push rows to Attio as people, push again to update them, and import them back", async ({ page, request }) => {
+  // Attio here is the providers stand-in (fakes/fakeAttio.ts); fictional people only.
+  const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}`;
+  expect((await request.put("/api/settings", { data: { keys: { attio: "attio-e2e-token" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Attio leads", "First name,Last name,Email,Job title\nAda,Lovelace,ada@acme.example,CTO\nGrace,Hopper,,Admiral\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Push to Attio" }).click();
+    const dialog = page.getByRole("dialog", { name: "Push to Attio" });
+    // Columns are matched to Attio attributes by name; a person's first and last name are offered on their own.
+    await expect(dialog.getByLabel("Attio attribute for Email")).toHaveValue("email_addresses");
+    await expect(dialog.getByLabel("Attio attribute for First name")).toHaveValue("first_name");
+    await expect(dialog.getByLabel("Attio attribute for Job title")).toHaveValue("job_title");
+
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("1 created, 1 skipped");
+    expect(Date.now() - started, "push click -> result on screen").toBeLessThan(3000);
+    await expect(dialog.getByRole("list", { name: "Rows not pushed" })).toContainText("no email");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("columnheader", { name: /Attio person ID/ })).toBeVisible();
+    type Person = { values: { name: { full_name: string }[]; email_addresses: { email_address: string }[]; job_title: { value: string }[] } };
+    const people = (await (await request.get(`${providers}/attio/debug/people`)).json()) as Person[];
+    expect(people.map((p) => [p.values.name[0]!.full_name, p.values.email_addresses[0]!.email_address, p.values.job_title[0]!.value])).toEqual([["Ada Lovelace", "ada@acme.example", "CTO"]]);
+
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Push to Attio" }).click();
+    await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // And back: Attio's people as a new table.
+    await page.getByRole("button", { name: "Import from CRM" }).click();
+    const imp = page.getByRole("dialog", { name: "Import from a CRM" });
+    await imp.getByLabel("CRM", { exact: true }).selectOption("attio");
+    await expect(imp.getByLabel("Table name")).toHaveValue("Attio people");
+    const asked = Date.now();
+    await imp.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Attio people" })).toBeVisible();
+    await expect(page.getByRole("grid")).toContainText("ada@acme.example");
+    expect(Date.now() - asked, "import click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByRole("grid")).toContainText("Ada Lovelace");
+    await expect(page.getByRole("grid")).toContainText("CTO");
+  } finally {
+    await request.put("/api/settings", { data: { keys: { attio: null } } });
+  }
+});

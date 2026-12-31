@@ -170,6 +170,11 @@ func (s *Settings) SecretNames() []string {
 	return names
 }
 
+// AttioToken is the Attio access token. Settings wins over ATTIO_API_TOKEN.
+func (s *Settings) AttioToken() string {
+	return first(s.store.GetSetting("key:attio"), s.env["ATTIO_API_TOKEN"])
+}
+
 // PipedriveToken is the Pipedrive API token. Settings wins over PIPEDRIVE_API_TOKEN.
 func (s *Settings) PipedriveToken() string {
 	return first(s.store.GetSetting("key:pipedrive"), s.env["PIPEDRIVE_API_TOKEN"])
@@ -272,6 +277,11 @@ func (s *Settings) Describe() map[string]any {
 				"id": "pipedrive", "name": "Pipedrive", "description": "Push rows as people or organizations.", "keyEnv": "PIPEDRIVE_API_TOKEN",
 				"signupUrl": "https://support.pipedrive.com/en/article/how-can-i-find-my-personal-api-key",
 				"keySource": s.source("pipedrive", "PIPEDRIVE_API_TOKEN"),
+			},
+			{
+				"id": "attio", "name": "Attio", "description": "Push rows as people or companies.", "keyEnv": "ATTIO_API_TOKEN",
+				"signupUrl": "https://attio.com/help/apps/other-apps/generating-an-api-key",
+				"keySource": s.source("attio", "ATTIO_API_TOKEN"),
 			},
 		},
 		"sending":             s.describeSending(),
@@ -405,7 +415,7 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return err
 		}
 	}
-	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "pipedrive": true, "postgres": true, "google": true, "snowflake": true, "snowflake_key": true, "databricks": true, "databricks_token": true}
+	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "pipedrive": true, "attio": true, "postgres": true, "google": true, "snowflake": true, "snowflake_key": true, "databricks": true, "databricks_token": true}
 	for _, t := range sending.Tools {
 		allowed[t.ID] = true
 	}

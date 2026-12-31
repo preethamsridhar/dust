@@ -96,6 +96,7 @@ export default defineConfig({
         DUST_SNOWFLAKE_API_URL: `http://127.0.0.1:${snowflakePort}`,
         DUST_DATABRICKS_API_URL: `http://127.0.0.1:${providersPort}/databricks`,
         DUST_PIPEDRIVE_API_URL: `http://127.0.0.1:${providersPort}/pipedrive/api/v2`,
+        DUST_ATTIO_API_URL: `http://127.0.0.1:${providersPort}/attio`,
         DUST_STANDIN_URL: `http://127.0.0.1:${providersPort}`,
         // Export to Postgres is tested only where a test database is given (CI starts one).
         ...(process.env.DUST_TEST_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DUST_TEST_POSTGRES_URL } : {}),

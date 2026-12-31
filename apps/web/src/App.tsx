@@ -614,6 +614,7 @@ export function App() {
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
                     { label: "Push to Pipedrive", icon: Send, onSelect: () => setCrmOpen("pipedrive") },
+                    { label: "Push to Attio", icon: Send, onSelect: () => setCrmOpen("attio") },
                     { label: "Keep in sync with a CRM", icon: RefreshCw, onSelect: () => setSyncOpen(true) },
                     { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },

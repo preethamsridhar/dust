@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { databricks } from "./fakeDatabricks.ts";
+import { attio } from "./fakeAttio.ts";
 import { pipedrive } from "./fakePipedrive.ts";
 
 /** RocketReach lookups in flight: profile id -> LinkedIn URL. */
@@ -130,6 +131,7 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   if (idp(req, res, body, url)) return;
   if (databricks(req, res, body, url)) return;
   if (pipedrive(req, res, body, url)) return;
+  if (attio(req, res, body, url)) return;
   // LeadMagic (POST JSON, X-API-Key): finds anyone except at globex.example, mobiles for any profile,
   // and validates acme.example; everything else is unknown (free, no answer).
   // RocketReach (Api-Key). A lookup comes back "searching"; checkStatus?ids= then has the phones.

@@ -1,6 +1,6 @@
 package server
 
-// CRM sync keeps a table and a HubSpot, Salesforce or Pipedrive object in step on a schedule. Pull reads the
+// CRM sync keeps a table and a HubSpot, Salesforce, Pipedrive or Attio object in step on a schedule. Pull reads the
 // CRM's records into the table (matched by the CRM's record ID column, which an import adds): new
 // records become rows, so auto-run columns enrich them, and changed values are updated. Push
 // sends the table to the CRM with the mapping saved by the last push, like Push does by hand.
@@ -127,7 +127,7 @@ func (s *CrmSyncer) Set(tableID string, c CrmSync) (CrmSync, error) {
 		return CrmSync{}, httpErr(404, "table not found")
 	}
 	if !slices.Contains(CrmIDs, c.CRM) {
-		return CrmSync{}, httpErr(400, "unknown CRM %s (hubspot, salesforce or pipedrive)", c.CRM)
+		return CrmSync{}, httpErr(400, "unknown CRM %s (hubspot, salesforce, pipedrive or attio)", c.CRM)
 	}
 	if err := s.CRM.Resolve(c.CRM, c.Object); err != nil {
 		return CrmSync{}, err
@@ -496,7 +496,7 @@ func upstreamText(name string, err error) error {
 
 // syncSummary says what a run did, in a sentence.
 func syncSummary(p *CrmPusher, c CrmSync, r CrmSyncRun) string {
-	name := map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive"}[c.CRM]
+	name := map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive", "attio": "Attio"}[c.CRM]
 	what := name + " " + c.Object
 	if r.Status == "failed" {
 		return fmt.Sprintf("The sync with %s failed: %s.", what, strings.TrimSuffix(r.Error, "."))
@@ -504,8 +504,11 @@ func syncSummary(p *CrmPusher, c CrmSync, r CrmSyncRun) string {
 	var parts []string
 	if c.Pull {
 		one := strings.TrimSuffix(c.Object, "s")
-		if c.Object == "companies" {
+		switch c.Object {
+		case "companies":
 			one = "company"
+		case "people":
+			one = "person"
 		}
 		noun := func(n int) string {
 			if n == 1 {

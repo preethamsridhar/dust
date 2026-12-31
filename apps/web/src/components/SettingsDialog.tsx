@@ -166,6 +166,8 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
           ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use a service key (Development → Keys → Service keys).`)
           : c.id === "pipedrive"
           ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use your personal API token (Personal preferences → API).`, "API token")
+          : c.id === "attio"
+          ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use an access token with record read-write and object configuration read scopes (Workspace settings → Developers).`, "Access token")
           : keyRow(
               c.id,
               c.name,

@@ -37,6 +37,14 @@ export const CRM_SPECS: Record<
       { value: "organizations", label: "Organizations", key: "name", keyLabel: "Name", hint: "Matched by exact name: existing organizations are updated, new ones created.", idColumn: "Pipedrive organization ID" },
     ],
   },
+  attio: {
+    name: "Attio",
+    fieldWord: "attribute",
+    objects: [
+      { value: "people", label: "People", key: "email_addresses", keyLabel: "Email", hint: "Matched by email: existing people are updated (emails and phone numbers are added, never removed), new ones created.", idColumn: "Attio person ID" },
+      { value: "companies", label: "Companies", key: "domains", keyLabel: "Domain", hint: "Matched by domain: existing companies are updated (domains are added, never removed), new ones created.", idColumn: "Attio company ID" },
+    ],
+  },
 };
 
 const PERSON_SF = {
@@ -123,10 +131,27 @@ const SYNONYMS: Record<CrmId, Partial<Record<CrmObjectName, Record<string, strin
       address: ["address", "headquarters", "hq", "location"],
     },
   },
+  attio: {
+    people: {
+      email_addresses: ["email", "workemail", "emailaddress", "businessemail", "email1", "emailaddresses"],
+      first_name: ["firstname", "givenname", "first"],
+      last_name: ["lastname", "surname", "familyname", "last"],
+      name: ["name", "fullname", "contactname", "person"],
+      job_title: ["title", "jobtitle", "role", "position"],
+      phone_numbers: ["phone", "phonenumber", "directphone", "workphone", "mobile", "phonenumbers"],
+      linkedin: ["linkedin", "linkedinurl", "linkedinprofile", "personlinkedin"],
+    },
+    companies: {
+      name: ["company", "companyname", "name", "organization", "organisation", "account"],
+      domains: ["domain", "companydomain", "website", "companywebsite", "url", "domains"],
+      description: ["description", "about", "companydescription"],
+      linkedin: ["linkedin", "companylinkedin", "linkedinurl", "linkedinpage"],
+    },
+  },
 };
 
 /** Dust writes record IDs back into these; pushing them would be circular. */
-export const WRITE_BACK = /^(hubspot (contact|company)|salesforce (lead|contact|account)|pipedrive (person|organization)) id/i;
+export const WRITE_BACK = /^(hubspot (contact|company)|salesforce (lead|contact|account)|pipedrive (person|organization)|attio (person|company)) id/i;
 
 /** A best guess at which CRM field each column fills; each field is used once. */
 export function suggestMapping(
@@ -185,6 +210,10 @@ export const IMPORT_DEFAULTS: Record<CrmId, Partial<Record<CrmObjectName, string
   pipedrive: {
     persons: ["name", "email", "phone"],
     organizations: ["name", "website", "address"],
+  },
+  attio: {
+    people: ["name", "email_addresses", "job_title", "phone_numbers", "linkedin"],
+    companies: ["name", "domains", "description", "linkedin"],
   },
 };
 
