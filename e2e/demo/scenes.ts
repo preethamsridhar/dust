@@ -461,6 +461,47 @@ const enrowScene: Scene = {
   },
 };
 
+const rocketreachScene: Scene = {
+  name: "rocketreach",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { rocketreach: "demo" } });
+    try {
+      const table = await importTable("RocketReach leads", [
+        ["First name", "LinkedIn"],
+        ["Ada", "https://www.linkedin.com/in/ada-example"],
+        ["Katherine", "https://www.linkedin.com/in/katherine-example"],
+        ["Hedy", "https://www.linkedin.com/in/hedy-example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "RocketReach leads" })).toBeVisible();
+      await caption(page, "RocketReach joins the phone number waterfall, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Mobile");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("phone_number");
+      await dialog.getByLabel("LinkedIn URL").selectOption({ label: "LinkedIn" });
+      await moveTo(page, dialog.getByLabel("Use RocketReach"));
+      await pause(page, 1600);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await caption(page, "A lookup may still be running when RocketReach answers; Dust checks back until it is complete");
+      await expect(cell(page, 1, 2)).toHaveText(/^\+1628555/);
+      await expect(cell(page, 2, 2)).toHaveText(/^\+1628555/);
+      await expect(cell(page, 3, 2)).toHaveText("no result");
+      await pause(page, 1000);
+      await caption(page, "A mobile beats a direct dial, and RocketReach's grade becomes the confidence");
+      await click(page, cell(page, 1, 2));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel).toContainText("confidence 90");
+      await pause(page, 3200);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+      await pause(page, 800);
+    } finally {
+      await api("PUT", "/settings", { keys: { rocketreach: null } });
+    }
+  },
+};
+
 const aiColumns: Scene = {
   name: "ai-columns",
   async play(page) {
@@ -2028,6 +2069,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

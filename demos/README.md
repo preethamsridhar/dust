@@ -64,6 +64,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 38 | [NeverBounce in the email verification waterfall](#38-neverbounce) | ✅ Recorded |
 | 39 | [Bouncer in the email verification waterfall](#39-bouncer) | ✅ Recorded |
 | 40 | [Enrow in the work email waterfall](#40-enrow) | ✅ Recorded |
+| 41 | [RocketReach in the phone number waterfall](#41-rocketreach) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -454,3 +455,13 @@ Enrow. It finds nothing for Hedy, and that search costs nothing: the table count
 <img alt="Add a Work email column with Use Enrow ticked; the column fills: ada@acme.example from Hunter, katherine.johnson@umbrella.example from Enrow, and no result for Hedy; the header shows 2 credits used" src="gifs/enrow.gif" width="860">
 
 [Full-quality video](videos/enrow.webm)
+
+## 41. RocketReach
+
+Three LinkedIn profiles get a Mobile column with RocketReach as the source. Each lookup comes back still running, so
+Dust checks its status until it is complete. Ada and Katherine get mobile numbers, with RocketReach's grade A as
+confidence 90; RocketReach doesn't know Hedy, so her cell has no result and costs nothing.
+
+<img alt="Add a Mobile column with Use RocketReach ticked; Ada and Katherine get +1628555 mobile numbers, Hedy gets no result, the header shows 2 credits used, and the cell details show confidence 90" src="gifs/rocketreach.gif" width="860">
+
+[Full-quality video](videos/rocketreach.webm)

@@ -1,6 +1,7 @@
 import { bouncer } from "./bouncer.ts";
 import { builtwith } from "./builtwith.ts";
 import { enrow } from "./enrow.ts";
+import { rocketreach } from "./rocketreach.ts";
 import { dropcontact } from "./dropcontact.ts";
 import { mx, pattern, website } from "./free.ts";
 import { neverbounce } from "./neverbounce.ts";
@@ -17,7 +18,7 @@ export { emailHash, normalizeUrl } from "./paid.ts";
 export { detectTech } from "./tech.ts";
 
 export const PROVIDERS: Record<string, Provider> = Object.fromEntries(
-  [website, pattern, mx, hunter, apollo, prospeo, findymail, leadmagic, dropcontact, lusha, pdl, builtwith, zerobounce, neverbounce, bouncer, enrow].map((p) => [p.id, p]),
+  [website, pattern, mx, hunter, apollo, prospeo, findymail, leadmagic, dropcontact, lusha, pdl, builtwith, zerobounce, neverbounce, bouncer, enrow, rocketreach].map((p) => [p.id, p]),
 );
 
 export function providerList(): Provider[] {

@@ -100,7 +100,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "phone_type", label: "Line type" },
     ],
     // Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.
-    defaultProviders: ["findymail", "prospeo", "leadmagic", "lusha", "dropcontact"],
+    defaultProviders: ["findymail", "prospeo", "leadmagic", "lusha", "rocketreach", "dropcontact"],
     minConfidence: 0,
   },
   tech_stack: {

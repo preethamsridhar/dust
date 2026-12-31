@@ -2282,3 +2282,28 @@ test("Enrow finds the work emails Hunter missed: it starts a search, then polls 
     await page.request.put("/api/settings", { data: { keys: { hunter: null, enrow: null } } });
   }
 });
+
+test("RocketReach finds a mobile from a LinkedIn profile, polling until its lookup is complete", async ({ page }) => {
+  // RocketReach here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { rocketreach: "rr_e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "RocketReach", ["First name,LinkedIn", "Ada,https://www.linkedin.com/in/ada-example", "Hedy,https://www.linkedin.com/in/hedy-example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Mobile");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("phone_number");
+    await dialog.getByLabel("LinkedIn URL").selectOption({ label: "LinkedIn" });
+    await expect(dialog.getByLabel("Use RocketReach")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 2)).toHaveText(/^\+1628555\d{4}$/);
+    // The lookup comes back "searching", and Dust waits 2 s before checking its status.
+    expect(Date.now() - started, "save -> RocketReach's mobile on screen").toBeLessThan(4500);
+    await expect(cell(page, 2, 2)).toHaveText("no result");
+    await cell(page, 1, 2).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("RocketReach").first()).toBeVisible();
+    await expect(panel).toContainText("confidence 90");
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { rocketreach: null } } });
+  }
+});

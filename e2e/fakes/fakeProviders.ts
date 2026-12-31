@@ -9,6 +9,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { databricks } from "./fakeDatabricks.ts";
 import { pipedrive } from "./fakePipedrive.ts";
 
+/** RocketReach lookups in flight: profile id -> LinkedIn URL. */
+const rocketreachLookups = new Map<string, string>();
+
 const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
 
 // Who each provider knows: Hunter finds some people, Apollo others, nobody finds the rest.
@@ -129,6 +132,25 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   if (pipedrive(req, res, body, url)) return;
   // LeadMagic (POST JSON, X-API-Key): finds anyone except at globex.example, mobiles for any profile,
   // and validates acme.example; everything else is unknown (free, no answer).
+  // RocketReach (Api-Key). A lookup comes back "searching"; checkStatus?ids= then has the phones.
+  // Hedy is unknown to it (404). Numbers come from a hash of the profile URL.
+  if (url.pathname.startsWith("/api.rocketreach.co/api/v2/person/")) {
+    if (req.headers["api-key"] !== "rr_e2e" && req.headers["api-key"] !== "demo") return json(res, 401, { status: 401, message: "Invalid API Key" });
+    const profileOf = (li: string) => {
+      const id = [...li].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 100000, 11);
+      const n = String(id % 10000).padStart(4, "0");
+      return { id, status: "complete", linkedin_url: li, phones: [{ number: `+1 628-555-${n}`, e164: `+1628555${n}`, type: "mobile", grade: "A", recommended: true }, { number: "+1 628-555-0000", e164: "+16285550000", type: "other", grade: "B", recommended: false }] };
+    };
+    if (url.pathname.endsWith("/lookup")) {
+      const li = url.searchParams.get("linkedin_url") ?? "";
+      if (li.includes("hedy")) return json(res, 404, { detail: "Not found." });
+      const p = profileOf(li);
+      rocketreachLookups.set(String(p.id), li);
+      return json(res, 200, { id: p.id, status: "searching", linkedin_url: li });
+    }
+    const li = rocketreachLookups.get(url.searchParams.get("ids") ?? "");
+    return json(res, 200, li ? [profileOf(li)] : []);
+  }
   // Enrow (x-api-key), asynchronous like the real one: POST starts a search, GET ?id= answers.
   // The id carries the search, so the stand-in keeps no state. Found at every domain but globex.
   if (url.pathname === "/api.enrow.io/email/find/single") {

@@ -48,7 +48,7 @@ var RecipeList = []Recipe{
 	{ID: "phone_number", Label: "Find phone number", Description: "Finds a person's mobile or direct number from their LinkedIn profile.",
 		Inputs: []RecipeInput{{"linkedin_url", "LinkedIn URL", true}}, Outputs: []RecipeOutput{{"phone", "Phone"}, {"phone_type", "Line type"}},
 		// Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.
-		DefaultProviders: []string{"findymail", "prospeo", "leadmagic", "lusha", "dropcontact"}},
+		DefaultProviders: []string{"findymail", "prospeo", "leadmagic", "lusha", "rocketreach", "dropcontact"}},
 	{ID: "tech_stack", Label: "Detect tech stack", Description: "The tools a company's website uses: analytics, CRM, chat, payments, hosting.",
 		Inputs: []RecipeInput{{"domain", "Company domain", true}}, Outputs: []RecipeOutput{{"technologies", "Technologies"}},
 		// The one paid-first waterfall: BuiltWith sees the whole site, the free scan only the homepage.

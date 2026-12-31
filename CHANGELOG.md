@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A saved-views speed test could fail on a busy machine; it now times the fastest of three runs.
 - Bouncer: an address that doesn't exist now shows as invalid even when Bouncer also rates it toxic, instead of do_not_contact.
 - A BigQuery import test could fail on a busy machine; it now times the fastest of three queries.
 - **Tech-stack detection is 4x faster.** A homepage is now read once for every fingerprint instead of once per
@@ -125,6 +126,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **RocketReach.** Mobile and direct-dial numbers from a LinkedIn profile, with your own key (`ROCKETREACH_API_KEY` or
+  Settings), after Lusha in the Find phone number waterfall. A mobile beats a direct dial, and RocketReach's grade
+  becomes the confidence. A lookup that is still running is checked again for up to 2 minutes, never looked up twice.
 - **Enrow.** Verified work emails with your own key (`ENROW_API_KEY` or Settings), after LeadMagic in the Work email
   waterfall. Enrow answers asynchronously, so Dust starts the search and polls for the result for up to 2 minutes;
   a blip while polling never starts a second, paid search. A search that finds nothing is usually free, and each

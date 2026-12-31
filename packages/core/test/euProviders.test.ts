@@ -335,7 +335,7 @@ describe("builtwith", () => {
 
 describe("default waterfalls with the new providers", () => {
   it("phone numbers try Lusha and Dropcontact for European coverage", () => {
-    expect(RECIPES.phone_number.defaultProviders).toEqual(["findymail", "prospeo", "leadmagic", "lusha", "dropcontact"]);
+    expect(RECIPES.phone_number.defaultProviders).toEqual(["findymail", "prospeo", "leadmagic", "lusha", "rocketreach", "dropcontact"]);
     expect(RECIPES.work_email.defaultProviders).toEqual(
       expect.arrayContaining(["dropcontact", "lusha"]),
     );
