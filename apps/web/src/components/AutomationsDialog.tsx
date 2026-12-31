@@ -1,7 +1,7 @@
 import type { Column } from "@dust/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, type CrmId, type CrmObjectName } from "../lib/api.ts";
-import { automationBody, describeAction, runLine, sendActionFrom, type Automation, type AutomationDraft, type AutomationRun } from "../lib/automations.ts";
+import { automationBody, describeAction, runLine, sendActionFrom, type Automation, type AutomationDraft, type AutomationRun, type FlowItem, type TableFlow } from "../lib/automations.ts";
 import { describeCondition } from "../lib/condition.ts";
 import { CRM_SPECS } from "../lib/crm.ts";
 import { timeAgo } from "../lib/signals.ts";
@@ -50,15 +50,58 @@ function Log({ tableId, id }: { tableId: string; id: string }) {
   );
 }
 
+function FlowColumn({ title, items, empty }: { title: string; items: FlowItem[]; empty: string }) {
+  return (
+    <div className="min-w-0 flex-1" role="group" aria-label={title}>
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">{title}</p>
+      {items.length === 0 ? (
+        <p className="text-xs text-stone-400">{empty}</p>
+      ) : (
+        <ul className="space-y-1">
+          {items.map((it, i) => (
+            <li key={i} className="rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-700">
+              {it.column && <span className="font-medium text-stone-900">{it.column}: </span>}
+              {it.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** How rows reach the table, what fills its columns in on its own, and where they go: read-only. */
+function Flow({ flow }: { flow: TableFlow }) {
+  return (
+    <section aria-label="How rows flow" className="mb-3 flex gap-2 rounded-md border border-stone-200 bg-stone-50 p-2.5">
+      <FlowColumn title="Rows come in" items={flow.in} empty="Imports and rows added by hand" />
+      <span aria-hidden className="self-center text-stone-400">→</span>
+      <FlowColumn title="Filled in on their own" items={flow.steps} empty="No auto-run or formula columns" />
+      <span aria-hidden className="self-center text-stone-400">→</span>
+      <FlowColumn title="Rows go out" items={flow.out} empty="No automations yet" />
+    </section>
+  );
+}
+
 /** A table's automations: when a row comes to match, add it to a campaign, push it to a CRM or post it to a webhook, once. */
 export function AutomationsDialog({ tableId, columns, onClose }: { tableId: string; columns: Column[]; onClose: () => void }) {
   const [list, setList] = useState<Automation[] | null>(null);
+  const [flow, setFlow] = useState<TableFlow | null>(null);
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
   const [openLog, setOpenLog] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(() => api.automations(tableId).then(setList).catch((e: Error) => setError(e.message)), [tableId]);
+  const load = useCallback(
+    () =>
+      Promise.all([api.automations(tableId), api.flow(tableId)])
+        .then(([l, f]) => {
+          setList(l);
+          setFlow(f);
+        })
+        .catch((e: Error) => setError(e.message)),
+    [tableId],
+  );
   useEffect(() => {
     void load();
     // Counts and the last run update while the dialog is open.
@@ -118,6 +161,7 @@ export function AutomationsDialog({ tableId, columns, onClose }: { tableId: stri
         and CRM syncs all count.
       </p>
       {error && <ErrorText>{error}</ErrorText>}
+      {!draft && flow && <Flow flow={flow} />}
 
       {draft ? (
         <div className="space-y-3">

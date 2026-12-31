@@ -294,6 +294,10 @@ tick *Also act on the rows that match now*.
   is. Private and local addresses are refused. A webhook that's down is tried again; after 10 failures in a row the
   automation turns itself off and says why in its log.
 
+Above the list, **How rows flow** shows the table's whole play at a glance: where rows come in (its webhook, a CRM
+sync, a warehouse refresh, an audience's sources), the columns that fill themselves in (auto-run and scheduled
+columns with their run conditions, formulas, lookups) and where rows go out (automations, a CRM sync push).
+
 Each automation shows how many rows it acted on and its last run, with a log of the last 50. It reuses the run
 condition rules, so numbers like 1,200 compare as numbers. Over MCP, `automate` makes one and `list_automations`
 lists them; `dust automations` lists them from a script, and turns one on or off.

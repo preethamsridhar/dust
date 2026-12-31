@@ -128,6 +128,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   that stays down turns its automation off.
   Agents can make and list them with the MCP tools `automate` and `list_automations`, and `dust automations`
   lists them or turns one on or off from a script.
+  Above them, **How rows flow** shows where a table's rows come in, which columns fill themselves in, and where
+  rows go out (`GET /api/tables/{id}/flow`).
 - **Pipedrive.** Send -> Push to Pipedrive writes a table's rows as people (matched by exact email) or organizations
   (by exact name) with a personal API token, writing each person's ID back; Import from CRM reads them into a new
   table, and Keep in sync, `dust sync --crm pipedrive` and the MCP tool `sync_with_crm` work with it too.

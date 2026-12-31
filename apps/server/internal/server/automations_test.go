@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/preethamsridhar/dust/apps/server/internal/store"
 	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
 
@@ -275,5 +276,39 @@ func TestAutomations(t *testing.T) {
 		}
 		e.call("PATCH", "/tables/"+e.table+"/rows/"+e.rows[1], map[string]any{"columnId": e.cols["Score"], "value": "80"})
 		eventually(t, "Grace pushed", time.Second, func() bool { return e.hubspot.contact("grace@globex.example") != nil })
+	})
+}
+
+func TestTableFlow(t *testing.T) {
+	e := newAutoEnv(t)
+	start := time.Now()
+	empty := e.call("GET", "/tables/"+e.table+"/flow", nil)
+	testutil.Within(t, "a table's flow", time.Since(start), 50*time.Millisecond)
+	expectMatch(t, "nothing set up", empty.obj(), map[string]any{"in": []any{}, "steps": []any{}, "out": []any{}})
+
+	// Rows arrive by webhook; an AI column auto-runs on hot rows and re-runs weekly; a formula follows; an automation sends.
+	if err := e.auto.Store.SaveHook(store.TableHook{TableID: e.table, HookID: "hk_1", Secret: "s", CreatedAt: store.NowISO()}); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call("POST", "/tables/"+e.table+"/columns", map[string]any{"name": "Opener", "config": map[string]any{"type": "ai", "prompt": "An opener for {{First name}}", "autoRun": true, "refresh": "weekly",
+		"when": map[string]any{"match": "all", "rules": []any{map[string]any{"columnId": e.cols["Score"], "op": "greater_than", "value": "70"}}}}}); r.status != 201 {
+		t.Fatal(r.status, r.text)
+	}
+	if r := e.call("POST", "/tables/"+e.table+"/columns", map[string]any{"name": "Full name", "config": map[string]any{"type": "formula", "op": "template", "template": "{{First name}} {{Last name}}"}}); r.status != 201 {
+		t.Fatal(r.status, r.text)
+	}
+	if r := e.call("POST", "/tables/"+e.table+"/columns", map[string]any{"name": "Notes", "config": map[string]any{"type": "ai", "prompt": "Notes on {{First name}}"}}); r.status != 201 {
+		t.Fatal(r.status, r.text)
+	}
+	e.call("POST", "/tables/"+e.table+"/automations", map[string]any{"name": "Hot leads to Smartlead", "when": e.hot(), "action": e.smartleadAction()})
+
+	flow := e.call("GET", "/tables/"+e.table+"/flow", nil)
+	expectMatch(t, "flow", flow.obj(), map[string]any{
+		"in": []any{map[string]any{"kind": "webhook", "text": "Rows POSTed to the table's webhook"}},
+		"steps": []any{
+			map[string]any{"column": "Opener", "kind": "ai", "text": `AI, runs on new rows where Score > "70", again weekly`},
+			map[string]any{"column": "Full name", "kind": "formula", "text": "Formula, kept up to date"},
+		},
+		"out": []any{map[string]any{"kind": "automation", "text": `Hot leads to Smartlead: when Score > "70" → Add to Smartlead's Q1 VPs campaign`}},
 	})
 }

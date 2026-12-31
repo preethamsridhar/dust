@@ -110,3 +110,17 @@ export function runLine(a: Pick<Automation, "fired" | "last">, now = Date.now())
   if (!a.last) return rows;
   return `${rows} Last: ${a.last.detail} (${timeAgo(new Date(a.last.at).toISOString(), now)})`;
 }
+
+/** One step of how rows flow through a table, in words. */
+export interface FlowItem {
+  kind: string;
+  column?: string;
+  text: string;
+}
+
+/** How rows reach a table, what fills its columns in on its own, and where rows go from it. */
+export interface TableFlow {
+  in: FlowItem[];
+  steps: FlowItem[];
+  out: FlowItem[];
+}

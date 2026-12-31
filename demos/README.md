@@ -369,7 +369,8 @@ Then Import from CRM reads Pipedrive's people back into a new table, with the cu
 An Inbound leads table went to a Smartlead campaign once. An automation named Hot leads to Smartlead says: when Score
 is over 70, add the row to that campaign. Ada already scored 92, so she's left alone. When Katherine's score is edited
 from 48 to 86, the automation adds her to the campaign within a second, and its log says so. It acts on each row
-once, however often the row changes.
+once, however often the row changes. Above the list, How rows flow shows the table's chain: rows come in, columns
+fill themselves in, and the automation sends them out.
 
 <img alt="The Automations dialog: a new automation named Hot leads to Smartlead, when Score is greater than 70, with Add to a campaign picked and the line Add to Smartlead's Q1 VP outreach campaign, with the fields of this table's last send; after Katherine's score is edited to 86, the automation says Acted on 1 row, and its log shows Adding 1 lead to Smartlead's Q1 VP outreach campaign" src="gifs/automations.gif" width="860">
 

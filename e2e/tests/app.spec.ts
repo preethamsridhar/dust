@@ -2083,6 +2083,9 @@ test("an automation posts a row to a webhook once, when an edit makes it match",
   const item = dialog.getByRole("listitem", { name: "Hot leads to Slack" });
   await expect(item).toContainText("When Score > 70 → Post to hooks.example");
   await expect(item).toContainText("Hasn't acted on a row yet.");
+  const flow = dialog.getByRole("region", { name: "How rows flow" });
+  await expect(flow.getByRole("group", { name: "Rows go out" })).toContainText('Hot leads to Slack: when Score > "70" → Post to hooks.example');
+  await expect(flow.getByRole("group", { name: "Rows come in" })).toContainText("Imports and rows added by hand");
   await dialog.getByRole("button", { name: "Close" }).click();
 
   // Ada already matched, so only Grace goes, once she comes to match.

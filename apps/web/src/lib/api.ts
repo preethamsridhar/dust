@@ -10,7 +10,7 @@ import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 import type { Audience } from "./audience.ts";
 import type { WarehouseRefresh } from "./refresh.ts";
-import type { Automation, AutomationBody, AutomationRun } from "./automations.ts";
+import type { Automation, AutomationBody, AutomationRun, TableFlow } from "./automations.ts";
 
 const TOKEN_KEY = "dust.token";
 
@@ -255,6 +255,7 @@ export const api = {
   clearCrmSync: (id: string) => request<void>("DELETE", `/tables/${id}/crm-sync`),
   runCrmSync: (id: string) => request<CrmSyncInfo>("POST", `/tables/${id}/crm-sync/run`, { from: "dialog" }),
   automations: (id: string) => request<Automation[]>("GET", `/tables/${id}/automations`),
+  flow: (id: string) => request<TableFlow>("GET", `/tables/${id}/flow`),
   createAutomation: (id: string, body: AutomationBody) => request<Automation>("POST", `/tables/${id}/automations`, body),
   setAutomation: (id: string, automationId: string, body: Partial<AutomationBody> & { enabled?: boolean }) =>
     request<Automation>("PATCH", `/tables/${id}/automations/${automationId}`, body),
