@@ -2,9 +2,11 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -130,4 +132,14 @@ func (pc *ProviderContext) Do(req *http.Request) (*http.Response, error) {
 		return pc.Fetch(req)
 	}
 	return noRedirects.Do(req)
+}
+
+// NetErrorText is what went wrong with a request, without the URL: Go's errors quote it whole, and
+// a URL can hold a key, a filled-in secret, or be the secret itself (a Slack webhook).
+func NetErrorText(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err.Error()
+	}
+	return err.Error()
 }

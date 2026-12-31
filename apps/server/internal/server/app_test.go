@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -135,6 +137,8 @@ func (e *appEnv) fetch(req *http.Request) (*http.Response, error) {
 		e.fivetran = append(e.fivetran, rows...)
 		e.fivetranSecrets = append(e.fivetranSecrets, req.Header.Get("X-Dust-Secret"))
 		return textResponse(200, `{"status":"ok"}`), nil
+	case strings.HasPrefix(u, "https://hooks-unreachable.example.com/"):
+		return nil, &url.Error{Op: req.Method, URL: u, Err: errors.New("dial tcp 203.0.113.7:443: connect: connection refused")}
 	case strings.HasPrefix(u, "https://hooks-down.example.com/"):
 		return textResponse(500, "boom"), nil
 	case u == "https://acme.io/":

@@ -663,6 +663,20 @@ func testSignals(t *testing.T) {
 		}
 	})
 
+	t.Run("signals > an unreachable webhook isn't quoted back: its URL is often the secret", func(t *testing.T) {
+		e := newAppEnv(t, "", nil)
+		e.call("PUT", "/settings", map[string]any{"signalWebhook": "https://hooks-unreachable.example.com/services/T000/B000/s3cretpath"})
+		watched(e, nil)
+		e.setWorld(63, false)
+		start := time.Now()
+		nextDay(e)
+		testutil.Within(t, "a day of signals with an unreachable webhook", time.Since(start), testutil.ColdCall)
+		d, _ := path(feed(e, ""), 0, "delivery").(string)
+		if !strings.HasPrefix(d, "failed: ") || strings.Contains(d, "s3cretpath") || !strings.Contains(d, "connection refused") {
+			t.Fatal(d)
+		}
+	})
+
 	t.Run("signals > rejects a webhook that isn't an http(s) URL", func(t *testing.T) {
 		e := newAppEnv(t, "", nil)
 		bad := e.call("PUT", "/settings", map[string]any{"signalWebhook": "ftp://hooks.example.com/x"})

@@ -294,7 +294,7 @@ func httpOnce(ctx context.Context, start, method string, header http.Header, bod
 			if ctx.Err() != nil {
 				return HTTPRunResult{}, &ProviderError{Message: "stopped"}
 			}
-			why := err.Error()
+			why := NetErrorText(err) // the URL has the secrets filled in
 			if tctx.Err() != nil {
 				why = "timed out"
 			}

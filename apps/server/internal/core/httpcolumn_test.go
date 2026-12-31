@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +141,18 @@ func TestHTTPColumn(t *testing.T) {
 		}
 		if !strings.Contains(res.URL, "key=%E2%80%A2%E2%80%A2%E2%80%A2") {
 			t.Fatal(res.URL)
+		}
+	})
+	t.Run("httpColumn > a network failure doesn't echo a secret from the URL into the cell", func(t *testing.T) {
+		rc, _ := httpCtx(nil)
+		rc.Fetch = func(req *http.Request) (*http.Response, error) {
+			return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: errors.New("dial tcp 93.184.215.14:443: connect: connection refused")}
+		}
+		start := time.Now()
+		_, err := RunHTTPRequest(ctx, getCfg("https://api.example.com/x?key={{secret:API_TOKEN}}"), nil, rc)
+		testutil.Within(t, "a refused request", time.Since(start), testutil.ColdCall)
+		if err == nil || strings.Contains(err.Error(), "s3cret-token") || !strings.Contains(err.Error(), "connection refused") {
+			t.Fatalf("%v", err)
 		}
 	})
 	t.Run("runHttpRequest > fails clearly when a secret isn't set", func(t *testing.T) {

@@ -145,7 +145,7 @@ func (h *SignalHub) deliver(target string, s core.SignalItem) string {
 	// A redirect could point anywhere; Do never follows one.
 	res, err := pc.Do(req)
 	if err != nil {
-		return "failed: " + err.Error()
+		return "failed: " + u.Host + ": " + core.NetErrorText(err)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	res.Body.Close()

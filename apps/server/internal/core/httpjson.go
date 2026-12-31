@@ -71,7 +71,8 @@ func GetJSON(ctx context.Context, pc *ProviderContext, r Request, accept ...int)
 	}
 	res, err := pc.Do(req)
 	if err != nil {
-		msg := err.Error()
+		// Some providers take their key in the query string: say only the host and what went wrong.
+		msg := req.URL.Host + ": " + NetErrorText(err)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			msg = "timed out"
 		}

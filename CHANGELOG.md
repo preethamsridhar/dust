@@ -35,6 +35,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A request that failed at the network level quoted its whole URL in the error a cell, signal or HTTP column showed:
+  a key some providers take in the query string (Datagma, NeverBounce), a secret filled into an HTTP column's URL, or a
+  signal webhook URL (a Slack one is itself the secret). Errors now name only the host and what went wrong.
 - Find with G2 dropped companies without a domain without saying so; they are now counted, and the summary says how
   many were left out and why.
 - A Find search that only one source can run (Ocean.io lookalikes, G2 intent) with that source's key missing said to
