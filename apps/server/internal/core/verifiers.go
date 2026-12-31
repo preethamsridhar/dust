@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"math"
 	"net/url"
 	"strings"
 )
@@ -170,6 +171,60 @@ func (bouncerProvider) Run(ctx context.Context, _ string, in map[string]string, 
 		return ProviderResult{}, err
 	}
 	st, confidence := bouncerStatus(r.Body)
+	if st == "" {
+		return ProviderResult{Fields: map[string]string{}}, nil
+	}
+	return ProviderResult{Fields: fields("status", st), Confidence: fp64(confidence), Credits: 1}, nil
+}
+
+// ---------------------------------------------------------------- Kickbox
+
+type kickboxProvider struct{}
+
+func (kickboxProvider) Info() ProviderInfo {
+	return ProviderInfo{ID: "kickbox", Name: "Kickbox", Description: "Email verification: deliverable, undeliverable, accept-all and disposable, with Kickbox's Sendex quality score. Unknown results are left for the next verifier.",
+		KeyEnv: "KICKBOX_API_KEY", SignupURL: "https://app.kickbox.com/", Recipes: []string{"verify_email"}}
+}
+
+// kickboxStatus is Kickbox's answer in the words the other verifiers use, with how sure it is.
+func kickboxStatus(b *JNode) (string, float64) {
+	if ok, set := jbool(b.Get("success")); set && !ok {
+		return "", 0
+	}
+	yes := func(k string) bool { v, _ := jbool(b.Get(k)); return v }
+	switch strings.ToLower(jstr(b.Get("result"))) {
+	case "deliverable":
+		// Sendex: Kickbox's quality score, 0 to 1.
+		if s := jfloat(b.Get("sendex")); s != nil && *s > 0 {
+			return "valid", math.Round(*s * 100)
+		}
+		return "valid", 95
+	case "undeliverable":
+		return "invalid", 95
+	case "risky":
+		switch {
+		case yes("disposable"):
+			return "disposable", 90
+		case yes("accept_all"):
+			return "accept_all", 45
+		}
+		return "risky", 50
+	}
+	return "", 0
+}
+
+func (kickboxProvider) Run(ctx context.Context, _ string, in map[string]string, pc *ProviderContext) (ProviderResult, error) {
+	key, err := RequireKey(pc, "kickbox")
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	// timeout: how long Kickbox keeps trying, in milliseconds (6000 by default).
+	q := url.Values{"email": {in["email"]}, "timeout": {"10000"}}
+	r, err := GetJSON(ctx, pc, Request{URL: "https://api.kickbox.com/v2/verify?" + q.Encode(), Header: map[string]string{"Authorization": "token " + key}})
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	st, confidence := kickboxStatus(r.Body)
 	if st == "" {
 		return ProviderResult{Fields: map[string]string{}}, nil
 	}

@@ -527,6 +527,15 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const [status, reason] = email.endsWith("@acme.example") ? ["deliverable", "accepted_email"] : email.endsWith("@globex.example") ? ["risky", "low_deliverability"] : ["unknown", "timeout"];
       return json(res, 200, { email, status, reason, domain: { name: email.split("@")[1], acceptAll: email.endsWith("@globex.example") ? "yes" : "no", disposable: "no", free: "no" }, score: status === "deliverable" ? 97 : undefined, toxicity: 0 });
     }
+    case "/api.kickbox.com/v2/verify": {
+      // Kickbox: deliverable at acme, a disposable domain at globex, unknown elsewhere.
+      if (req.headers.authorization !== "token kb-e2e" && req.headers.authorization !== "token demo") return json(res, 403, { success: false, message: "Invalid API key" });
+      const email = q.get("email") ?? "";
+      const [result, reason] = email.endsWith("@acme.example") ? ["deliverable", "accepted_email"] : email.endsWith("@globex.example") ? ["risky", "low_quality"] : ["unknown", "no_connect"];
+      const [user, domain] = email.split("@");
+      res.setHeader("X-Kickbox-Balance", "4999");
+      return json(res, 200, { result, reason, role: false, free: false, disposable: email.endsWith("@globex.example"), accept_all: false, did_you_mean: null, sendex: result === "deliverable" ? 0.93 : 0.2, email, user, domain, success: true, message: null });
+    }
     case "/api.hunter.io/v2/email-verifier": {
       const email = q.get("email") ?? "";
       return json(res, 200, { data: { status: email.includes("globex") ? "invalid" : "valid", score: email.includes("globex") ? 10 : 92 } });

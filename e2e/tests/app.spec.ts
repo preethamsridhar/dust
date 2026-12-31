@@ -2443,6 +2443,32 @@ test("verify emails with Bouncer: its score is the confidence, and a catch-all i
   }
 });
 
+test("verify emails with Kickbox: its Sendex score is the confidence, and a disposable address is flagged", async ({ page }) => {
+  // Kickbox here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { kickbox: "kb-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Kickbox", ["First name,Email", "Ada,ada@acme.example", "Hedy,hedy@globex.example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Email check");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+    await dialog.getByLabel("Show in this column").selectOption("status");
+    await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+    await dialog.getByLabel("Use MX check").uncheck();
+    await expect(dialog.getByLabel("Use Kickbox")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 2)).toHaveText("valid");
+    expect(Date.now() - started, "save -> first verified cell on screen").toBeLessThan(3000);
+    await expect(cell(page, 2, 2)).toHaveText("disposable");
+    await cell(page, 1, 2).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("Kickbox").first()).toBeVisible();
+    await expect(panel).toContainText("confidence 93");
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { kickbox: null } } });
+  }
+});
+
 test("Enrow finds the work emails Hunter missed: it starts a search, then polls for the answer", async ({ page }) => {
   // Enrow here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { hunter: "hunter-e2e", enrow: "en_e2e" } } })).ok()).toBe(true);

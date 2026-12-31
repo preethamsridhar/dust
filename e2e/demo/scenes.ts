@@ -378,6 +378,48 @@ const neverbounceScene: Scene = {
   },
 };
 
+
+const kickboxScene: Scene = {
+  name: "kickbox",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { kickbox: "demo" } });
+    try {
+      const table = await importTable("Kickbox checks", [
+        ["First name", "Email"],
+        ["Ada", "ada@acme.example"],
+        ["Hedy", "hedy@globex.example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Kickbox checks" })).toBeVisible();
+      await caption(page, "Kickbox joins the email verification waterfall, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Email check");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+      await dialog.getByLabel("Show in this column").selectOption("status");
+      await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+      // .example domains have no mail server, so the demo leaves the MX check out, and shows Kickbox on its own.
+      await dialog.getByLabel("Use MX check").uncheck();
+      await dialog.getByLabel("Use ZeroBounce").uncheck();
+      await moveTo(page, dialog.getByLabel("Use Kickbox"));
+      await pause(page, 1600);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 2)).toHaveText("valid");
+      await expect(cell(page, 2, 2)).toHaveText("disposable");
+      await caption(page, "Kickbox's Sendex score becomes the confidence; a disposable address is flagged");
+      await click(page, cell(page, 1, 2));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel).toContainText("confidence 93");
+      await pause(page, 3200);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+      await pause(page, 800);
+    } finally {
+      await api("PUT", "/settings", { keys: { kickbox: null } });
+    }
+  },
+};
+
 const bouncerScene: Scene = {
   name: "bouncer",
   async play(page) {
@@ -2311,6 +2353,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, kickboxScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
 
 

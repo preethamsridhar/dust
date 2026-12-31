@@ -136,6 +136,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Kickbox email verification in the waterfall, after Bouncer: deliverable, undeliverable, accept-all and disposable,
+  with its Sendex score as the confidence.
 - Send to Fivetran: every row of a table goes to a Fivetran Webhooks connection, which loads it into its warehouse.
   Remembers the URL and secret header per table (the secret stays on the server); `dust export-fivetran` too.
 - Find with G2 buyer intent: the companies researching your product, its category or its competitors on G2, highest

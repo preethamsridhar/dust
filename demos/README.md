@@ -72,6 +72,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 46 | [Find by buying signals](#46-find-by-buying-signals) | ✅ Recorded |
 | 47 | [Buyer intent from G2](#47-buyer-intent-from-g2) | ✅ Recorded |
 | 48 | [Send to Fivetran](#48-send-to-fivetran) | ✅ Recorded |
+| 49 | [Kickbox email verification](#49-kickbox-email-verification) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -547,3 +548,12 @@ from a terminal, to the remembered connection with the same secret.
 <img alt="Send to Fivetran with a webhook URL and a secret header; the stand-in shows the five rows it got; then dust export-fivetran sends again from a terminal" src="gifs/fivetran.gif" width="860">
 
 [Full-quality video](videos/fivetran.webm)
+
+## 49. Kickbox email verification
+
+An *Email check* column with Kickbox on its own (MX check off, since .example domains have no mail server): Ada at
+acme.example is valid with confidence 93, Kickbox's Sendex score; Hedy at globex.example is flagged disposable.
+
+<img alt="An Email check column verified by Kickbox: valid for Ada, disposable for Hedy" src="gifs/kickbox.gif" width="860">
+
+[Full-quality video](videos/kickbox.webm)
