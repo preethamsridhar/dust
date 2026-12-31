@@ -37,6 +37,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The README said Dust is backed up by copying one file. While it runs, recent changes are in `dust.db-wal`, so a
+  copy of `dust.db` alone can be broken; it now says to stop Dust first or use `sqlite3 .backup`.
 - Sign-in remembered each wrong password's email until that email was tried again, so made-up emails, tried once
   each, piled up in memory for as long as Dust ran. Past 10,000 emails, those whose 15-minute window has passed are
   dropped.

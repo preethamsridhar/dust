@@ -644,7 +644,7 @@ which table or person, never cell values, prompts or keys, and keeps the latest 
 | 🛡️ **Safe by default** | Listens on localhost only. Optional access token. The website reader refuses private networks and cloud-metadata addresses on every redirect. |
 | 👁️ **Saved views** | Save a search, filters, sort and hidden columns under a name; the whole team sees it in the **Views** menu, and its link opens the table that way. |
 | 🌙 **Light or dark** | Light, Dark or System from the header; the left menu folds into an icon rail (Ctrl+B) when you want the width. |
-| 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up by copying one file. |
+| 📦 **One container** | One bundled server file plus a static UI. No Postgres, no Redis, no queue. Back up one file (see Backups below). |
 
 ## How the waterfall works
 
@@ -875,7 +875,9 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
-**Backups:** stop the container, or run `sqlite3 dust.db ".backup copy.db"`, and copy the file.
+**Backups:** everything is in one SQLite file, but while Dust runs, recent changes sit beside it in `dust.db-wal`,
+so copying `dust.db` alone can give a broken copy. Either stop Dust (`docker compose stop`) and copy `dust.db`, or
+run `sqlite3 dust.db ".backup copy.db"`, which makes a consistent copy while it runs.
 
 ## Providers
 
