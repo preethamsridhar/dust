@@ -1,4 +1,4 @@
-/** Keeping a table and a HubSpot or Salesforce object in step on a schedule. */
+/** Keeping a table and a HubSpot, Salesforce or Pipedrive object in step on a schedule. */
 import type { Column } from "@dust/core";
 import type { CrmId, CrmObjectName } from "./api.ts";
 import { CRM_SPECS } from "./crm.ts";

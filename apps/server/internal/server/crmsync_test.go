@@ -132,7 +132,7 @@ func TestCrmSync(t *testing.T) {
 		}{
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily"}, "Pick pull, push or both."},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "monthly", "pull": true}, "every must be hourly, daily or weekly"},
-			{map[string]any{"crm": "pipedrive", "object": "contacts", "every": "daily", "pull": true}, "unknown CRM pipedrive (hubspot or salesforce)"},
+			{map[string]any{"crm": "zoho", "object": "contacts", "every": "daily", "pull": true}, "unknown CRM zoho (hubspot, salesforce or pipedrive)"},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "pull": true}, "Pull needs a HubSpot contact ID column: import the table from HubSpot, or turn pull off."},
 			{map[string]any{"crm": "hubspot", "object": "contacts", "every": "daily", "push": true}, "Push needs a saved column mapping: push to HubSpot contacts once first."},
 		}
@@ -265,11 +265,12 @@ func TestCrmSyncSalesforceAndImportedFields(t *testing.T) {
 				olderThan("2026-12-30T08:59:00Z", table),         // a minute before: may have been missed while the import paged
 				olderThan("2026-12-30T08:00:00Z", table),         // an hour before: the import chose to leave it out
 				olderThan("2026-12-30T08:00:00.000+0000", table), // Salesforce's format
+				olderThan("2026-12-30 08:00:00", table),          // Pipedrive's older format, in UTC
 				olderThan("", table),                             // no date: counts as new
 			}
 		})
 		testutil.Within(t, "olderThan", took, time.Millisecond)
-		sameJSON(t, "older", got, []bool{false, true, true, false})
+		sameJSON(t, "older", got, []bool{false, true, true, true, false})
 	})
 
 	t.Run("pull fills each column from the field the import put there, even when labels are shared", func(t *testing.T) {

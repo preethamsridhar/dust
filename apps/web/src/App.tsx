@@ -14,7 +14,7 @@ import { DedupeDialog } from "./components/DedupeDialog.tsx";
 import { FindDialog } from "./components/FindDialog.tsx";
 import { ImportCrmDialog } from "./components/ImportCrmDialog.tsx";
 import { formatCredits, runToast } from "./lib/credits.ts";
-import { pushProgress } from "./lib/crm.ts";
+import { CRM_SPECS, pushProgress } from "./lib/crm.ts";
 import { Grid, type GridActions } from "./components/Grid.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { SignalsDialog } from "./components/SignalsDialog.tsx";
@@ -296,7 +296,7 @@ export function App() {
           continue;
         }
         if (e.type === "push" && e.push.status !== "running") {
-          toastRef.current(`${e.push.crm === "salesforce" ? "Salesforce" : "HubSpot"} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
+          toastRef.current(`${CRM_SPECS[e.push.crm].name} push: ${pushProgress(e.push)}`, e.push.status === "failed" ? "error" : undefined);
           continue;
         }
         // A scheduled sync says what it did; one run from the dialog shows there.
@@ -606,6 +606,7 @@ export function App() {
                       ? [
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
+                    { label: "Push to Pipedrive", icon: Send, onSelect: () => setCrmOpen("pipedrive") },
                     { label: "Keep in sync with a CRM", icon: RefreshCw, onSelect: () => setSyncOpen(true) },
                     { label: "Add to a campaign", icon: Megaphone, onSelect: () => setSendOpen(true) },
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },

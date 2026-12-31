@@ -55,7 +55,7 @@ tables in and out of Google Sheets; import_from_postgres, import_from_bigquery, 
 scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
 to a Smartlead, Instantly, Lemlist, Reply.io or Apollo campaign, matched by email, or a HeyReach
 LinkedIn campaign, matched by LinkedIn profile. sync_with_crm keeps a table and a
-HubSpot or Salesforce object in step on a schedule.
+HubSpot, Salesforce or Pipedrive object in step on a schedule.
 
 Running enrichment, AI or HTTP columns, and find_prospects, call outside services and can spend the
 user's provider credits: check with the user before running a column on many rows or searching.
@@ -400,10 +400,10 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids"},
 		"wait_seconds": {"type": "number", "minimum": 0, "maximum": 300, "default": 60}`, m.sendToCampaign)
 	addCtx("sync_with_crm", "Keep a table and a CRM in step",
-		"Sets up, changes, runs or turns off a table's scheduled sync with HubSpot or Salesforce. pull reads the CRM's records into the table, matched by its record ID column (tables imported from the CRM have one): new records become rows, so auto-run columns enrich them, and changed values are updated; a blank never clears a cell. push sends the table to the CRM with the column mapping saved by the table's last push, which overwrites the CRM's values for those fields: confirm with the user first. every is hourly, daily or weekly, or off to stop syncing. run_now runs the sync straight away and returns what it did. With only table, returns the current sync (or that there is none).",
+		"Sets up, changes, runs or turns off a table's scheduled sync with HubSpot, Salesforce or Pipedrive. pull reads the CRM's records into the table, matched by its record ID column (tables imported from the CRM have one): new records become rows, so auto-run columns enrich them, and changed values are updated; a blank never clears a cell. push sends the table to the CRM with the column mapping saved by the table's last push, which overwrites the CRM's values for those fields: confirm with the user first. every is hourly, daily or weekly, or off to stop syncing. run_now runs the sync straight away and returns what it did. With only table, returns the current sync (or that there is none).",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
-		tableProp+`, "crm": {"type": "string", "enum": ["hubspot", "salesforce"]},
-		"object": {"type": "string", "description": "contacts or companies (HubSpot); leads, contacts or accounts (Salesforce)"},
+		tableProp+`, "crm": {"type": "string", "enum": `+jsonList(CrmIDs)+`},
+		"object": {"type": "string", "description": "contacts or companies (HubSpot); leads, contacts or accounts (Salesforce); persons or organizations (Pipedrive)"},
 		"every": {"type": "string", "enum": ["hourly", "daily", "weekly", "off"]},
 		"pull": {"type": "boolean"}, "push": {"type": "boolean"},
 		"run_now": {"type": "boolean", "description": "Run the sync now (after any change) and report what it did"}`, m.syncWithCrm)
@@ -1548,6 +1548,12 @@ func (m *mcpTools) addSavedColumn(a args, _ *core.JNode) (any, error) {
 		return nil, mcpErr(err)
 	}
 	return map[string]any{"table": t.Name, "column": col.Name, "id": col.ID, "kind": string(col.Type)}, nil
+}
+
+// jsonList is a list of strings as a JSON array, for the tools' schemas.
+func jsonList(l []string) string {
+	b, _ := json.Marshal(l)
+	return string(b)
 }
 
 // sendingToolEnum is every sending tool's id as a JSON array, for the tools' schemas.

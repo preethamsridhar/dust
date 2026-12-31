@@ -170,6 +170,11 @@ func (s *Settings) SecretNames() []string {
 	return names
 }
 
+// PipedriveToken is the Pipedrive API token. Settings wins over PIPEDRIVE_API_TOKEN.
+func (s *Settings) PipedriveToken() string {
+	return first(s.store.GetSetting("key:pipedrive"), s.env["PIPEDRIVE_API_TOKEN"])
+}
+
 // CrmToken is the HubSpot service key. Settings wins over HUBSPOT_ACCESS_TOKEN.
 func (s *Settings) CrmToken() string {
 	return first(s.store.GetSetting("key:hubspot"), s.env["HUBSPOT_ACCESS_TOKEN"])
@@ -262,6 +267,11 @@ func (s *Settings) Describe() map[string]any {
 				"domain":       orNil(first(s.store.GetSetting("salesforce_domain"), s.env["SALESFORCE_DOMAIN"])),
 				"clientId":     orNil(first(s.store.GetSetting("salesforce_client_id"), s.env["SALESFORCE_CLIENT_ID"])),
 				"secretSource": s.source("salesforce", "SALESFORCE_CLIENT_SECRET"),
+			},
+			{
+				"id": "pipedrive", "name": "Pipedrive", "description": "Push rows as people or organizations.", "keyEnv": "PIPEDRIVE_API_TOKEN",
+				"signupUrl": "https://support.pipedrive.com/en/article/how-can-i-find-my-personal-api-key",
+				"keySource": s.source("pipedrive", "PIPEDRIVE_API_TOKEN"),
 			},
 		},
 		"sending":             s.describeSending(),
@@ -394,7 +404,7 @@ func (s *Settings) Update(p SettingsPatch) error {
 			return err
 		}
 	}
-	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "postgres": true, "google": true, "snowflake": true, "snowflake_key": true, "databricks": true, "databricks_token": true}
+	allowed := map[string]bool{"anthropic": true, "hubspot": true, "salesforce": true, "pipedrive": true, "postgres": true, "google": true, "snowflake": true, "snowflake_key": true, "databricks": true, "databricks_token": true}
 	for _, t := range sending.Tools {
 		allowed[t.ID] = true
 	}

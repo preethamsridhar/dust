@@ -1,6 +1,6 @@
 package server
 
-// CRM sync keeps a table and a HubSpot or Salesforce object in step on a schedule. Pull reads the
+// CRM sync keeps a table and a HubSpot, Salesforce or Pipedrive object in step on a schedule. Pull reads the
 // CRM's records into the table (matched by the CRM's record ID column, which an import adds): new
 // records become rows, so auto-run columns enrich them, and changed values are updated. Push
 // sends the table to the CRM with the mapping saved by the last push, like Push does by hand.
@@ -127,7 +127,7 @@ func (s *CrmSyncer) Set(tableID string, c CrmSync) (CrmSync, error) {
 		return CrmSync{}, httpErr(404, "table not found")
 	}
 	if !slices.Contains(CrmIDs, c.CRM) {
-		return CrmSync{}, httpErr(400, "unknown CRM %s (hubspot or salesforce)", c.CRM)
+		return CrmSync{}, httpErr(400, "unknown CRM %s (hubspot, salesforce or pipedrive)", c.CRM)
 	}
 	if err := s.CRM.Resolve(c.CRM, c.Object); err != nil {
 		return CrmSync{}, err
@@ -416,7 +416,7 @@ func (s *CrmSyncer) pull(ctx context.Context, tableID string, c CrmSync) (added,
 const importMargin = 15 * time.Minute
 
 // olderThan says whether a CRM creation time is well before a table was made (t); "" or unreadable
-// is not. HubSpot gives RFC 3339; Salesforce "2026-01-01T00:00:00.000+0000".
+// is not. HubSpot and Pipedrive give RFC 3339; Salesforce "2026-01-01T00:00:00.000+0000".
 func olderThan(createdAt string, t time.Time) bool {
 	if t.IsZero() {
 		return false
@@ -424,7 +424,9 @@ func olderThan(createdAt string, t time.Time) bool {
 	at, err := time.Parse(time.RFC3339, createdAt)
 	if err != nil {
 		if at, err = time.Parse("2006-01-02T15:04:05.000-0700", createdAt); err != nil {
-			return false
+			if at, err = time.Parse(time.DateTime, createdAt); err != nil { // Pipedrive's older format, in UTC
+				return false
+			}
 		}
 	}
 	return at.Before(t.Add(-importMargin))
@@ -494,7 +496,7 @@ func upstreamText(name string, err error) error {
 
 // syncSummary says what a run did, in a sentence.
 func syncSummary(p *CrmPusher, c CrmSync, r CrmSyncRun) string {
-	name := map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce"}[c.CRM]
+	name := map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive"}[c.CRM]
 	what := name + " " + c.Object
 	if r.Status == "failed" {
 		return fmt.Sprintf("The sync with %s failed: %s.", what, strings.TrimSuffix(r.Error, "."))

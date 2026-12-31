@@ -23,6 +23,7 @@ type crmEnv struct {
 	store   *store.Store
 	hubspot *fakeHubspot
 	sf      *fakeSalesforce
+	pd      *fakePipedrive
 	crm     *CrmPusher
 	bus     *EventBus
 	evMu    sync.Mutex
@@ -49,8 +50,8 @@ func newCrmEnv(t *testing.T, env map[string]string) *crmEnv {
 	s := memStore(t)
 	settings := NewSettings(s, env)
 	bus := NewEventBus()
-	e := &crmEnv{t: t, store: s, hubspot: newFakeHubspot(hubspotToken), sf: newFakeSalesforce(), bus: bus, now: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)}
-	fetch := fakeFetch(map[string]http.Handler{"https://api.hubapi.com/": e.hubspot, "https://acme.my.salesforce.com/": e.sf})
+	e := &crmEnv{t: t, store: s, hubspot: newFakeHubspot(hubspotToken), sf: newFakeSalesforce(), pd: &fakePipedrive{}, bus: bus, now: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)}
+	fetch := fakeFetch(map[string]http.Handler{"https://api.hubapi.com/": e.hubspot, "https://acme.my.salesforce.com/": e.sf, "https://api.pipedrive.com/": e.pd})
 	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fetch})
 	e.crm = &CrmPusher{Store: s, Settings: settings, Bus: bus, Fetch: fetch, Sleep: func(context.Context, time.Duration) error { return nil }}
 	t.Cleanup(e.crm.Wait)
@@ -136,6 +137,7 @@ func TestCrm(t *testing.T) {
 		expectMatch(t, "crm", path(e.call("GET", "/settings", nil).json, "crm"), []any{
 			map[string]any{"id": "hubspot", "name": "HubSpot", "keyEnv": "HUBSPOT_ACCESS_TOKEN", "keySource": nil},
 			map[string]any{"id": "salesforce", "name": "Salesforce", "keySource": nil},
+			map[string]any{"id": "pipedrive", "name": "Pipedrive", "keyEnv": "PIPEDRIVE_API_TOKEN", "keySource": nil},
 		})
 		start := time.Now()
 		saved := e.call("PUT", "/settings", map[string]any{"keys": map[string]any{"hubspot": "pat-na1-saved"}})

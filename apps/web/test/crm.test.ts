@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { importDefaults, importTableName, parseImportLimit, pushProgress, suggestMapping } from "../src/lib/crm.ts";
+import { CRM_SPECS, WRITE_BACK, importDefaults, importTableName, parseImportLimit, pushProgress, suggestMapping } from "../src/lib/crm.ts";
 
 const P = (...names: string[]) => names.map((n) => ({ name: n, label: n, type: "string" }));
 const contactProps = [
@@ -118,5 +118,34 @@ describe("importing from a CRM", () => {
     const { value, ms } = await fastest(() => importDefaults("hubspot", "contacts", many));
     expect(value).toHaveLength(4);
     expect(ms).toBeLessThan(5);
+  });
+});
+
+describe("Pipedrive", () => {
+  it("guesses person fields from column names, keeps written-back IDs out, and names imports", async () => {
+    const custom = "a".repeat(40);
+    const props = [...P("name", "first_name", "last_name", "email", "phone"), { name: custom, label: "Job title", type: "varchar" }];
+    const cols = [
+      { id: "c1", name: "Work email" },
+      { id: "c2", name: "First name" },
+      { id: "c3", name: "Surname" },
+      { id: "c4", name: "Job title" },
+      { id: "c5", name: "Pipedrive person ID" },
+    ];
+    const { value, ms } = await fastest(() => [
+      suggestMapping(cols, "persons", props, "pipedrive"),
+      WRITE_BACK.test("Pipedrive organization ID"),
+      importTableName("pipedrive", "organizations"),
+      importDefaults("pipedrive", "persons", props),
+      CRM_SPECS.pipedrive.objects.map((o) => `${o.value}:${o.key}`),
+    ]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { c1: "email", c2: "first_name", c3: "last_name", c4: custom },
+      true,
+      "Pipedrive organizations",
+      ["name", "email", "phone"],
+      ["persons:email", "organizations:name"],
+    ]);
   });
 });

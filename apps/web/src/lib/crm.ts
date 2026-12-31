@@ -29,6 +29,14 @@ export const CRM_SPECS: Record<
       { value: "accounts", label: "Accounts", key: "Website", keyLabel: "Website", hint: "Matched by website domain: existing accounts are updated, new ones created.", idColumn: "Salesforce account ID" },
     ],
   },
+  pipedrive: {
+    name: "Pipedrive",
+    fieldWord: "field",
+    objects: [
+      { value: "persons", label: "People", key: "email", keyLabel: "Email", hint: "Matched by email: existing people are updated (their emails and phones are left as they are), new ones created.", idColumn: "Pipedrive person ID" },
+      { value: "organizations", label: "Organizations", key: "name", keyLabel: "Name", hint: "Matched by exact name: existing organizations are updated, new ones created.", idColumn: "Pipedrive organization ID" },
+    ],
+  },
 };
 
 const PERSON_SF = {
@@ -100,10 +108,25 @@ const SYNONYMS: Record<CrmId, Partial<Record<CrmObjectName, Record<string, strin
       BillingCountry: ["country"],
     },
   },
+  pipedrive: {
+    persons: {
+      email: ["email", "workemail", "emailaddress", "businessemail", "email1"],
+      first_name: ["firstname", "givenname", "first"],
+      last_name: ["lastname", "surname", "familyname", "last"],
+      name: ["name", "fullname", "contactname", "person"],
+      phone: ["phone", "phonenumber", "directphone", "workphone", "mobile"],
+    },
+    organizations: {
+      name: ["company", "companyname", "name", "organization", "organisation", "account"],
+      website: ["companywebsite", "website", "url", "domain", "companydomain"],
+      linkedin: ["linkedin", "companylinkedin", "linkedinurl", "linkedinpage"],
+      address: ["address", "headquarters", "hq", "location"],
+    },
+  },
 };
 
 /** Dust writes record IDs back into these; pushing them would be circular. */
-export const WRITE_BACK = /^(hubspot (contact|company)|salesforce (lead|contact|account)) id/i;
+export const WRITE_BACK = /^(hubspot (contact|company)|salesforce (lead|contact|account)|pipedrive (person|organization)) id/i;
 
 /** A best guess at which CRM field each column fills; each field is used once. */
 export function suggestMapping(
@@ -158,6 +181,10 @@ export const IMPORT_DEFAULTS: Record<CrmId, Partial<Record<CrmObjectName, string
     leads: ["FirstName", "LastName", "Email", "Company", "Title", "Website", "Phone"],
     contacts: ["FirstName", "LastName", "Email", "Title", "Phone"],
     accounts: ["Name", "Website", "Industry", "NumberOfEmployees", "BillingCity", "BillingCountry"],
+  },
+  pipedrive: {
+    persons: ["name", "email", "phone"],
+    organizations: ["name", "website", "address"],
   },
 };
 

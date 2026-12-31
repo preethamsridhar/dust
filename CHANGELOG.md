@@ -117,6 +117,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Pipedrive.** Send -> Push to Pipedrive writes a table's rows as people (matched by exact email) or organizations
+  (by exact name) with a personal API token, writing each person's ID back; Import from CRM reads them into a new
+  table, and Keep in sync, `dust sync --crm pipedrive` and the MCP tool `sync_with_crm` work with it too.
 - **Salesloft cadences.** Send -> Add to a campaign (and `dust send --tool salesloft`, and the MCP tool
   `send_to_campaign`) adds a table's people to a Salesloft cadence with an API key: each is found by email or created
   as a person (never overwritten), then added; someone already on it counts as already there.

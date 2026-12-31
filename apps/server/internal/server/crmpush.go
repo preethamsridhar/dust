@@ -1,6 +1,6 @@
 package server
 
-// Pushes table rows to a CRM (HubSpot or Salesforce) in the background, one push per table
+// Pushes table rows to a CRM (HubSpot, Salesforce or Pipedrive) in the background, one push per table
 // at a time. Progress goes out as "push" events on the table's event stream and is saved, so
 // the UI can show it and a later push knows which CRM record each row went to.
 
@@ -29,7 +29,7 @@ const (
 )
 
 // CrmIDs are the CRMs a push can go to.
-var CrmIDs = []string{"hubspot", "salesforce"}
+var CrmIDs = []string{"hubspot", "salesforce", "pipedrive"}
 
 // PushRequest is what a push is started with.
 type PushRequest struct {
@@ -67,7 +67,9 @@ type CrmPusher struct {
 	BaseURL string
 	// SalesforceURL is a stand-in Salesforce for tests (DUST_SALESFORCE_API_URL); replaces the My Domain URL.
 	SalesforceURL string
-	Sleep         func(ctx context.Context, d time.Duration) error
+	// PipedriveURL is a stand-in Pipedrive for tests (DUST_PIPEDRIVE_API_URL), in place of its API v2.
+	PipedriveURL string
+	Sleep        func(ctx context.Context, d time.Duration) error
 
 	mu         sync.Mutex
 	running    map[string]bool
@@ -114,6 +116,33 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 				"companies": {"name", "domain", "industry", "numberofemployees", "city", "country"},
 			},
 			account: fingerprint("hubspot", token),
+		}, nil
+	}
+	if id == "pipedrive" {
+		token := p.Settings.PipedriveToken()
+		if token == "" {
+			return nil, httpErr(400, "Add a Pipedrive API token in Settings first.")
+		}
+		c := &crm.Context{ProviderContext: base, Token: token, BaseURL: p.PipedriveURL}
+		return &crmKind{
+			name:     "Pipedrive",
+			key:      map[string][2]string{"persons": {"email", "Email"}, "organizations": {"name", "Name"}},
+			idColumn: map[string]string{"persons": "Pipedrive person ID", "organizations": "Pipedrive organization ID"},
+			fields: func(ctx context.Context, object string) ([]crm.Property, error) {
+				return crm.PipedriveFields(ctx, c, object)
+			},
+			value: func(f crm.Property, raw string) (any, bool) { return crm.ToPipedriveValue(f.Type, raw) },
+			push: func(ctx context.Context, object string, records []crm.Record, _ []crm.Property, onProgress func(int)) ([]crm.Outcome, error) {
+				return crm.PipedrivePush(ctx, c, object, records, onProgress)
+			},
+			list: func(ctx context.Context, object string, fields []string, limit int) ([]crm.Pulled, error) {
+				return crm.PipedriveList(ctx, c, object, fields, limit)
+			},
+			defaults: map[string][]string{
+				"persons":       {"name", "email", "phone"},
+				"organizations": {"name", "website", "address"},
+			},
+			account: fingerprint("pipedrive", token),
 		}, nil
 	}
 	creds := p.Settings.SalesforceCredentials()
@@ -169,11 +198,13 @@ func (p *CrmPusher) kind(id string) (*crmKind, error) {
 // Resolve checks the CRM and object from a URL.
 func (p *CrmPusher) Resolve(id, object string) error {
 	if !slices.Contains(CrmIDs, id) {
-		return httpErr(400, "CRM must be hubspot or salesforce")
+		return httpErr(400, "CRM must be hubspot, salesforce or pipedrive")
 	}
 	objects := crm.Objects
 	if id == "salesforce" {
 		objects = crm.SalesforceObjects
+	} else if id == "pipedrive" {
+		objects = crm.PipedriveObjects
 	}
 	if !slices.Contains(objects, object) {
 		return httpErr(400, "object must be %s", strings.Join(objects, ", "))

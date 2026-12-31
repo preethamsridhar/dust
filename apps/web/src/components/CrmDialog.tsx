@@ -111,6 +111,17 @@ export function CrmDialog({
               <li>Paste it in Settings, or set HUBSPOT_ACCESS_TOKEN on the server.</li>
             </ol>
           </>
+        ) : crm === "pipedrive" ? (
+          <>
+            <p className="mb-3 text-[13px] text-stone-700">Add a Pipedrive API token first. Dust pushes with your own token, straight from this server to Pipedrive.</p>
+            <ol className="mb-4 list-decimal space-y-1 pl-5 text-[13px] text-stone-600">
+              <li>
+                In Pipedrive, open <b>Personal preferences → API</b> and copy your personal API token.
+              </li>
+              <li>Pushes and imports act as you, so they reach the people and organizations you can see and edit.</li>
+              <li>Paste it in Settings, or set PIPEDRIVE_API_TOKEN on the server.</li>
+            </ol>
+          </>
         ) : (
           <>
             <p className="mb-3 text-[13px] text-stone-700">Connect a Salesforce org first. Dust signs in as an app you create, straight from this server to Salesforce.</p>

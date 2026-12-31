@@ -278,7 +278,7 @@ column finds the new one. Each move is added once. Over MCP, `add_column` takes 
 </tr>
 </table>
 
-### 📤 Import from and push to HubSpot or Salesforce
+### 📤 Import from and push to HubSpot, Salesforce or Pipedrive
 
 **Import from CRM** in the left menu reads HubSpot contacts or companies, or Salesforce leads, contacts or accounts,
 into a new table: pick the fields (the usual ones start ticked) and how many records, up to 10,000. Each row keeps
@@ -303,6 +303,13 @@ accounts. Paste your My Domain URL, the consumer key and the consumer secret in 
 `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID` and `SALESFORCE_CLIENT_SECRET`). Dust only offers the fields that user
 can write, and says which ones Salesforce needs to create a record (a Lead needs Last Name and Company). Converted
 leads are left alone, because Salesforce won't update them.
+
+**Pipedrive:** copy your personal API token (*Personal preferences → API*) into Settings, or set
+`PIPEDRIVE_API_TOKEN`. **Send → Push to Pipedrive** writes **people** (matched by exact email) or **organizations**
+(matched by exact name); new people are created with their email and phone, and an existing person's emails and
+phones are left as Pipedrive has them. Custom fields that take text, numbers or dates are offered by their label.
+Pipedrive has no batch write, so a push makes one request a row; **Import from CRM** reads people or organizations,
+500 a page. Pushes and imports act as you.
 
 <table>
 <tr>
@@ -707,7 +714,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
 | `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
-| `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot or Salesforce (pull, push or both) |
+| `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce or Pipedrive (pull, push or both) |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or
@@ -747,6 +754,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_PUBLIC_URL` | *the request's host* | The URL people reach Dust at, for OAuth redirect URIs (Outreach) when Dust sits behind a proxy. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
 | `SALESFORCE_DOMAIN`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` | *unset* | Salesforce My Domain URL and the External Client App's consumer key and secret, for **Push to Salesforce**. Values saved in Settings take precedence. |
+| `PIPEDRIVE_API_TOKEN` | *unset* | Pipedrive personal API token for **Push to Pipedrive** and imports. A token saved in Settings takes precedence. |
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
@@ -838,6 +846,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Push rows to HubSpot as contacts or companies
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts
+- [x] Push rows to Pipedrive as people or organizations, and import them
 - [x] MCP server, so Claude and coding agents can read and fill tables
 - [x] AI prompt presets and per-cell run history
 - [x] Credits spent per column and per run
@@ -864,7 +873,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Sync rows to a LinkedIn Matched Audience contact list, hashed
 - [x] Sync rows to a Google Ads Customer Match audience, through the Data Manager API
 - [x] Champion tracking: when someone changes jobs, add them at their new company
-- [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
+- [x] Automatic CRM sync: keep a table and a HubSpot, Salesforce or Pipedrive list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table
 - [x] Account agents: AI columns that remember what they found and ask before changing a value
 - [x] Person from hashed email: who is behind an MD5 or SHA-256 email hash (People Data Labs, Apollo)

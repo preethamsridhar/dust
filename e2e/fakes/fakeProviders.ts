@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { databricks } from "./fakeDatabricks.ts";
+import { pipedrive } from "./fakePipedrive.ts";
 
 const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
 
@@ -122,6 +123,7 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   const q = url.searchParams;
   if (idp(req, res, body, url)) return;
   if (databricks(req, res, body, url)) return;
+  if (pipedrive(req, res, body, url)) return;
   const first = (q.get("first_name") ?? "").toLowerCase();
   const domain = (q.get("domain") ?? "").toLowerCase();
   // Outreach: updating a prospect's custom fields.

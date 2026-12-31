@@ -26,7 +26,7 @@ const Usage = `Dust command line. It talks to a running Dust server.
 
   dust tables                              list tables: id, name, rows (tab-separated)
   dust import <file.csv | -> [--name N]    import a CSV into a new table; prints its id
-  dust import-crm <hubspot|salesforce> <object> [--fields a,b] [--limit N] [--name N]
+  dust import-crm <hubspot|salesforce|pipedrive> <object> [--fields a,b] [--limit N] [--name N]
                                            import CRM records into a new table; prints its id
   dust run <table> <column> [--mode empty|all|errors] [--no-wait]
                                            run a column and wait for it to finish
@@ -64,7 +64,7 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust send <table> --campaign C [--tool T] [--field email=Column] [--custom var=Column] [--row id]
                                            add a table's rows as leads to a campaign, by email; lead
                                            fields are guessed from column names unless --field sets them
-  dust sync <table> [--crm hubspot|salesforce --object O --every hourly|daily|weekly --pull --push]
+  dust sync <table> [--crm hubspot|salesforce|pipedrive --object O --every hourly|daily|weekly --pull --push]
             [--now] [--off]           keep a table and a CRM in step on a schedule: pull new and
                                            changed records in, push the table out; shows the sync
                                            with no flags, --now runs it, --off stops it
@@ -406,7 +406,7 @@ func (c *client) importCRM(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	if len(pos) != 2 {
-		return usageError{"usage: dust import-crm <hubspot|salesforce> <object> [--fields a,b] [--limit N] [--name N]"}
+		return usageError{"usage: dust import-crm <hubspot|salesforce|pipedrive> <object> [--fields a,b] [--limit N] [--name N]"}
 	}
 	body := map[string]any{}
 	if *fields != "" {

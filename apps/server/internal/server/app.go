@@ -46,7 +46,7 @@ type AppDeps struct {
 	Sender *SendPusher
 	// Hooks takes rows POSTed to each table's webhook URL; nil turns webhooks off.
 	Hooks *InboundHooks
-	// CRM pushes rows to HubSpot or Salesforce; nil turns CRM push off.
+	// CRM pushes rows to HubSpot, Salesforce or Pipedrive; nil turns CRM push off.
 	CRM *CrmPusher
 	// CrmSync runs scheduled CRM syncs; nil makes one when CRM is set (main passes its own, started).
 	CrmSync *CrmSyncer

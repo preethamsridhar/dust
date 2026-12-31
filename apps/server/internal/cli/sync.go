@@ -23,7 +23,7 @@ type crmSync struct {
 	} `json:"last"`
 }
 
-var crmNames = map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce"}
+var crmNames = map[string]string{"hubspot": "HubSpot", "salesforce": "Salesforce", "pipedrive": "Pipedrive"}
 
 // describe is the sync in a line, and its last run in another.
 func (s crmSync) describe(table string) string {
@@ -45,7 +45,7 @@ func (s crmSync) describe(table string) string {
 func (c *client) sync(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	crmID := fs.String("crm", "", "hubspot or salesforce")
+	crmID := fs.String("crm", "", "hubspot, salesforce or pipedrive")
 	object := fs.String("object", "", "contacts, companies, leads or accounts")
 	every := fs.String("every", "", "hourly, daily or weekly")
 	pull := fs.Bool("pull", false, "read the CRM's new and changed records into the table")

@@ -55,6 +55,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 29 | [Ask Dust: an agent that works in your tables](#29-ask-dust) | ✅ Recorded |
 | 30 | [Team accounts: viewers, editors and admins](#30-team-accounts) | ✅ Recorded |
 | 31 | [Export a table to Databricks through a SQL warehouse, and import back](#31-export-to-databricks) | ✅ Recorded |
+| 32 | [Push to Pipedrive and import back](#32-pipedrive) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -351,3 +352,13 @@ warehouse with source Databricks reads the four rows back into a new table.
 <img alt="Settings with a Databricks connection and access token typed in; Send, Export to Databricks to sales.scored_leads in the main catalog; the stand-in warehouse shows five rows keyed by dust_row_id; a terminal runs dust export-databricks after a title changes and a row is deleted, and the warehouse then shows four rows with the new title; back in the app, Import from a warehouse with source Databricks reads the four rows into a new table" src="gifs/databricks.gif" width="860">
 
 [Full-quality video](videos/databricks.webm)
+
+## 32. Pipedrive
+
+A table of three leads goes to Pipedrive as people: columns are matched by name, and the Job title column finds the
+custom field with that label. The person IDs come back into the table, so pushing again updates the same three people.
+Then Import from CRM reads Pipedrive's people back into a new table, with the custom field ticked.
+
+<img alt="Send, Push to Pipedrive: email, first and last name matched, and Job title matched to a custom field; 3 created, with a Pipedrive person ID column filled in; pushing again says 3 updated; Import from CRM with Pipedrive picked and Job title ticked makes a Pipedrive persons table with names, emails and job titles" src="gifs/pipedrive.gif" width="860">
+
+[Full-quality video](videos/pipedrive.webm)

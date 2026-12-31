@@ -164,6 +164,8 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
       {(meta.crm ?? []).map((c) =>
         c.id === "hubspot"
           ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use a service key (Development → Keys → Service keys).`)
+          : c.id === "pipedrive"
+          ? keyRow(c.id, c.name, c.keySource, c.keyEnv, c.signupUrl, `${c.description} Use your personal API token (Personal preferences → API).`, "API token")
           : keyRow(
               c.id,
               c.name,

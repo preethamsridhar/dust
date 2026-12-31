@@ -574,6 +574,53 @@ test("an outside tool posts signed rows to the table's webhook and they appear l
   await expect(dialog.getByRole("list", { name: "Recent deliveries" })).toContainText("refused: signature doesn't match");
 });
 
+test("push rows to Pipedrive as people, push again to update them, and import them back", async ({ page, request }) => {
+  // Pipedrive here is the providers stand-in (fakes/fakePipedrive.ts); fictional people only.
+  const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}`;
+  expect((await request.put("/api/settings", { data: { keys: { pipedrive: "pd-e2e-token" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Pipedrive leads", "First name,Last name,Email,Job title\nAda,Lovelace,ada@acme.example,CTO\nGrace,Hopper,,Admiral\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Push to Pipedrive" }).click();
+    const dialog = page.getByRole("dialog", { name: "Push to Pipedrive" });
+    // Columns are matched to Pipedrive fields by name, custom fields by their label.
+    await expect(dialog.getByLabel("Pipedrive field for Email")).toHaveValue("email");
+    await expect(dialog.getByLabel("Pipedrive field for First name")).toHaveValue("first_name");
+    await expect(dialog.getByLabel("Pipedrive field for Job title")).toHaveValue("8f3c2a1b9d7e6f5a4c3b2a1d0e9f8a7b6c5d4e3f");
+
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("1 created, 1 skipped");
+    expect(Date.now() - started, "push click -> result on screen").toBeLessThan(3000);
+    await expect(dialog.getByRole("list", { name: "Rows not pushed" })).toContainText("no email");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("columnheader", { name: /Pipedrive person ID/ })).toBeVisible();
+    const persons = (await (await request.get(`${providers}/pipedrive/debug/persons`)).json()) as { first_name?: string; emails: { value: string }[] }[];
+    expect(persons.map((p) => [p.first_name, p.emails[0]!.value])).toEqual([["Ada", "ada@acme.example"]]);
+
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Push to Pipedrive" }).click();
+    await dialog.getByRole("button", { name: "Push all 2 rows" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("1 updated, 1 skipped");
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // And back: Pipedrive's people as a new table.
+    await page.getByRole("button", { name: "Import from CRM" }).click();
+    const imp = page.getByRole("dialog", { name: "Import from a CRM" });
+    await imp.getByLabel("CRM", { exact: true }).selectOption("pipedrive");
+    await expect(imp.getByLabel("Table name")).toHaveValue("Pipedrive persons");
+    await imp.getByRole("checkbox", { name: "Job title" }).check();
+    const asked = Date.now();
+    await imp.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Pipedrive persons" })).toBeVisible();
+    await expect(page.getByRole("grid")).toContainText("ada@acme.example");
+    expect(Date.now() - asked, "import click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByRole("grid")).toContainText("CTO");
+  } finally {
+    await request.put("/api/settings", { data: { keys: { pipedrive: null } } });
+  }
+});
+
 test("push rows to Salesforce as leads, then push again to update them", async ({ page, request }) => {
   // The stand-in Salesforce org from playwright.config.ts; fictional people only.
   const salesforce = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 3}`;

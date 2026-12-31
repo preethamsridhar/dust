@@ -250,9 +250,9 @@ export interface SignalItem {
 export interface CrmPushSummary {
   id: string;
   tableId: string;
-  crm: "hubspot" | "salesforce";
-  /** HubSpot: contacts, companies. Salesforce: leads, contacts, accounts. */
-  object: "contacts" | "companies" | "leads" | "accounts";
+  crm: "hubspot" | "salesforce" | "pipedrive";
+  /** HubSpot: contacts, companies. Salesforce: leads, contacts, accounts. Pipedrive: persons, organizations. */
+  object: "contacts" | "companies" | "leads" | "accounts" | "persons" | "organizations";
   status: "running" | "done" | "failed";
   total: number;
   done: number;
@@ -301,7 +301,7 @@ export type TableEvent =
   | { type: "signal"; signal: SignalItem }
   | { type: "push"; push: CrmPushSummary }
   /** A push to a sending tool's campaign (Smartlead, Instantly, Lemlist): progress and outcome. */
-  | { type: "crm_sync"; crmSync: { crm: "hubspot" | "salesforce"; object: string; last?: { status: "done" | "failed"; added: number; updated: number; pushing?: number; trigger?: "dialog" | "now" | "schedule"; summary: string } } }
+  | { type: "crm_sync"; crmSync: { crm: "hubspot" | "salesforce" | "pipedrive"; object: string; last?: { status: "done" | "failed"; added: number; updated: number; pushing?: number; trigger?: "dialog" | "now" | "schedule"; summary: string } } }
   | { type: "send"; send: { tool: string; toolName: string; status: "running" | "done" | "failed"; sent: number; leads: number; summary: string } }
   | { type: "cell"; rowId: string; columnId: string; cell: Cell }
   /** A column run's progress, with the provider credits it has spent so far. */

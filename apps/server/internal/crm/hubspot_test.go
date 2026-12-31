@@ -54,7 +54,18 @@ func (f *fakeAPI) ctx(base string) *Context {
 				raw, _ := io.ReadAll(req.Body)
 				_ = json.Unmarshal(raw, &body)
 			}
-			f.calls = append(f.calls, call{req.Method, req.URL.Path, req.Header.Get("authorization"), body})
+			// A request without a body hands its query to the handler instead.
+			if body == nil && len(req.URL.Query()) > 0 {
+				body = obj{}
+				for k, v := range req.URL.Query() {
+					body[k] = v[0]
+				}
+			}
+			auth := req.Header.Get("authorization")
+			if tok := req.Header.Get("x-api-token"); tok != "" {
+				auth = "x-api-token " + tok
+			}
+			f.calls = append(f.calls, call{req.Method, req.URL.Path, auth, body})
 			h, ok := f.routes[req.Method+" "+req.URL.Path]
 			a := answer{status: 404, body: obj{"status": "error", "message": "no route"}}
 			if ok {
