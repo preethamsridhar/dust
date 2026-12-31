@@ -476,6 +476,45 @@ const signals: Scene = {
   },
 };
 
+const intentSignals: Scene = {
+  name: "intent-signals",
+  async play(page) {
+    const table = await importTable("Target accounts", [
+      ["Company", "Website"],
+      ["Acme", "acme.example"],
+      ["Globex", "globex.example"],
+      ["Initech", "initech.example"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Target accounts" })).toBeVisible();
+    await caption(page, "Topic intent: which accounts are working on the problem you solve?");
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const dialog = page.getByRole("dialog");
+    await click(page, dialog.getByRole("button", { name: /^Signal/ }));
+    await click(page, dialog.getByRole("listitem").filter({ hasText: "Topic intent" }));
+    await caption(page, "Name the topic; the weekly web search with Claude follows what you type");
+    await type(page, dialog.getByLabel("Topic", { exact: true }), "warehouse automation");
+    await moveTo(page, dialog.getByLabel("Prompt"));
+    await pause(page, 2200);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(cell(page, 1, 2)).toHaveText(/Hiring a Head of Warehouse Automation/);
+    await expect(cell(page, 2, 2)).toHaveText("no result");
+    await caption(page, "Each week it looks again; a new sign fires a signal");
+    await pause(page, 2400);
+
+    await caption(page, "Social mentions: posts about each company on LinkedIn, X, Reddit and forums, daily");
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    await click(page, dialog.getByRole("button", { name: /^Signal/ }));
+    await click(page, dialog.getByRole("listitem").filter({ hasText: "Social mentions" }));
+    await pause(page, 1400);
+    await click(page, dialog.getByRole("button", { name: "Add column" }));
+    await expect(dialog).toBeHidden();
+    await expect(cell(page, 1, 3)).toHaveText(/A Reddit thread/);
+    await pause(page, 3000);
+  },
+};
+
 const runConditions: Scene = {
   name: "run-conditions",
   async play(page) {
@@ -1864,6 +1903,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

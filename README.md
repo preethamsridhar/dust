@@ -262,11 +262,18 @@ API: `POST /api/tables/import/sheets {url, tab?, name?}` and `POST /api/tables/{
 ### 🔔 Signals: know when something changes
 
 Pick a ready-made signal (**job change**, **new title**, **headcount growth**, **new funding round**, **tech stack
-change** or **in the news**) and Dust adds a column that re-checks every row on a schedule. When a value changes
+change**, **in the news**, **social mentions** or **topic intent**) and Dust adds a column that re-checks every row on a schedule. When a value changes
 the way the rule says, the signal shows up in the **Signals** feed, as a live toast, and is POSTed to your webhook
 (a Slack incoming webhook works as is). The first run is the baseline, so you're only told about real changes.
 Any enrichment, AI or HTTP column can have a signal rule: *the value changes*, or *the number goes up or down by at
 least N%*. **Refresh now** in a column's menu runs a check on the spot.
+
+**Social listening and topic intent.** *Social mentions* asks Claude, with web search, every day for the most
+notable post from the last week about each company on LinkedIn, X, Reddit, Hacker News or a forum. *Topic intent*
+asks you for a topic (say, *warehouse automation*) and checks each company every week for signs from the last 30
+days that it is working on it: job posts, blog posts, talks, case studies, or its leaders posting about it. Each
+answer is one line with its source link, and a new one fires the signal. Both are ordinary AI columns, so you can
+edit the prompt.
 
 **Champion tracking.** On a job-change column, set *When they move* to add the person at their new company: when
 the check finds they moved, a new row gets their name, LinkedIn URL, new company and its domain, with the old company
@@ -276,7 +283,7 @@ column finds the new one. Each move is added once. Over MCP, `add_column` takes 
 
 <table>
 <tr>
-<td width="50%"><img alt="Add column dialog showing six ready-made signals: job change, new title, headcount growth, new funding round, tech stack change, in the news" src="docs/images/signal-presets.png"></td>
+<td width="50%"><img alt="Add column dialog showing the ready-made signals: job change, new title, headcount growth, new funding round, tech stack change, in the news (plus social mentions and topic intent)" src="docs/images/signal-presets.png"></td>
 <td width="50%"><img alt="Signals feed listing two changes found by a re-run, each with the person, the column and the old and new value" src="docs/images/signals-feed.png"></td>
 </tr>
 </table>
@@ -879,6 +886,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] LeadMagic: work emails, mobile numbers and email checks in the waterfalls
 - [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
+- [x] Social mentions and topic intent signals (web search with Claude, per company)
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
 - [x] ZeroBounce email verification, first in the Verify email waterfall after the free MX check
 - [x] Push rows to HubSpot as contacts or companies

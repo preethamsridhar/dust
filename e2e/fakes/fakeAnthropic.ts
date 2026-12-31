@@ -98,6 +98,15 @@ export function demoAnswer(prompt: string): { text: string; source?: string; thi
     return { text: level, thinking: `"${title}" is a ${level} title.` };
   }
   if (!c) return null;
+  const topic = /is working on (.+?): job posts/.exec(prompt)?.[1];
+  if (topic) {
+    if (key === "globex") return { text: "Not found", thinking: `No sign in the last 30 days that ${c.name} is working on ${topic}.` };
+    return { text: `Hiring a Head of ${topic.replace(/\b\w/g, (l) => l.toUpperCase())}, posted 9 days ago — https://${key}.example/careers`, source: `https://${key}.example/careers`, thinking: `${c.name}'s careers page lists a role about ${topic}.` };
+  }
+  if (/^Search LinkedIn, X \(Twitter\), Reddit/.test(prompt)) {
+    if (key === "globex") return { text: "Not found", thinking: `No posts about ${c.name} in the last 7 days.` };
+    return { text: `A Reddit thread praising ${c.recent} — https://reddit.example/r/ops/${key}`, source: `https://reddit.example/r/ops/${key}`, thinking: `Searched social sites for ${c.name}: the most discussed post is about ${c.recent}.` };
+  }
   if (/what .* does and who it sells to/i.test(prompt)) return { text: c.does, source, thinking: `${c.name}'s About page and recent news describe its product and customers.` };
   if (/opening line of a cold email to (\w+)/i.test(prompt)) {
     const who = /cold email to (\w+)/i.exec(prompt)![1];

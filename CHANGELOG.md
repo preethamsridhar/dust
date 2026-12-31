@@ -123,6 +123,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Social mentions and topic intent signals.** Two more ready-made signals, both a web search with Claude per
+  company: *Social mentions* (daily) finds the most notable recent post about it on LinkedIn, X, Reddit, Hacker News
+  or a forum; *Topic intent* (weekly) asks you for a topic and looks for signs the company is working on it, such
+  as job posts, blog posts and talks. A new answer fires the signal.
 - **Find people or companies with Prospeo.** A third source for building a list, with your own Prospeo key: people
   or companies by title, keywords, location, headcount and domain, 1 credit per page of up to 25 (pages seen again
   within 30 days are free). Results carry no email, so the email waterfall finds them. Also `dust find --provider

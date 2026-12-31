@@ -60,6 +60,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 34 | [LeadMagic finds the emails Hunter missed, and mobile numbers](#34-leadmagic) | ✅ Recorded |
 | 35 | [Add rows to a Mailshake campaign](#35-mailshake) | ✅ Recorded |
 | 36 | [Find people with Prospeo, then find their emails](#36-find-people-with-prospeo) | ✅ Recorded |
+| 37 | [Social mentions and topic intent signals](#37-social-mentions-and-topic-intent) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -410,3 +411,13 @@ fills both.
 <img alt="Find people or companies with Prospeo: job titles VP Sales and Head of Sales, locations Texas, United States; Austin, Texas, United States; a new table of two people with company domains and an empty Email column; a Work email enrichment column then fills riley.park@acme.example and sam.okafor@umbrella.example" src="gifs/prospeo-find.gif" width="860">
 
 [Full-quality video](videos/prospeo-find.webm)
+
+## 37. Social mentions and topic intent
+
+A table of three target accounts. A *Topic intent* signal is added with the topic "warehouse automation": the prompt
+follows what's typed, and the weekly check finds a matching job post at Acme and Initech and nothing at Globex.
+Then a *Social mentions* signal finds the most notable recent post about each company.
+
+<img alt="Add column, Signal, Topic intent: a Topic field set to warehouse automation, the prompt updated to match; the column fills with Hiring a Head of Warehouse Automation for Acme and Initech and no result for Globex; then a Social mentions column fills with a Reddit thread for Acme and Initech" src="gifs/intent-signals.gif" width="860">
+
+[Full-quality video](videos/intent-signals.webm)

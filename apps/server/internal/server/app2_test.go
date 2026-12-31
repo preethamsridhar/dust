@@ -712,7 +712,7 @@ func testSignals(t *testing.T) {
 		for _, p := range core.SignalPresets {
 			var config map[string]any
 			if p.Kind == "ai" {
-				config = map[string]any{"type": "ai", "prompt": p.Prompt("Website", "Domain"), "webSearch": p.WebSearch, "refresh": p.Refresh, "signal": asJSON(p.Signal)}
+				config = map[string]any{"type": "ai", "prompt": p.Prompt("Website", "Domain", "SOC 2"), "webSearch": p.WebSearch, "refresh": p.Refresh, "signal": asJSON(p.Signal)}
 			} else {
 				config = map[string]any{"type": "enrich", "recipe": p.Recipe, "output": p.Output, "providers": p.Providers,
 					"inputs":  map[string]any{"first_name": tb.col("First name"), "last_name": tb.col("Last name"), "domain": domain},

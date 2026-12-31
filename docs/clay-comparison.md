@@ -53,7 +53,7 @@ on **30 December 2026**.
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change and news, plus custom rules on any column. Feed, live toasts and a webhook. Champion tracking: when a job change fires, the person is added at their new company as a new row (same or another table), with the new company's domain and their previous company. No social listening or topic intent |
+| **Signals** | Job changes, promotions, new hires, company news, social listening, topic intent, custom signals | Launch+ | 🟡 Ready-made signals for job change, new title, headcount growth, new funding, tech-stack change, news, social mentions (LinkedIn, X, Reddit, forums) and topic intent (signs a company is working on a topic you name), plus custom rules on any column. Feed, live toasts and a webhook. Champion tracking: when a job change fires, the person is added at their new company as a new row (same or another table), with the new company's domain and their previous company. Social mentions and topic intent are a web search with Claude per company, not a stream of every post or third-party intent data |
 | **Website de-anonymization** | Which companies visit your site | Enterprise per the table (the Growth plan card also lists it) | ⛔ Needs a tracking script and a data vendor; not planned |
 
 ## Outreach

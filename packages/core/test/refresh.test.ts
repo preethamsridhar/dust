@@ -111,7 +111,7 @@ describe("signalFires", () => {
 
 describe("signal presets", () => {
   it("each preset is a scheduled column with a signal rule", () => {
-    expect(SIGNAL_PRESETS.map((p) => p.id)).toEqual(["job_change", "new_title", "headcount_growth", "new_funding", "tech_change", "in_the_news"]);
+    expect(SIGNAL_PRESETS.map((p) => p.id)).toEqual(["job_change", "new_title", "headcount_growth", "new_funding", "tech_change", "in_the_news", "social_mentions", "topic_intent"]);
     for (const p of SIGNAL_PRESETS) {
       expect(p.refresh, p.id).toMatch(/^(daily|weekly)$/);
       expect(p.signal.when, p.id).toMatch(/^(changed|increased|decreased)$/);
@@ -123,6 +123,28 @@ describe("signal presets", () => {
   it("the news preset fills in the company column", () => {
     const news = SIGNAL_PRESETS.find((p) => p.id === "in_the_news")!;
     expect(news.kind === "ai" && news.prompt("Company", "Domain")).toContain("{{Company}} ({{Domain}})");
+  });
+
+  it("social mentions search what people post about the company, daily", async () => {
+    const social = SIGNAL_PRESETS.find((p) => p.id === "social_mentions")!;
+    const { value, ms } = await fastest(() => (social.kind === "ai" ? social.prompt("Company", "Domain") : ""));
+    expect(ms).toBeLessThan(1);
+    expect(social.refresh).toBe("daily");
+    expect(value).toContain("{{Company}} ({{Domain}})");
+    for (const where of ["LinkedIn", "X", "Reddit", "Hacker News"]) expect(value).toContain(where);
+    expect(value).toContain("reply exactly: Not found");
+  });
+
+  it("topic intent asks for a topic and watches the company for it, weekly", async () => {
+    const intent = SIGNAL_PRESETS.find((p) => p.id === "topic_intent")!;
+    expect(intent.kind === "ai" && intent.topic).toEqual({ label: "Topic", placeholder: "data warehouse migration" });
+    const { value, ms } = await fastest(() => (intent.kind === "ai" ? intent.prompt("Company", undefined, " SOC 2 compliance ") : ""));
+    expect(ms).toBeLessThan(1);
+    expect(intent.refresh).toBe("weekly");
+    expect(value).toContain("{{Company}} is working on SOC 2 compliance");
+    expect(value).toContain("reply exactly: Not found");
+    // No topic yet: the prompt says so, rather than searching for nothing.
+    expect(intent.kind === "ai" && intent.prompt("Company")).toContain("[the topic]");
   });
 });
 

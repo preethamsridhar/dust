@@ -4,6 +4,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
 
 func TestSignalPresets(t *testing.T) {
@@ -32,13 +35,41 @@ func TestSignalPresets(t *testing.T) {
 				}
 			}
 		}
-		equal(t, ids, []string{"job_change", "new_title", "headcount_growth", "new_funding", "tech_change", "in_the_news"})
+		equal(t, ids, []string{"job_change", "new_title", "headcount_growth", "new_funding", "tech_change", "in_the_news", "social_mentions", "topic_intent"})
 	})
 	t.Run("signal presets > the news preset fills in the company column", func(t *testing.T) {
 		i := slices.IndexFunc(SignalPresets, func(p SignalPreset) bool { return p.ID == "in_the_news" })
 		news := SignalPresets[i]
-		if news.Kind != "ai" || !strings.Contains(news.Prompt("Company", "Domain"), "{{Company}} ({{Domain}})") {
-			t.Fatal(news.Prompt("Company", "Domain"))
+		if news.Kind != "ai" || !strings.Contains(news.Prompt("Company", "Domain", ""), "{{Company}} ({{Domain}})") {
+			t.Fatal(news.Prompt("Company", "Domain", ""))
+		}
+	})
+	t.Run("signal presets > social mentions search what people post about the company, daily", func(t *testing.T) {
+		social := SignalPresets[slices.IndexFunc(SignalPresets, func(p SignalPreset) bool { return p.ID == "social_mentions" })]
+		start := time.Now()
+		prompt := social.Prompt("Company", "Domain", "")
+		testutil.Within(t, "building the prompt", time.Since(start), time.Millisecond)
+		equal(t, social.Refresh, "daily")
+		for _, want := range []string{"{{Company}} ({{Domain}})", "LinkedIn", "X", "Reddit", "Hacker News", "reply exactly: Not found"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("%q lacks %q", prompt, want)
+			}
+		}
+	})
+	t.Run("signal presets > topic intent asks for a topic and watches the company for it, weekly", func(t *testing.T) {
+		intent := SignalPresets[slices.IndexFunc(SignalPresets, func(p SignalPreset) bool { return p.ID == "topic_intent" })]
+		equal(t, intent.Topic, &PresetTopic{Label: "Topic", Placeholder: "data warehouse migration"})
+		start := time.Now()
+		prompt := intent.Prompt("Company", "", " SOC 2 compliance ")
+		testutil.Within(t, "building the prompt", time.Since(start), time.Millisecond)
+		equal(t, intent.Refresh, "weekly")
+		for _, want := range []string{"{{Company}} is working on SOC 2 compliance", "reply exactly: Not found"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("%q lacks %q", prompt, want)
+			}
+		}
+		if !strings.Contains(intent.Prompt("Company", "", ""), "[the topic]") {
+			t.Fatal("no topic yet: the prompt says so")
 		}
 	})
 }

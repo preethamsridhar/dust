@@ -95,7 +95,13 @@ interface PresetBase {
 
 export type SignalPreset =
   | (PresetBase & { kind: "enrich"; recipe: RecipeId; output: string; providers: string[] })
-  | (PresetBase & { kind: "ai"; webSearch: boolean; prompt: (company: string, domain?: string) => string });
+  | (PresetBase & {
+      kind: "ai";
+      webSearch: boolean;
+      /** A value the preset needs from you, such as the topic to watch; the prompt is rebuilt as you type it. */
+      topic?: { label: string; placeholder: string };
+      prompt: (company: string, domain?: string, topic?: string) => string;
+    });
 
 /** Ready-made signals: a scheduled column plus the rule that makes a change worth an alert. */
 export const SIGNAL_PRESETS: SignalPreset[] = [
@@ -172,5 +178,36 @@ export const SIGNAL_PRESETS: SignalPreset[] = [
       `Find the most important news about the company {{${company}}}${domain ? ` ({{${domain}}})` : ""} published in the last 7 days: ` +
       `funding, launches, acquisitions, leadership changes or layoffs. Reply with one line: the headline, then " — " and the source URL. ` +
       `If there is no news from the last 7 days, reply exactly: Not found`,
+  },
+  {
+    id: "social_mentions",
+    kind: "ai",
+    label: "Social mentions",
+    description: "Daily web search with Claude for posts about the company on LinkedIn, X, Reddit and forums. Fires on a new one.",
+    name: "Social mentions",
+    webSearch: true,
+    refresh: "daily",
+    signal: { when: "changed" },
+    prompt: (company, domain) =>
+      `Search LinkedIn, X (Twitter), Reddit, Hacker News and industry forums for posts or discussions from the last 7 days about the company {{${company}}}${domain ? ` ({{${domain}}})` : ""}: ` +
+      `people asking about it, recommending or complaining about it, or its own team announcing something. ` +
+      `Reply with one line: a short summary of the most notable post, then " — " and its URL. ` +
+      `If there is nothing from the last 7 days, reply exactly: Not found`,
+  },
+  {
+    id: "topic_intent",
+    kind: "ai",
+    label: "Topic intent",
+    description: "Weekly web search with Claude for signs the company is working on a topic you name: job posts, blogs, talks. Fires on a new sign.",
+    name: "Topic intent",
+    webSearch: true,
+    refresh: "weekly",
+    signal: { when: "changed" },
+    topic: { label: "Topic", placeholder: "data warehouse migration" },
+    prompt: (company, domain, topic) =>
+      `Look for signs from the last 30 days that {{${company}}}${domain ? ` ({{${domain}}})` : ""} is working on ${topic?.trim() || "[the topic]"}: ` +
+      `job posts that mention it, blog posts, talks, case studies, announcements, or its leaders posting about it. ` +
+      `Reply with one line: the strongest sign, then " — " and the source URL. ` +
+      `If there is no such sign from the last 30 days, reply exactly: Not found`,
   },
 ];

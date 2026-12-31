@@ -372,7 +372,7 @@ test("ready-made signals fill in the column for you", async ({ page }) => {
   await page.getByRole("button", { name: "Add column" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /^Signal/ }).click();
-  await expect(dialog.getByRole("list", { name: "Ready-made signals" }).getByRole("listitem")).toHaveCount(6);
+  await expect(dialog.getByRole("list", { name: "Ready-made signals" }).getByRole("listitem")).toHaveCount(8);
   await expect(dialog.getByRole("button", { name: "Add column" })).toBeDisabled();
   await dialog.getByRole("listitem").filter({ hasText: "Tech stack change" }).click();
   await expect(dialog.getByLabel("Column name")).toHaveValue("Tech stack");
@@ -2180,4 +2180,29 @@ test("find people with Prospeo: its own place names, a credit a page, emails lef
   } finally {
     await page.request.put("/api/settings", { data: { keys: { prospeo: null } } });
   }
+});
+
+test("topic intent asks for the topic, and the prompt follows what you type", async ({ page }) => {
+  await importCsv(page, "Intent", "Company,Website\nAcme,acme.example\nGlobex,globex.example\n");
+  await page.getByRole("button", { name: "Add column" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Signal/ }).click();
+  await dialog.getByRole("listitem").filter({ hasText: "Topic intent" }).click();
+  await expect(dialog.getByLabel("Column name")).toHaveValue("Topic intent");
+  await expect(dialog.getByLabel("Re-run on a schedule")).toHaveValue("weekly");
+  const prompt = dialog.getByLabel("Prompt");
+  await expect(prompt).toHaveValue(/that \{\{Company\}\} \(\{\{Website\}\}\) is working on \[the topic\]:/);
+  // No topic yet: saving says so instead of searching for nothing.
+  await dialog.getByRole("button", { name: "Add column" }).click();
+  await expect(dialog).toContainText("Name the topic to watch.");
+  const typed = Date.now();
+  await dialog.getByLabel("Topic", { exact: true }).fill("SOC 2 compliance");
+  await expect(prompt).toHaveValue(/is working on SOC 2 compliance: job posts/);
+  expect(Date.now() - typed, "topic typed -> prompt updated").toBeLessThan(500);
+  // Another ready-made signal drops the topic field.
+  await dialog.getByRole("button", { name: /^Signal/ }).click();
+  await dialog.getByRole("listitem").filter({ hasText: "Social mentions" }).click();
+  await expect(dialog.getByLabel("Topic", { exact: true })).toHaveCount(0);
+  await expect(prompt).toHaveValue(/^Search LinkedIn, X \(Twitter\), Reddit, Hacker News/);
+  await expect(dialog.getByLabel("Re-run on a schedule")).toHaveValue("daily");
 });

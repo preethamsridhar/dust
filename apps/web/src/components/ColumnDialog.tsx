@@ -210,14 +210,19 @@ export function ColumnDialog({
   const [aiPreset, setAiPreset] = useState("");
   const applyAiPreset = (p: AiPreset) => {
     setAiPreset(p.id);
+    setTopicPreset(null);
     setPrompt(fillAiPreset(p, others));
     setWebSearch(p.webSearch);
     setEffort(p.effort ?? "");
     if (!name.trim() || AI_PRESETS.some((x) => x.name === name)) setName(p.name);
   };
 
+  // A signal preset that asks for a topic, with the columns its prompt was filled in from.
+  const [topicPreset, setTopicPreset] = useState<{ preset: Extract<SignalPreset, { kind: "ai" }>; company: string; domain?: string } | null>(null);
+  const [topic, setTopic] = useState("");
   const applyPreset = (p: SignalPreset) => {
     setPickSignal(false);
+    setTopicPreset(null);
     setName(p.name);
     setRefresh(p.refresh);
     setSignalWhen(p.signal.when);
@@ -235,7 +240,12 @@ export function ColumnDialog({
     const nameOf = (id?: string) => others.find((c) => c.id === id)?.name;
     const company = nameOf(guessColumn("company", others)) ?? nameOf(guessColumn("company_name", others)) ?? nameOf(guessColumn("domain", others)) ?? others[0]?.name ?? "Company";
     const domain = nameOf(guessColumn("domain", others));
-    setPrompt(p.prompt(company, domain && domain !== company ? domain : undefined));
+    const dom = domain && domain !== company ? domain : undefined;
+    setPrompt(p.prompt(company, dom));
+    if (p.topic) {
+      setTopic("");
+      setTopicPreset({ preset: p, company, domain: dom });
+    }
   };
   const buildConfig = (): ColumnConfig => {
     switch (kind) {
@@ -302,6 +312,7 @@ export function ColumnDialog({
     if (pickSaved) return addSaved();
     setError("");
     if (kind === "enrich" && !providers.some((p) => p.enabled)) return setError("Turn on at least one provider.");
+    if (kind === "ai" && topicPreset && !topic.trim()) return setError(`Name the ${topicPreset.preset.topic!.label.toLowerCase()} to watch.`);
     if (isRunnable(kind) && "error" in checked) return setError(checked.error);
     if (kind === "formula" && op === "score") {
       const s = checkScore(scoreRules);
@@ -545,6 +556,19 @@ export function ColumnDialog({
                 ))}
               </div>
             </div>
+          )}
+          {topicPreset && (
+            <Field label={topicPreset.preset.topic!.label} hint="What to watch each company for. The prompt below follows what you type.">
+              <input
+                className={inputClass}
+                value={topic}
+                placeholder={topicPreset.preset.topic!.placeholder}
+                onChange={(e) => {
+                  setTopic(e.target.value);
+                  setPrompt(topicPreset.preset.prompt(topicPreset.company, topicPreset.domain, e.target.value));
+                }}
+              />
+            </Field>
           )}
           <Field label="Prompt" hint={/<[^>]+>/.test(prompt) ? "Replace the parts in <angle brackets> with your own, then save." : "Runs once per row. Click a column to insert it."}>
             <textarea
