@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 )
 
 var mappedV4 = regexp.MustCompile(`^::ffff:(\d+\.\d+\.\d+\.\d+)$`)
@@ -142,4 +144,35 @@ func NetErrorText(err error) string {
 		return ue.Err.Error()
 	}
 	return err.Error()
+}
+
+// publicOnly connects only to public addresses: the check is on the address dialled, after DNS, so a
+// name that resolved to a public address when IsSafeHost looked can't switch to a private one.
+var publicOnly = &http.Client{
+	CheckRedirect: noRedirects.CheckRedirect,
+	Transport: &http.Transport{
+		DialContext: (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil || IsPrivateIP(host) {
+				return errPrivateAddress
+			}
+			return nil
+		}}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	},
+}
+
+var errPrivateAddress = errors.New("refusing to call a private or local address")
+
+// DoPublic is Do for a URL someone typed (an HTTP column, a webhook): it never connects to a private
+// or local address. A test's Fetch stands in for it as for Do.
+func (pc *ProviderContext) DoPublic(req *http.Request) (*http.Response, error) {
+	if pc.Fetch != nil {
+		return pc.Fetch(req)
+	}
+	return publicOnly.Do(req)
 }

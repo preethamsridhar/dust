@@ -145,7 +145,7 @@ func (h *SignalHub) deliver(target string, s core.SignalItem) string {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "dust-signals/0.1")
 	// A redirect could point anywhere; Do never follows one.
-	res, err := pc.Do(req)
+	res, err := pc.DoPublic(req)
 	if err != nil {
 		return "failed: " + u.Host + ": " + core.NetErrorText(err)
 	}

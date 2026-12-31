@@ -456,7 +456,7 @@ func (a *Automations) post(au store.Automation, raw string, ids []string) (strin
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "dust-automations/1")
 	pc := &core.ProviderContext{Fetch: a.Fetch}
-	res, err := pc.Do(req)
+	res, err := pc.DoPublic(req)
 	if err != nil {
 		return "retry", "the webhook didn't answer (" + u.Host + ")"
 	}

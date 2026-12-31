@@ -289,7 +289,7 @@ func httpOnce(ctx context.Context, start, method string, header http.Header, bod
 			return HTTPRunResult{}, &ProviderError{Message: "the URL isn't valid once the row's values are filled in"}
 		}
 		req.Header = header.Clone()
-		res, err = rc.Do(req)
+		res, err = rc.DoPublic(req)
 		if err != nil {
 			if ctx.Err() != nil {
 				return HTTPRunResult{}, &ProviderError{Message: "stopped"}

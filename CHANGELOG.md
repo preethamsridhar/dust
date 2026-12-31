@@ -35,6 +35,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- HTTP columns, the website lookup, automation webhooks and signal webhooks checked that a URL's name resolved to a
+  public address, then connected after resolving it again: a name that changed its answer in between (DNS rebinding)
+  reached a private or local address, such as a cloud server's metadata service. The address is now checked as it is
+  connected to. These calls no longer go through an HTTP_PROXY set in the environment.
 - A cell value or AI source starting with `javascript:` or `data:` was shown as a link, which ran script when
   clicked (a value can come from an import, a provider or the web). Only http and https addresses are links now, and the
   server drops citation sources that aren't.

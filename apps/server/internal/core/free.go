@@ -181,7 +181,7 @@ func (websiteProvider) Run(ctx context.Context, _ string, input map[string]strin
 		}
 		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; dust-enrichment/0.1)")
 		req.Header.Set("Accept", "text/html")
-		res, err = pc.Do(req)
+		res, err = pc.DoPublic(req)
 		if err != nil {
 			return missResult(), nil // unreachable site: a miss, not a provider failure
 		}
