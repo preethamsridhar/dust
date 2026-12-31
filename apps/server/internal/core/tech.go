@@ -75,16 +75,17 @@ var techSignatures = []techSig{
 // DetectTech lists the technologies found on a page, sorted alphabetically (case ignored).
 func DetectTech(html string, headers http.Header) []string {
 	page := strings.ToLower(html)
+	seen := techScan(page)
 	out := []string{}
 	for _, s := range techSignatures {
 		found := false
 		for _, lit := range s.any {
-			if strings.Contains(page, lit) {
+			if seen[lit] {
 				found = true
 				break
 			}
 		}
-		if !found && s.re != nil && strings.Contains(page, s.need) {
+		if !found && s.re != nil && seen[s.need] {
 			found = s.re.MatchString(page)
 		}
 		if !found && s.header != "" {
@@ -97,4 +98,50 @@ func DetectTech(html string, headers http.Header) []string {
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
 	return out
+}
+
+// techNeedles are every fingerprint substring, indexed by their first two bytes, so a page is read
+// once for all of them rather than once per fingerprint.
+var techNeedles = func() *[1 << 16][]string {
+	var idx [1 << 16][]string
+	seen := map[string]bool{}
+	add := func(s string) {
+		if len(s) >= 2 && !seen[s] {
+			seen[s] = true
+			k := uint16(s[0])<<8 | uint16(s[1])
+			idx[k] = append(idx[k], s)
+		}
+	}
+	for _, s := range techSignatures {
+		for _, lit := range s.any {
+			add(lit)
+		}
+		add(s.need)
+	}
+	return &idx
+}()
+
+// techScan is the set of fingerprint substrings the (lower-cased) page contains.
+func techScan(page string) map[string]bool {
+	found := map[string]bool{}
+	for i := 0; i+1 < len(page); i++ {
+		cands := techNeedles[uint16(page[i])<<8|uint16(page[i+1])]
+		for _, lit := range cands {
+			if !found[lit] && strings.HasPrefix(page[i:], lit) {
+				found[lit] = true
+			}
+		}
+	}
+	// One-byte fingerprints, if any, are looked for directly.
+	for _, s := range techSignatures {
+		for _, lit := range s.any {
+			if len(lit) < 2 && strings.Contains(page, lit) {
+				found[lit] = true
+			}
+		}
+		if len(s.need) == 1 && strings.Contains(page, s.need) {
+			found[s.need] = true
+		}
+	}
+	return found
 }

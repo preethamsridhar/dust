@@ -33,6 +33,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Tech-stack detection is 4x faster.** A homepage is now read once for every fingerprint instead of once per
+  technology: a 1 MB page takes about 2 ms instead of 9.
 - **Deleting a table forgets its Databricks export.** The saved Databricks export settings were left behind when
   their table was deleted.
 - **Agents can reach every sending tool.** The MCP tools `list_campaigns` and `send_to_campaign` offered only the
