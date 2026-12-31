@@ -39,6 +39,7 @@ import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, 
 import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
+import { FivetranDialog } from "./components/FivetranDialog.tsx";
 import { SnowflakeDialog } from "./components/SnowflakeDialog.tsx";
 import { DatabricksDialog } from "./components/DatabricksDialog.tsx";
 import { AudienceDialog } from "./components/AudienceDialog.tsx";
@@ -89,6 +90,7 @@ export function App() {
   const [tasksOpen, setTasksOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
+  const [fivetranOpen, setFivetranOpen] = useState(false);
   const [sfOpen, setSfOpen] = useState(false);
   const [dbxOpen, setDbxOpen] = useState(false);
   /** "new" to make an audience, "edit" to change the open one. */
@@ -623,6 +625,7 @@ export function App() {
                     { label: "Export to BigQuery", icon: Database, onSelect: () => setBqOpen(true) },
                     { label: "Export to Snowflake", icon: Database, onSelect: () => setSfOpen(true) },
                     { label: "Export to Databricks", icon: Database, onSelect: () => setDbxOpen(true) },
+                    { label: "Send to Fivetran", icon: Database, onSelect: () => setFivetranOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                         ]
@@ -931,6 +934,7 @@ export function App() {
           }}
         />
       )}
+      {fivetranOpen && snap && <FivetranDialog tableId={snap.table.id} onClose={() => setFivetranOpen(false)} onDone={(summary) => toast(summary)} />}
       {hookOpen && snap && <HookDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setHookOpen(false)} />}
       {automationsOpen && snap && <AutomationsDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setAutomationsOpen(false)} />}
       {budgetFor && currentId && (

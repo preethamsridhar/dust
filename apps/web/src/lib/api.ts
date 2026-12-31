@@ -1,3 +1,4 @@
+import type { FivetranBody } from "./fivetran.ts";
 import type { Role, TableAccess } from "./team.ts";
 import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
@@ -279,6 +280,8 @@ export const api = {
   exportToPostgres: (id: string, target: { schema?: string; table?: string }) => request<PgExportResult>("POST", `/tables/${id}/export/postgres`, target),
   bqExportInfo: (id: string) => request<BQExportInfo>("GET", `/tables/${id}/export/bigquery`),
   exportToBigQuery: (id: string, target: { project?: string; dataset: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/bigquery`, target),
+  fivetranInfo: (id: string) => request<{ last: FivetranLastSend | null }>("GET", `/tables/${id}/export/fivetran`),
+  exportToFivetran: (id: string, body: FivetranBody) => request<{ rows: number; batches: number }>("POST", `/tables/${id}/export/fivetran`, body),
   sfExportInfo: (id: string) => request<SFExportInfo>("GET", `/tables/${id}/export/snowflake`),
   dbxExportInfo: (id: string) => request<DBXExportInfo>("GET", `/tables/${id}/export/databricks`),
   exportToDatabricks: (id: string, target: { catalog?: string; schema: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/databricks`, target),
@@ -405,6 +408,15 @@ export interface BQExportInfo {
   defaultDataset: string;
   defaultTable: string;
   last: { project?: string; dataset: string; table: string; rows: number; at: string } | null;
+}
+
+/** Where a table was last sent in Fivetran. The secret stays on the server. */
+export interface FivetranLastSend {
+  url: string;
+  header: string;
+  hasSecret: boolean;
+  rows: number;
+  at: string;
 }
 
 /** What an export to Postgres or BigQuery did. */

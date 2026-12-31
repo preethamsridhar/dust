@@ -136,6 +136,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Send to Fivetran: every row of a table goes to a Fivetran Webhooks connection, which loads it into its warehouse.
+  Remembers the URL and secret header per table (the secret stays on the server); `dust export-fivetran` too.
 - Find with G2 buyer intent: the companies researching your product, its category or its competitors on G2, highest
   intent score first, with their activity and when they were last seen. No credits (part of a G2 Buyer Intent plan).
   In the Find dialog, `dust find --g2-product`, and `find_prospects` (`intent_product`, `min_intent`, `active_days`).

@@ -563,6 +563,22 @@ that would change anything never runs. At most 50,000 rows. From scripts:
 <p align="center"><img alt="Settings with a Databricks connection and token; Send, Export to Databricks; the stand-in warehouse shows the rows keyed by dust_row_id; after a change, dust export-databricks updates the row in place and removes the deleted one" src="demos/gifs/databricks.gif" width="860"></p>
 <p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/databricks.webm">Full-quality video</a></sub></p>
 
+### 🚚 Send to Fivetran
+
+If Fivetran already loads your warehouse, send a table there through a Fivetran
+[Webhooks connection](https://fivetran.com/docs/connectors/events/webhooks): **Send → Send to Fivetran**, paste the
+connection's webhook URL (`https://webhooks.fivetran.com/webhooks/<id>`), and the header and secret if it uses Token
+Based authentication. Every row goes as one JSON object, column names as keys, in batches of 500; Fivetran loads them
+into its destination (Redshift, Snowflake, BigQuery, Databricks and the rest) on its next sync. Use the connection's
+*Unpacked* format to get one warehouse column per Dust column. Fivetran only appends, so each row also carries
+`_dust_row_id`, `_dust_table` and `_dust_exported_at`: keep the latest copy of each `_dust_row_id`. The URL and header
+are remembered for the table; the secret stays on the server. From scripts:
+`dust export-fivetran "Q3 leads" --url https://webhooks.fivetran.com/webhooks/<id>`, then just
+`dust export-fivetran "Q3 leads"`.
+
+<p align="center"><img alt="Send, Send to Fivetran: the webhook URL and a secret header; the stand-in shows the five rows it got, each with _dust_row_id and _dust_exported_at; then dust export-fivetran sends again from a terminal" src="demos/gifs/fivetran.gif" width="860"></p>
+<p align="center"><sub>Recorded against a stand-in Fivetran. <a href="demos/videos/fivetran.webm">Full-quality video</a></sub></p>
+
 ### 🧑‍🤝‍🧑 Team accounts: viewers, editors and admins
 
 Share one Dust with your team. Open **People** in the left menu and add the first account, an admin; from then on
@@ -730,6 +746,7 @@ dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from B
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
 dust export-databricks "Q3 leads" --to sales.leads  # or into Databricks
+dust export-fivetran "Q3 leads" --url https://webhooks.fivetran.com/webhooks/ID  # or to a Fivetran Webhooks connection
 dust import-databricks "SELECT name, domain FROM main.sales.accounts"  # a Databricks query as a new table
 dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake query as a new table
 dust refresh "Accounts"                   # run an imported table's query again
@@ -974,6 +991,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Export a table to Snowflake (key-pair sign-in, no driver)
 - [x] Export a table to Databricks (a SQL warehouse and an access token, one MERGE)
 - [x] Import from Databricks: a read-only query becomes a new table
+- [x] Send a table to Fivetran through a Webhooks connection, which loads it into your warehouse
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows

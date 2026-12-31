@@ -1264,6 +1264,47 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
   }
 });
 
+test("sends a table to a Fivetran Webhooks connection, with its secret, then again to the same place", async ({ page }) => {
+  // Fivetran here is the providers stand-in (fakes/fakeProviders.ts). Fictional people only.
+  const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}`;
+  const got = async () => (await (await page.request.get(`${providers}/_fivetran`)).json()) as { rows: Record<string, string>[]; secrets: string[] };
+  const name = `Fivetran leads ${Date.now()}`;
+  await importCsv(page, name, "Name,Company\nAda Lovelace,Analytical Engines\nGrace Hopper,Compilers Inc\n");
+  const before = (await got()).rows.length;
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Send to Fivetran" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send to Fivetran" });
+  await dialog.getByLabel("Webhook URL").fill("https://hooks.example/webhooks/e2e_dust");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog).toContainText("A Fivetran webhook URL looks like https://webhooks.fivetran.com/webhooks/<id>.");
+  await dialog.getByLabel("Webhook URL").fill("https://webhooks.fivetran.com/webhooks/e2e_dust");
+  await dialog.getByLabel("Secret header").fill("X-Dust-Secret");
+  await dialog.getByLabel("Secret", { exact: true }).fill("e2e-secret");
+  const sent = Date.now();
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Sent 2 rows to Fivetran: it loads them into your warehouse on its next sync.")).toBeVisible();
+  expect(Date.now() - sent, "send -> confirmed on screen").toBeLessThan(2000);
+  let now = await got();
+  const mine = now.rows.slice(before);
+  expect(mine.map((r) => r.Company).sort()).toEqual(["Analytical Engines", "Compilers Inc"]);
+  expect(mine.every((r) => r._dust_table === name && r._dust_row_id?.startsWith("row_") && r._dust_exported_at)).toBe(true);
+  expect(now.secrets.at(-1)).toBe("e2e-secret");
+
+  // Again: the URL and header come back, the secret stays on the server and is used again.
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Send to Fivetran" }).click();
+  await expect(dialog.getByLabel("Webhook URL")).toHaveValue("https://webhooks.fivetran.com/webhooks/e2e_dust");
+  await expect(dialog.getByLabel("Secret", { exact: true })).toHaveValue("");
+  await expect(dialog).toContainText("Saved: leave empty to keep it.");
+  await expect(dialog).toContainText("Last sent");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog).toHaveCount(0);
+  now = await got();
+  expect(now.rows.length - before).toBe(4);
+  expect(now.secrets.at(-1)).toBe("e2e-secret");
+});
+
 test("connects a Databricks SQL warehouse in Settings, then mirrors a table into it", async ({ page }) => {
   // Databricks here is a stand-in (fakes/fakeDatabricks.ts, served by the providers stand-in). Fictional people only.
   const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}/databricks`;

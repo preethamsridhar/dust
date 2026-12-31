@@ -12,6 +12,9 @@ import { pipedrive } from "./fakePipedrive.ts";
 
 /** RocketReach lookups in flight: profile id -> LinkedIn URL. */
 const rocketreachLookups = new Map<string, string>();
+// What the Fivetran webhook stand-in got: every row, and the secret header of each batch.
+const fivetranRows: Record<string, string>[] = [];
+const fivetranSecrets: string[] = [];
 
 const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
 
@@ -176,6 +179,16 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     }
     const li = rocketreachLookups.get(url.searchParams.get("ids") ?? "");
     return json(res, 200, li ? [profileOf(li)] : []);
+  }
+  // Fivetran's Webhooks connector: a JSON array of objects, each one a row; one endpoint, e2e_dust.
+  if (url.pathname.startsWith("/webhooks.fivetran.com/webhooks/")) {
+    if (url.pathname !== "/webhooks.fivetran.com/webhooks/e2e_dust") return json(res, 404, { status: "endpoint not found" });
+    if (req.method !== "POST" || !String(req.headers["content-type"]).startsWith("application/json")) return json(res, 400, { status: "send JSON" });
+    const rows = JSON.parse(body || "[]") as Record<string, string>[];
+    if (!Array.isArray(rows)) return json(res, 400, { status: "send an array" });
+    fivetranRows.push(...rows);
+    fivetranSecrets.push(String(req.headers["x-dust-secret"] ?? ""));
+    return json(res, 200, { status: "ok" });
   }
   // Enrow (x-api-key), asynchronous like the real one: POST starts a search, GET ?id= answers.
   // The id carries the search, so the stand-in keeps no state. Found at every domain but globex.
@@ -590,6 +603,21 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const open: Record<string, number> = { "acme.example": 12 + headcountBump * 6, "globex.example": 2, "initech.example": 9, "umbrella.example": 4, "hooli.example": 31 };
       return domain in open ? json(res, 200, { domain, openings: open[domain] }) : json(res, 404, { error: "unknown company" });
     }
+    case "/_fivetran/view": {
+      // A page that shows the rows Fivetran would load, as its destination table, for the demo.
+      const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      const cols = [...new Set(fivetranRows.flatMap((r) => Object.keys(r)))];
+      const head = cols.map((c) => `<th>${esc(c)}</th>`).join("");
+      const rows = fivetranRows.map((r) => `<tr>${cols.map((c) => `<td>${esc(r[c] ?? "")}</td>`).join("")}</tr>`).join("");
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        `<!doctype html><title>Fivetran</title><style>body{font:14px system-ui;margin:24px;color:#1b1b1b}h1{font-size:16px;color:#0073ff}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 10px;text-align:left}th{background:#f5f5f5}</style><h1>Fivetran Webhooks connection (stand-in): rows received for the warehouse</h1><table><tr>${head}</tr>${rows}</table>`,
+      );
+      return;
+    }
+    case "/_fivetran":
+      // What the Fivetran webhook stand-in got, for tests to read back.
+      return json(res, 200, { rows: fivetranRows, secrets: fivetranSecrets });
     case "/_bump":
       headcountBump++;
       return json(res, 200, { bumped: headcountBump });

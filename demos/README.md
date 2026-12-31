@@ -71,6 +71,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 45 | [Scheduled tasks: Ask Dust on a schedule](#45-scheduled-tasks) | ✅ Recorded |
 | 46 | [Find by buying signals](#46-find-by-buying-signals) | ✅ Recorded |
 | 47 | [Buyer intent from G2](#47-buyer-intent-from-g2) | ✅ Recorded |
+| 48 | [Send to Fivetran](#48-send-to-fivetran) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -535,3 +536,14 @@ after the search and has each company's intent score, activity and when it was l
 <img alt="The Find dialog with G2 picked, product dust-crm and lowest intent score 70, then a table with Acme at 92 and Umbrella at 81, their activity and last seen dates" src="gifs/g2-intent.gif" width="860">
 
 [Full-quality video](videos/g2-intent.webm)
+
+## 48. Send to Fivetran
+
+*Send → Send to Fivetran* on a table of five scored leads: the webhook URL of a Fivetran Webhooks connection, a secret
+header, Send. The stand-in Fivetran shows the five rows it got, each with the Dust columns plus `_dust_row_id`,
+`_dust_table` and `_dust_exported_at`, ready for the warehouse. Then `dust export-fivetran "Scored leads"` sends again
+from a terminal, to the remembered connection with the same secret.
+
+<img alt="Send to Fivetran with a webhook URL and a secret header; the stand-in shows the five rows it got; then dust export-fivetran sends again from a terminal" src="gifs/fivetran.gif" width="860">
+
+[Full-quality video](videos/fivetran.webm)

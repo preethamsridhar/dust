@@ -214,6 +214,10 @@ func allowed(role, method, path string) *HTTPError {
 	if role == "viewer" && method != http.MethodGet && method != http.MethodHead && path != "/api/auth/logout" && path != "/api/auth/password" {
 		return errViewer
 	}
+	// A Fivetran webhook URL lets whoever has it write to the warehouse.
+	if role == "viewer" && strings.HasSuffix(path, "/export/fivetran") {
+		return errViewer
+	}
 	return nil
 }
 

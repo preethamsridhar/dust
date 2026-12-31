@@ -815,6 +815,8 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/{id}/export/postgres", a.pgExport)
 	api("GET /tables/{id}/export/bigquery", a.bqExportInfo)
 	api("POST /tables/{id}/export/bigquery", a.bqExport)
+	api("GET /tables/{id}/export/fivetran", a.fivetranInfo)
+	api("POST /tables/{id}/export/fivetran", a.fivetranExport)
 	api("GET /tables/{id}/export/snowflake", a.sfExportInfo)
 	api("POST /tables/{id}/export/snowflake", a.sfExport)
 	api("GET /tables/{id}/export/databricks", a.dbxExportInfo)

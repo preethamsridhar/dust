@@ -47,6 +47,9 @@ const Usage = `Dust command line. It talks to a running Dust server.
                                            and token, or Settings); again to the same place by default
   dust import-databricks <query> [--name N] make a new table from one read-only query, run on that
                                            Databricks warehouse; prints its id
+  dust export-fivetran <table> [--url URL] [--header NAME --secret S] send every row to a Fivetran
+                                           Webhooks connection, which loads it into your warehouse; again
+                                           to the same place by default
   dust refresh <table>                     run a warehouse import's query again: new rows added, changed
                                            ones updated, matched on its key column
   dust dedupe <table> --by <column>[,<column>] [--merge]
@@ -83,7 +86,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "automations", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "automations", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "export-fivetran", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -135,6 +138,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.exportPostgres(rest, stdout)
 	case "export-bq":
 		err = c.exportBigQuery(rest, stdout)
+	case "export-fivetran":
+		err = c.exportFivetran(rest, stdout)
 	case "export-snowflake":
 		err = c.exportSnowflake(rest, stdout)
 	case "export-databricks":
@@ -777,5 +782,42 @@ func (c *client) dedupe(args []string, out io.Writer) error {
 	fmt.Fprintf(out, "%s: %s in %s by %s (a merge fills %s, %s%s). Merge with --merge.\n", t.Name,
 		plural(found.Duplicates, "duplicate row", "duplicate rows"), plural(len(found.Groups)+found.More, "group", "groups"), byNames,
 		plural(fills, "empty cell", "empty cells"), dropped, approx)
+	return nil
+}
+
+func (c *client) exportFivetran(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("export-fivetran", flag.ContinueOnError)
+	url := fs.String("url", "", "the webhook URL of a Fivetran Webhooks connection")
+	header := fs.String("header", "", "the header Fivetran checks the secret in, if it is set to")
+	secret := fs.String("secret", "", "that secret")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 {
+		return usageError{"usage: dust export-fivetran <table> [--url URL] [--header NAME --secret S]"}
+	}
+	body := map[string]any{}
+	if *url != "" {
+		body["url"] = *url
+	}
+	if *header != "" || *secret != "" {
+		body["header"], body["secret"] = *header, *secret
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var res struct{ Rows int }
+	if err := c.postJSON("/tables/"+t.ID+"/export/fivetran", body, &res); err != nil {
+		return err
+	}
+	var info struct{ Last struct{ URL string } }
+	_ = c.getJSON("/tables/"+t.ID+"/export/fivetran", &info)
+	where := info.Last.URL
+	if i := strings.Index(where, "/webhooks/"); i >= 0 {
+		where = where[i+1:]
+	}
+	fmt.Fprintf(out, "Sent %s to Fivetran (%s)\n", rowsWord(res.Rows), where)
 	return nil
 }

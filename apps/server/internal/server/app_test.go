@@ -38,7 +38,10 @@ type appEnv struct {
 	hunterCalls []string
 	companyHits int
 	webhooks    []map[string]any
-	prompts     []ResearchRequest
+	// fivetran is what the fake Fivetran webhook got: each row, and the secret header of each batch.
+	fivetran        []map[string]any
+	fivetranSecrets []string
+	prompts         []ResearchRequest
 	// aiReply, when set, is what the fake Claude answers.
 	aiReply func(ResearchRequest) (string, error)
 	// world is what the fake company API answers; tests change it to simulate the world changing.
@@ -122,6 +125,16 @@ func (e *appEnv) fetch(req *http.Request) (*http.Response, error) {
 		_ = json.Unmarshal(raw, &body)
 		e.webhooks = append(e.webhooks, body)
 		return textResponse(200, "ok"), nil
+	case strings.HasPrefix(u, "https://webhooks.fivetran.com/webhooks/"):
+		if !strings.HasSuffix(u, "/ft_ok") {
+			return textResponse(404, "unknown endpoint"), nil
+		}
+		raw, _ := io.ReadAll(req.Body)
+		var rows []map[string]any
+		_ = json.Unmarshal(raw, &rows)
+		e.fivetran = append(e.fivetran, rows...)
+		e.fivetranSecrets = append(e.fivetranSecrets, req.Header.Get("X-Dust-Secret"))
+		return textResponse(200, `{"status":"ok"}`), nil
 	case strings.HasPrefix(u, "https://hooks-down.example.com/"):
 		return textResponse(500, "boom"), nil
 	case u == "https://acme.io/":

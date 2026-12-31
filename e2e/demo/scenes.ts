@@ -1908,6 +1908,38 @@ const snowflake: Scene = {
   },
 };
 
+const fivetran: Scene = {
+  name: "fivetran",
+  async play(page) {
+    const table = await importTable("Scored leads");
+    await addDomainAndScore(table.id);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "Already load your warehouse with Fivetran? Send a table to a Webhooks connection");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Send to Fivetran" }));
+    const dialog = page.getByRole("dialog", { name: "Send to Fivetran" });
+    await type(page, dialog.getByLabel("Webhook URL"), "https://webhooks.fivetran.com/webhooks/e2e_dust");
+    await caption(page, "Paste its webhook URL, and the secret if the connection checks one");
+    await type(page, dialog.getByLabel("Secret header"), "X-Dust-Secret");
+    await dialog.getByLabel("Secret", { exact: true }).fill("demo-secret");
+    await pause(page, 1000);
+    await click(page, dialog.getByRole("button", { name: "Send" }));
+    await expect(page.getByText("Sent 5 rows to Fivetran: it loads them into your warehouse on its next sync.")).toBeVisible();
+    await pause(page, 2200);
+    await page.goto(`${STANDIN}/_fivetran/view`);
+    await expect(page.getByRole("cell", { name: "Scored leads" }).first()).toBeVisible();
+    await caption(page, "Fivetran (a stand-in here) gets one row per row, with its Dust id and when it was sent");
+    await pause(page, 3400);
+
+    await page.goto(`/#/t/${table.id}`);
+    const term = await Terminal.open(page, "Terminal: send again from a script", `/#/t/${table.id}`);
+    await caption(page, "Again from cron: same connection, same secret");
+    await term.dust(["export-fivetran", "Scored leads"]);
+    await pause(page, 3000);
+  },
+};
+
 const databricks: Scene = {
   name: "databricks",
   async play(page) {
@@ -2279,6 +2311,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
 
 
