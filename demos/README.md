@@ -66,6 +66,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 40 | [Enrow in the work email waterfall](#40-enrow) | ✅ Recorded |
 | 41 | [RocketReach in the phone number waterfall](#41-rocketreach) | ✅ Recorded |
 | 42 | [Attio as a CRM: push, write back, import](#42-attio) | ✅ Recorded |
+| 43 | [Lookalike companies with Ocean.io](#43-lookalike-companies-with-oceanio) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -476,3 +477,14 @@ people. Then **Import from CRM** brings Attio's people back as a new table.
 <img alt="Send, Push to Attio: the mapping matches Email, First name, Last name and Job title, and 3 people are created; the Attio person ID column appears and a second push updates 3; Import from CRM with Attio makes an Attio people table with names, emails and job titles" src="gifs/attio.gif" width="860">
 
 [Full-quality video](videos/attio.webm)
+
+## 43. Lookalike companies with Ocean.io
+
+**Find people or companies** with Ocean.io picked switches to companies and asks for companies to find more like:
+attio.example and hubspot.example, in the US and UK, up to 500 employees. A new table of lookalike companies appears,
+named after the seeds, with domain, industry, headcount, country, founded year and LinkedIn page, ready for the
+enrichment waterfalls.
+
+<img alt="Find people or companies with Ocean.io: Similar to attio.example, hubspot.example; Countries us, gb; Most employees 500; a new table Companies like attio.example +1, us +1 lists Northwind Analytics, Contoso CRM and Fabrikam Cloud with their domains, industries, headcounts and countries" src="gifs/ocean.gif" width="860">
+
+[Full-quality video](videos/ocean.webm)

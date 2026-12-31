@@ -30,6 +30,7 @@ func TestFindProspectsOverMCP(t *testing.T) {
 	mustMatch(t, "no filters", e.fail(c, "find_prospects", map[string]any{"kind": "people"}), `add at least one filter`)
 	mustMatch(t, "no key", e.fail(c, "find_prospects", map[string]any{"kind": "companies", "provider": "pdl", "keywords": []string{"fintech"}}), `add a People Data Labs API key`)
 	mustMatch(t, "bad kind", e.fail(c, "find_prospects", map[string]any{"kind": "jobs", "titles": []string{"CTO"}}), `kind`)
+	mustMatch(t, "lookalikes elsewhere", e.fail(c, "find_prospects", map[string]any{"kind": "companies", "provider": "apollo", "similar_to": []string{"attio.example"}}), `only Ocean.io finds lookalike companies`)
 
 	nothing := newMCPEnv(t, mcpOpts{env: map[string]string{"APOLLO_API_KEY": "apollo-key"}, fetch: fakeFetch(map[string]http.Handler{"https://api.apollo.io/": &fakeApolloSearch{}})})
 	expectMatch(t, "nothing", nothing.call(nothing.connect("", ""), "find_prospects", map[string]any{"kind": "people", "titles": []string{"Astronaut"}}),

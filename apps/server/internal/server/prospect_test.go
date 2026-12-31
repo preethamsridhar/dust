@@ -181,6 +181,7 @@ func TestFindProspects(t *testing.T) {
 			map[string]any{"id": "apollo", "name": "Apollo", "configured": true},
 			map[string]any{"id": "pdl", "name": "People Data Labs", "configured": false},
 			map[string]any{"id": "prospeo", "name": "Prospeo", "configured": false},
+			map[string]any{"id": "ocean", "name": "Ocean.io", "configured": false},
 		})
 		if !strings.Contains(path(res.list()[0], "cost", "people").(string), "Searching is free") {
 			t.Fatal(res.text)
@@ -229,6 +230,42 @@ func TestFindProspectsReviewed(t *testing.T) {
 		testutil.Within(t, "finding 30 people", time.Since(start), testutil.ColdCall)
 		if err != nil || res.Table == nil || res.Rows != 30 {
 			t.Fatal(err, res)
+		}
+	})
+}
+
+func TestFindLookalikes(t *testing.T) {
+	t.Run("Ocean.io's key comes from OCEAN_API_KEY or Settings, in its own Search section, never sent to the browser", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"OCEAN_API_KEY": "ocean-key"}, &fakeApolloSearch{})
+		start := time.Now()
+		res := e.call("GET", "/settings", nil)
+		testutil.Within(t, "describing settings", time.Since(start), testutil.ColdCall)
+		expectMatch(t, "search", path(res.json, "search"), []any{
+			map[string]any{"id": "ocean", "name": "Ocean.io", "keyEnv": "OCEAN_API_KEY", "keySource": "env"},
+		})
+		if strings.Contains(res.text, "ocean-key") {
+			t.Fatal("the key reached the browser")
+		}
+		if set := e.call("PUT", "/settings", map[string]any{"keys": map[string]any{"ocean": "saved-key"}}); set.status != 200 {
+			t.Fatal(set.status, set.text)
+		}
+		expectMatch(t, "search after save", path(e.call("GET", "/settings", nil).json, "search"), []any{map[string]any{"id": "ocean", "keySource": "settings"}})
+	})
+
+	t.Run("without a provider, a lookalike search goes to Ocean.io, and a people search skips it", func(t *testing.T) {
+		e := newProspectEnv(t, map[string]string{"OCEAN_API_KEY": "ocean-key", "APOLLO_API_KEY": "apollo-key"}, &fakeApolloSearch{n: 2})
+		start := time.Now()
+		res := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{"similarTo": []string{"attio.com"}}})
+		testutil.Within(t, "a lookalike search", time.Since(start), testutil.ColdCall)
+		// No stand-in Ocean.io here: that it was asked at all shows it was picked.
+		if !strings.Contains(res.text, "Ocean.io") || strings.Contains(res.text, "only Ocean.io finds lookalike") {
+			t.Fatal(res.status, res.text)
+		}
+		// Ocean.io comes after Apollo, and finds no people: a people search with only its key says so.
+		e = newProspectEnv(t, map[string]string{"OCEAN_API_KEY": "ocean-key"}, &fakeApolloSearch{})
+		res = e.call("POST", "/tables/find", map[string]any{"kind": "people", "filters": map[string]any{"titles": []string{"CTO"}}})
+		if res.status != 400 || !strings.Contains(res.text, "add an Apollo API key in Settings") {
+			t.Fatal(res.status, res.text)
 		}
 	})
 }

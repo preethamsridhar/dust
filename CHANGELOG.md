@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A search's summary dropped fractional credits ("0.4 credits" showed as nothing), and a table found by pasted links was named after the raw URL instead of its domain.
 - A database-open speed test failed CI on a busy runner (259 ms against 250 ms); it now times the fastest of three opens.
 - Attio: a record the token may not edit now fails on its own row instead of stopping the whole push. A token
   without the scopes to read attributes still stops it, naming the scopes it needs.
@@ -129,6 +130,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Lookalike companies: **Similar to** in Find (and `dust find --similar-to`, MCP `similar_to`) finds companies like the ones you name through Ocean.io, by country and headcount, at 0.2 Ocean.io credits per company. Its key goes under Settings → Find (search only) or `OCEAN_API_KEY`.
 - **Attio as a CRM.** Push rows to Attio as people (matched by email) or companies (matched by domain) through
   Attio's upsert, with write-back of the record IDs; import people or companies into a new table; and keep a table in
   step with *Keep in sync*. Email addresses, phone numbers and domains are added to, never replaced, and first and

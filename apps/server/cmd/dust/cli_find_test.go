@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -76,5 +77,51 @@ func TestCLIFind(t *testing.T) {
 		if r.code != c.code || !strings.Contains(r.err, c.err) {
 			t.Fatalf("%v: %d %q", c.args, r.code, r.err)
 		}
+	}
+}
+
+// dust find companies --similar-to finds lookalikes with Ocean.io, the source that finds them.
+func TestCLIFindLookalikes(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, r.URL.Path+" "+r.Header.Get("X-Api-Token")+" "+string(b))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/api.ocean.io/v3/search/companies" {
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `{"total":310,"companies":[
+			{"company":{"domain":"northwind.example","name":"Northwind","industries":["Software"],"employeeCountLinkedin":140,"primaryCountry":"us"},"relevance":"A"},
+			{"company":{"domain":"contoso.example","name":"Contoso","industries":["Software"],"employeeCountLinkedin":90,"primaryCountry":"gb"},"relevance":"B"}]}`)
+	}))
+	defer fake.Close()
+	// Apollo has a key too: a lookalike search still goes to Ocean.io.
+	env, url := serveDust(t, map[string]string{"DUST_STANDIN_URL": fake.URL, "APOLLO_API_KEY": "demo", "OCEAN_API_KEY": "ocean-demo"})
+
+	r := dust(env, "", "find", "companies", "--similar-to", "https://www.attio.example/, hubspot.example", "--location", "US,GB", "--limit", "2")
+	testutil.Within(t, "dust find --similar-to against a local stand-in", r.took, 500*time.Millisecond)
+	if r.code != 0 || !strings.HasPrefix(r.out, "tbl_") || strings.TrimSpace(r.err) != "Found 2 companies with Ocean.io (of 310 matches) · 0.4 credits. Table: Companies like attio.example +1, US +1." {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+	snap := apiJSON(t, "GET", url+"/api/tables/"+strings.TrimSpace(r.out), nil)
+	if len(snap["rows"].([]any)) != 2 {
+		t.Fatal(snap)
+	}
+	mu.Lock()
+	got := bodies[0]
+	mu.Unlock()
+	for _, want := range []string{"/api.ocean.io/v3/search/companies ocean-demo ", `"lookalikeDomains":["attio.example","hubspot.example"]`, `"includeCountries":["us","gb"]`, `"size":2`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("%s not in %s", want, got)
+		}
+	}
+
+	r = dust(env, "", "find", "people", "--similar-to", "attio.example")
+	if r.code != 1 || !strings.Contains(r.err, "Similar to finds companies, not people") {
+		t.Fatalf("%d %q", r.code, r.err)
 	}
 }

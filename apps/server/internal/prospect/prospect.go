@@ -41,6 +41,8 @@ type Filters struct {
 	// MinEmployees and MaxEmployees bound the company's headcount; 0 means no bound.
 	MinEmployees int `json:"minEmployees,omitempty"`
 	MaxEmployees int `json:"maxEmployees,omitempty"`
+	// SimilarTo are seed domains: find companies like these (lookalikes; Ocean.io only).
+	SimilarTo []string `json:"similarTo,omitempty"`
 }
 
 // Query is one search.
@@ -79,6 +81,10 @@ func inputErr(format string, args ...any) error {
 type Info struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// KeyEnv and SignupURL are set for a source only search uses (no enrichment), whose key
+	// Settings keeps in its own Search section.
+	KeyEnv    string `json:"-"`
+	SignupURL string `json:"-"`
 	// Cost says what a search costs, per kind.
 	Cost map[Kind]string `json:"cost"`
 }
@@ -87,7 +93,7 @@ type searcher interface {
 	search(ctx context.Context, pc *core.ProviderContext, key string, q Query) (Result, error)
 }
 
-var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}, "prospeo": prospeo{}}
+var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}, "prospeo": prospeo{}, "ocean": ocean{}}
 
 // Providers are the providers that can search, in the order the app offers them.
 var Providers = []Info{
@@ -102,6 +108,9 @@ var Providers = []Info{
 	{ID: "prospeo", Name: "Prospeo", Cost: map[Kind]string{
 		People:    "1 Prospeo credit per page of up to 25 people (no emails: the waterfalls find them). A page seen again within 30 days is free.",
 		Companies: "1 Prospeo credit per page of up to 25 companies. A page seen again within 30 days is free.",
+	}},
+	{ID: "ocean", Name: "Ocean.io", KeyEnv: "OCEAN_API_KEY", SignupURL: "https://app.ocean.io/docs/getting-started/authentication", Cost: map[Kind]string{
+		Companies: "0.2 Ocean.io credits per company found. The only source that finds lookalikes: companies like the ones you name.",
 	}},
 }
 
@@ -123,7 +132,7 @@ var (
 func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, error) {
 	s, ok := searchers[q.Provider]
 	if !ok {
-		return Result{}, inputErr("%s can't search; use apollo, pdl or prospeo", q.Provider)
+		return Result{}, inputErr("%s can't search; use apollo, pdl, prospeo or ocean", q.Provider)
 	}
 	if q.Kind != People && q.Kind != Companies {
 		return Result{}, inputErr("find people or companies")
@@ -134,6 +143,9 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 	f, err := clean(q.Kind, q.Filters)
 	if err != nil {
 		return Result{}, err
+	}
+	if len(f.SimilarTo) > 0 && q.Provider != "ocean" {
+		return Result{}, inputErr("only Ocean.io finds lookalike companies: pick it to use Similar to")
 	}
 	q.Filters = f
 	key := pc.Keys[q.Provider]
@@ -245,6 +257,10 @@ func clean(kind Kind, f Filters) (Filters, error) {
 		return out
 	}
 	f.Titles, f.Keywords, f.Locations, f.Domains = list(f.Titles, false), list(f.Keywords, false), list(f.Locations, false), list(f.Domains, true)
+	f.SimilarTo = list(f.SimilarTo, true)
+	if kind == People && len(f.SimilarTo) > 0 {
+		return f, inputErr("Similar to finds companies, not people")
+	}
 	if f.MinEmployees < 0 || f.MaxEmployees < 0 {
 		return f, inputErr("employee counts can't be negative")
 	}
@@ -254,10 +270,10 @@ func clean(kind Kind, f Filters) (Filters, error) {
 	if kind == Companies && len(f.Titles) > 0 {
 		return f, inputErr("job titles only apply to people")
 	}
-	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains) == 0 && f.MinEmployees == 0 && f.MaxEmployees == 0 {
+	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains)+len(f.SimilarTo) == 0 && f.MinEmployees == 0 && f.MaxEmployees == 0 {
 		return f, inputErr("add at least one filter")
 	}
-	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations} {
+	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.SimilarTo} {
 		if len(l) > 50 {
 			return f, inputErr("up to 50 values per filter")
 		}
@@ -348,8 +364,12 @@ func Summary(kind Kind, provider string, rows, total, skipped int, credits float
 	if total > rows+skipped {
 		s += " (of " + commas(total) + " matches)"
 	}
-	if c := int(credits); c > 0 {
-		s += " · " + count(c, "credit", "credits")
+	switch {
+	case credits == float64(int(credits)) && credits > 0:
+		s += " · " + count(int(credits), "credit", "credits")
+	case credits > 0:
+		// Ocean.io charges 0.2 a company.
+		s += " · " + strconv.FormatFloat(credits, 'f', -1, 64) + " credits"
 	}
 	if skipped > 0 {
 		s += " · " + commas(skipped) + " that " + provider + " couldn't reveal were left out"

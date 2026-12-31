@@ -9,6 +9,7 @@ const form = (over: Partial<FindForm> = {}): FindForm => ({
   keywords: "",
   locations: "",
   domains: "",
+  similarTo: "",
   minEmployees: "",
   maxEmployees: "",
   limit: "100",
@@ -90,5 +91,35 @@ describe("Find people and companies", () => {
     const big = Array.from({ length: 1000 }, (_, i) => `Title ${i}`).join(", ");
     const { ms } = await fastest(() => buildFindRequest(form({ titles: big })));
     expect(ms).toBeLessThan(5);
+  });
+});
+
+describe("Lookalike companies (Ocean.io)", () => {
+  it("sends the seed domains as similarTo, cleaned like any domain list", async () => {
+    const { value, ms } = await fastest(() =>
+      buildFindRequest(form({ provider: "ocean", kind: "companies", similarTo: "attio.com, hubspot.com\nattio.com", locations: "us, de", limit: "50" })),
+    );
+    expect(value).toEqual({ provider: "ocean", kind: "companies", limit: 50, filters: { similarTo: ["attio.com", "hubspot.com"], locations: ["us", "de"] } });
+    expect(ms).toBeLessThan(1);
+  });
+
+  it("a lookalike search alone is enough of a filter", () => {
+    expect(buildFindRequest(form({ provider: "ocean", kind: "companies", similarTo: "attio.com" }))).toMatchObject({ filters: { similarTo: ["attio.com"] } });
+  });
+
+  it("says what to change before sending a search Ocean.io can't run", () => {
+    expect(buildFindRequest(form({ provider: "apollo", kind: "companies", similarTo: "attio.com" }))).toEqual({
+      error: "Only Ocean.io finds lookalike companies: pick it under Search with.",
+    });
+    expect(buildFindRequest(form({ provider: "ocean", kind: "people", titles: "CEO" }))).toEqual({ error: "Ocean.io finds companies, not people." });
+    expect(buildFindRequest(form({ provider: "ocean", kind: "companies", locations: "Germany" }))).toEqual({
+      error: "Ocean.io takes countries as two-letter codes, like us, de or gb.",
+    });
+    // People searches ignore the field, even when it was filled before switching.
+    expect(buildFindRequest(form({ provider: "apollo", kind: "people", titles: "CEO", similarTo: "attio.com" }))).toMatchObject({ filters: { titles: ["CEO"] } });
+  });
+
+  it("shows fractional credits as Ocean.io charges them", () => {
+    expect(findToast({ rows: 6, total: 900, skipped: 0, credits: 1.2 }, "companies", "Ocean.io")).toBe("Found 6 companies with Ocean.io (of 900 matches) · 1.2 credits.");
   });
 });

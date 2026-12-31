@@ -66,6 +66,8 @@ export interface Meta {
   ai: { keySource: "settings" | "env" | null; model: string };
   /** CRMs rows can be pushed to, and whether a key is set (never the key). */
   crm: CrmInfo[];
+  /** Sources only Find uses (Ocean.io), and whether a key is set (never the key). */
+  search?: { id: string; name: string; description: string; keyEnv: string; signupUrl: string; keySource: "settings" | "env" | null }[];
   /** Names of DUST_SECRET_* variables on the server (never their values). */
   secrets: string[];
   /** Host of the signal webhook (the full URL is a secret and never sent). */

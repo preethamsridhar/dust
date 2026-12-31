@@ -30,20 +30,21 @@ func (l *listFlag) Set(v string) error {
 	return nil
 }
 
-const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo] [--name N]"
+const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--similar-to D] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo|ocean] [--name N]"
 
 // find searches a provider for people or companies into a new table and prints its id.
 func (c *client) find(args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("find", flag.ContinueOnError)
-	var titles, keywords, locations, domains listFlag
+	var titles, keywords, locations, domains, similarTo listFlag
 	fs.Var(&titles, "title", "a job title (people only); repeat or separate with commas")
 	fs.Var(&keywords, "keyword", "an industry or keyword")
 	fs.Var(&locations, "location", "a city, region or country")
 	fs.Var(&domains, "domain", "only these companies")
+	fs.Var(&similarTo, "similar-to", "find companies like these domains (lookalikes; Ocean.io)")
 	minEmp := fs.Int("min-employees", 0, "fewest employees")
 	maxEmp := fs.Int("max-employees", 0, "most employees")
 	limit := fs.Int("limit", 100, "most records to find, up to 1,000")
-	provider := fs.String("provider", "", "apollo, pdl or prospeo (default: the first with a key)")
+	provider := fs.String("provider", "", "apollo, pdl, prospeo or ocean (default: the first with a key that can run the search)")
 	name := fs.String("name", "", "the new table's name")
 	pos, err := flags(fs, args)
 	if err != nil {
@@ -53,7 +54,7 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 		return usageError{findUsage}
 	}
 	kind := prospect.Kind(pos[0])
-	filters := map[string]any{"titles": titles, "keywords": keywords, "locations": locations, "domains": domains}
+	filters := map[string]any{"titles": titles, "keywords": keywords, "locations": locations, "domains": domains, "similarTo": similarTo}
 	if *minEmp != 0 {
 		filters["minEmployees"] = *minEmp
 	}

@@ -1418,6 +1418,36 @@ const prospeoFind: Scene = {
   },
 };
 
+const oceanScene: Scene = {
+  name: "ocean",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { ocean: "demo" } });
+    try {
+      await page.goto("/");
+      await expect(page.getByRole("button", { name: "New table" })).toBeVisible();
+      await caption(page, "Name a few companies you sell well to, and Ocean.io finds more like them");
+      await click(page, page.getByRole("button", { name: "Find people or companies" }));
+      const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+      await dialog.getByLabel("Search with").selectOption("ocean");
+      await caption(page, "Ocean.io finds companies only, at 0.2 credits each, with your own key");
+      await moveTo(page, dialog.getByText("0.2 Ocean.io credits per company found"));
+      await pause(page, 1600);
+      await type(page, dialog.getByLabel("Similar to (lookalikes)"), "attio.example, hubspot.example");
+      await caption(page, "Narrow by country (two-letter codes) and headcount");
+      await type(page, dialog.getByLabel("Countries"), "us, gb");
+      await type(page, dialog.getByLabel("Most employees"), "500");
+      await pause(page, 1000);
+      await click(page, dialog.getByRole("button", { name: "Find companies" }));
+      await expect(page.getByRole("heading", { level: 1, name: /^Companies like attio\.example \+1/ })).toBeVisible();
+      await expect(cell(page, 1, 0)).toHaveText("Northwind Analytics");
+      await caption(page, "A new table of lookalikes, ready for the enrichment waterfalls");
+      await pause(page, 3000);
+    } finally {
+      await api("PUT", "/settings", { keys: { ocean: null } });
+    }
+  },
+};
+
 const send: Scene = {
   name: "send",
   async play(page) {
@@ -2114,6 +2144,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

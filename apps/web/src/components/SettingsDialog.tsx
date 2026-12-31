@@ -155,6 +155,12 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
       <p className="mb-4 text-xs text-stone-500">
         Free sources (no key): {meta.providers.filter((p) => !p.needsKey).map((p) => p.name).join(", ")}.
       </p>
+      {(meta.search ?? []).length > 0 && (
+        <>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Find (search only)</h3>
+          {(meta.search ?? []).map((s) => keyRow(s.id, s.name, s.keySource, s.keyEnv, s.signupUrl, s.description))}
+        </>
+      )}
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">AI research</h3>
       {keyRow("anthropic", "Anthropic", meta.ai.keySource, "ANTHROPIC_API_KEY", "https://platform.claude.com/", "Used by AI research columns.")}
       <Field label="Default model" hint="Each AI column can override this.">

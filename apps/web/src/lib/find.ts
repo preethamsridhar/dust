@@ -7,8 +7,8 @@ export interface FindProvider {
   id: string;
   name: string;
   configured: boolean;
-  /** What a search costs, per kind. */
-  cost: Record<FindKind, string>;
+  /** What a search costs, per kind; a kind it can't find is missing. */
+  cost: Partial<Record<FindKind, string>>;
 }
 
 export interface FindFilters {
@@ -16,6 +16,8 @@ export interface FindFilters {
   keywords?: string[];
   locations?: string[];
   domains?: string[];
+  /** Seed domains: find companies like these (lookalikes; Ocean.io only). */
+  similarTo?: string[];
   minEmployees?: number;
   maxEmployees?: number;
 }
@@ -47,6 +49,8 @@ export interface FindForm {
   keywords: string;
   locations: string;
   domains: string;
+  /** Seed domains for a lookalike search (companies only). */
+  similarTo: string;
   minEmployees: string;
   maxEmployees: string;
   limit: string;
@@ -86,7 +90,14 @@ export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
   const keywords = splitList(f.keywords);
   const locations = splitList(f.locations);
   const domains = splitList(f.domains);
-  if ([titles, keywords, locations].some((l) => l.length > MAX_VALUES)) return { error: `Up to ${MAX_VALUES} values per filter.` };
+  const similarTo = people ? [] : splitList(f.similarTo);
+  if (f.provider === "ocean") {
+    if (people) return { error: "Ocean.io finds companies, not people." };
+    if (locations.some((l) => !/^[A-Za-z]{2}$/.test(l))) return { error: "Ocean.io takes countries as two-letter codes, like us, de or gb." };
+  } else if (similarTo.length) {
+    return { error: "Only Ocean.io finds lookalike companies: pick it under Search with." };
+  }
+  if ([titles, keywords, locations, similarTo].some((l) => l.length > MAX_VALUES)) return { error: `Up to ${MAX_VALUES} values per filter.` };
   if (domains.length > MAX_DOMAINS) return { error: "Up to 1,000 domains." };
   const min = whole(f.minEmployees);
   const max = whole(f.maxEmployees);
@@ -96,6 +107,7 @@ export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
   if (keywords.length) filters.keywords = keywords;
   if (locations.length) filters.locations = locations;
   if (domains.length) filters.domains = domains;
+  if (similarTo.length) filters.similarTo = similarTo;
   if (min) filters.minEmployees = min;
   if (max) filters.maxEmployees = max;
   if (Object.keys(filters).length === 0) {

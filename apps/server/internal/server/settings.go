@@ -22,6 +22,7 @@ import (
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 	"github.com/preethamsridhar/dust/apps/server/internal/crm"
 	"github.com/preethamsridhar/dust/apps/server/internal/gsheets"
+	"github.com/preethamsridhar/dust/apps/server/internal/prospect"
 	"github.com/preethamsridhar/dust/apps/server/internal/sending"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
@@ -90,6 +91,15 @@ func (s *Settings) ProviderKeys() map[string]string {
 		}
 		if k := first(s.store.GetSetting("key:"+info.ID), s.env[info.KeyEnv]); k != "" {
 			keys[info.ID] = k
+		}
+	}
+	// Sources only search uses (Ocean.io): their keys live beside the enrichment ones.
+	for _, p := range prospect.Providers {
+		if p.KeyEnv == "" {
+			continue
+		}
+		if k := first(s.store.GetSetting("key:"+p.ID), s.env[p.KeyEnv]); k != "" {
+			keys[p.ID] = k
 		}
 	}
 	return keys
@@ -256,8 +266,18 @@ func (s *Settings) Describe() map[string]any {
 	} else if s.env["DUST_SIGNAL_WEBHOOK"] != "" {
 		hookSource = "env"
 	}
+	search := []map[string]any{}
+	for _, p := range prospect.Providers {
+		if p.KeyEnv != "" {
+			search = append(search, map[string]any{
+				"id": p.ID, "name": p.Name, "description": p.Cost[prospect.Companies], "keyEnv": p.KeyEnv,
+				"signupUrl": p.SignupURL, "keySource": s.source(p.ID, p.KeyEnv),
+			})
+		}
+	}
 	return map[string]any{
 		"providers": providers,
+		"search":    search,
 		"ai":        map[string]any{"keySource": s.source("anthropic", "ANTHROPIC_API_KEY"), "model": s.AIModel()},
 		"crm": []map[string]any{
 			{
@@ -422,6 +442,11 @@ func (s *Settings) Update(p SettingsPatch) error {
 	for _, p := range core.ProviderList {
 		if p.Info().KeyEnv != "" {
 			allowed[p.Info().ID] = true
+		}
+	}
+	for _, p := range prospect.Providers {
+		if p.KeyEnv != "" {
+			allowed[p.ID] = true
 		}
 	}
 	ids := make([]string, 0, len(p.Keys))

@@ -209,6 +209,25 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       : people.map((p) => ({ company: company(p) }));
     return json(res, 200, { error: false, free: false, results, pagination: { current_page: 1, per_page: 25, total_page: 1, total_count: results.length } });
   }
+  // Ocean.io lookalike search (POST JSON, X-Api-Token): countries must be lowercase two-letter codes.
+  if (url.pathname === "/api.ocean.io/v3/search/companies") {
+    const token = req.headers["x-api-token"];
+    if (token !== "e2e-ocean" && token !== "demo") return json(res, 403, { detail: "Invalid API token" });
+    const b = JSON.parse(body || "{}") as { size?: number; companiesFilters?: { lookalikeDomains?: string[]; primaryLocations?: { includeCountries?: string[] } } };
+    const bad = (b.companiesFilters?.primaryLocations?.includeCountries ?? []).find((c) => !/^[a-z]{2}$/.test(c));
+    if (bad) return json(res, 422, { detail: [{ loc: ["body", "companiesFilters", "primaryLocations"], msg: `'${bad}' is not a valid country code`, type: "enum" }] });
+    if (!b.companiesFilters?.lookalikeDomains?.length) return json(res, 200, { companies: [], total: 0 });
+    const all = [
+      { name: "Northwind Analytics", domain: "northwind.example", industry: "Software", employees: 140, country: "us", founded: 2016 },
+      { name: "Contoso CRM", domain: "contoso.example", industry: "Software", employees: 90, country: "gb", founded: 2019 },
+      { name: "Fabrikam Cloud", domain: "fabrikam.example", industry: "Information Technology", employees: 310, country: "us", founded: 2012 },
+    ].slice(0, b.size ?? 50);
+    const companies = all.map((c) => ({
+      company: { name: c.name, domain: c.domain, industries: [c.industry], employeeCountLinkedin: c.employees, primaryCountry: c.country, yearFounded: c.founded, medias: { linkedin: { url: `https://www.linkedin.com/company/${c.domain.replace(".", "-")}` } } },
+      relevance: "A",
+    }));
+    return json(res, 200, { companies, total: 1240 });
+  }
   // A webhook automations post to (any path on hooks.example); GET /hooks.example/_seen lists what came in.
   if (url.pathname.startsWith("/hooks.example/")) {
     if (url.pathname === "/hooks.example/_seen") return json(res, 200, hookPosts);

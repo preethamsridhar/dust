@@ -53,7 +53,9 @@ func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, e
 	if req.Provider == "" {
 		req.Provider = prospect.Providers[0].ID
 		for _, p := range prospect.Providers {
-			if pc.Keys[p.ID] != "" {
+			// The first with a key that can run this search: one that finds this kind, and
+			// Ocean.io for lookalikes, the only one that finds them.
+			if pc.Keys[p.ID] != "" && p.Cost[req.Kind] != "" && (len(req.Filters.SimilarTo) == 0 || p.ID == "ocean") {
 				req.Provider = p.ID
 				break
 			}
@@ -86,6 +88,17 @@ func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, e
 // findName names a table after its search: "People: VP Sales, Texas".
 func findName(q prospect.Query) string {
 	f := q.Filters
+	// Named as searched: a pasted link names the table by its domain.
+	bare := func(l []string) []string {
+		out := make([]string, 0, len(l))
+		for _, v := range l {
+			if d := core.ExtractDomain(v); d != "" {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	f.Domains, f.SimilarTo = bare(f.Domains), bare(f.SimilarTo)
 	var parts []string
 	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.Domains} {
 		if len(l) > 0 {
@@ -100,10 +113,22 @@ func findName(q prospect.Query) string {
 	if q.Kind == prospect.Companies {
 		label = "Companies"
 	}
-	if len(parts) == 0 {
+	var name string
+	switch {
+	case len(f.SimilarTo) > 0:
+		// A lookalike search is named after its seeds: "Companies like attio.com +1, US".
+		name = "Companies like " + f.SimilarTo[0]
+		if len(f.SimilarTo) > 1 {
+			name += " +" + strconv.Itoa(len(f.SimilarTo)-1)
+		}
+		if len(parts) > 0 {
+			name += ", " + strings.Join(parts, ", ")
+		}
+	case len(parts) == 0:
 		return label
+	default:
+		name = label + ": " + strings.Join(parts, ", ")
 	}
-	name := label + ": " + strings.Join(parts, ", ")
 	if r := []rune(name); len(r) > 200 {
 		name = string(r[:200])
 	}
@@ -166,7 +191,7 @@ func readFindRequest(r *http.Request) (FindRequest, error) {
 		return int(n), nil
 	}
 	q := &req.Filters
-	for key, dst := range map[string]*[]string{"titles": &q.Titles, "keywords": &q.Keywords, "locations": &q.Locations, "domains": &q.Domains} {
+	for key, dst := range map[string]*[]string{"titles": &q.Titles, "keywords": &q.Keywords, "locations": &q.Locations, "domains": &q.Domains, "similarTo": &q.SimilarTo} {
 		if *dst, err = list(key); err != nil {
 			return req, err
 		}

@@ -2182,6 +2182,38 @@ test("find people with Prospeo: its own place names, a credit a page, emails lef
   }
 });
 
+test("find lookalike companies with Ocean.io: companies like the ones you name, 0.2 credits each", async ({ page }) => {
+  // Ocean.io here is the providers stand-in (fakes/fakeProviders.ts); fictional companies only.
+  expect((await page.request.put("/api/settings", { data: { keys: { ocean: "e2e-ocean" } } })).ok()).toBe(true);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    // Ocean.io finds companies only: picking it switches to companies and hides what it can't filter on.
+    await dialog.getByLabel("Search with").selectOption("ocean");
+    await expect(dialog.getByRole("radio", { name: "Companies" })).toHaveAttribute("aria-checked", "true");
+    await expect(dialog.getByRole("radio", { name: "People" })).toBeDisabled();
+    await expect(dialog.getByLabel("Industry or keywords")).toHaveCount(0);
+    await expect(dialog).toContainText("0.2 Ocean.io credits per company found");
+    await dialog.getByLabel("Similar to (lookalikes)").fill("https://www.attio.example/, hubspot.example");
+    await dialog.getByLabel("Countries").fill("United States");
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(dialog).toContainText("Ocean.io takes countries as two-letter codes, like us, de or gb.");
+    await dialog.getByLabel("Countries").fill("us, gb");
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Companies like attio.example +1, us +1" })).toBeVisible();
+    expect(Date.now() - started, "find click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByText("Found 3 companies with Ocean.io (of 1,240 matches) · 0.6 credits.")).toBeVisible();
+    await expect(cell(page, 1, 0)).toHaveText("Northwind Analytics");
+    await expect(cell(page, 1, 1)).toHaveText("northwind.example");
+    await expect(cell(page, 1, 3)).toHaveText("140");
+    await expect(cell(page, 3, 6)).toHaveText("https://www.linkedin.com/company/fabrikam-example");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { ocean: null } } });
+  }
+});
+
 test("topic intent asks for the topic, and the prompt follows what you type", async ({ page }) => {
   await importCsv(page, "Intent", "Company,Website\nAcme,acme.example\nGlobex,globex.example\n");
   await page.getByRole("button", { name: "Add column" }).first().click();

@@ -27,6 +27,7 @@ export function FindDialog({
     keywords: "",
     locations: "",
     domains: "",
+    similarTo: "",
     minEmployees: "",
     maxEmployees: "",
     limit: "100",
@@ -45,7 +46,7 @@ export function FindDialog({
         setProviders(list);
         // Start on a provider that has a key.
         const ready = list.find((p) => p.configured);
-        if (ready) setForm((f) => ({ ...f, provider: ready.id }));
+        if (ready) setForm((f) => ({ ...f, provider: ready.id, kind: ready.cost[f.kind] !== undefined ? f.kind : "companies" }));
       })
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -55,6 +56,13 @@ export function FindDialog({
 
   const provider = providers?.find((p) => p.id === form.provider);
   const people = form.kind === "people";
+  const ocean = form.provider === "ocean";
+  // A provider that can't find this kind (Ocean.io finds only companies).
+  const canFind = (p: FindProvider | undefined, k: FindKind) => !p || p.cost[k] !== undefined;
+  const pick = (id: string) => {
+    const p = providers?.find((x) => x.id === id);
+    set(canFind(p, form.kind) ? { provider: id } : { provider: id, kind: form.kind === "people" ? "companies" : "people" });
+  };
 
   const submit = async () => {
     const req = buildFindRequest(form);
@@ -107,8 +115,10 @@ export function FindDialog({
               key={k.value}
               role="radio"
               aria-checked={form.kind === k.value}
+              disabled={!canFind(provider, k.value)}
+              title={canFind(provider, k.value) ? undefined : `${provider?.name} finds only ${form.kind}`}
               onClick={() => set({ kind: k.value })}
-              className={`rounded px-2.5 py-1 text-xs ${form.kind === k.value ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}
+              className={`rounded px-2.5 py-1 text-xs ${form.kind === k.value ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"}`}
             >
               {k.label}
             </button>
@@ -117,7 +127,7 @@ export function FindDialog({
         <div className="w-56">
           <Select
             value={form.provider}
-            onChange={(v) => set({ provider: v })}
+            onChange={pick}
             aria-label="Search with"
             options={(providers ?? [{ id: "apollo", name: "Apollo", configured: false }]).map((p) => ({
               value: p.id,
@@ -134,14 +144,21 @@ export function FindDialog({
           <input className={inputClass} placeholder="VP Sales, Head of Sales" value={form.titles} onChange={(e) => set({ titles: e.target.value })} />
         </Field>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={people ? "Company industry or keywords" : "Industry or keywords"}>
-          <input className={inputClass} placeholder="software, fintech" value={form.keywords} onChange={(e) => set({ keywords: e.target.value })} />
+      {!people && (
+        <Field label="Similar to (lookalikes)" hint={ocean ? "Companies like these. Separate domains with commas." : "Ocean.io finds lookalikes: pick it under Search with."}>
+          <input className={inputClass} placeholder="attio.com, hubspot.com" value={form.similarTo} onChange={(e) => set({ similarTo: e.target.value })} />
         </Field>
-        <Field label="Locations">
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        {!ocean && (
+          <Field label={people ? "Company industry or keywords" : "Industry or keywords"}>
+            <input className={inputClass} placeholder="software, fintech" value={form.keywords} onChange={(e) => set({ keywords: e.target.value })} />
+          </Field>
+        )}
+        <Field label={ocean ? "Countries" : "Locations"} hint={ocean ? "Two-letter codes." : undefined}>
           <input
             className={inputClass}
-            placeholder={form.provider === "prospeo" ? "Texas, United States; London, United Kingdom" : "Texas, United Kingdom"}
+            placeholder={ocean ? "us, de, gb" : form.provider === "prospeo" ? "Texas, United States; London, United Kingdom" : "Texas, United Kingdom"}
             title="Separate places with commas, or with semicolons when a place has commas in it"
             value={form.locations} onChange={(e) => set({ locations: e.target.value })} />
         </Field>
@@ -159,7 +176,7 @@ export function FindDialog({
         <Field label="Table name" hint="Named after the filters when left blank.">
           <input className={inputClass} value={form.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <Field label={people ? "Most people to find" : "Most companies to find"} hint={provider ? provider.cost[form.kind] : "Up to 1,000."}>
+        <Field label={people ? "Most people to find" : "Most companies to find"} hint={provider?.cost[form.kind] ?? "Up to 1,000."}>
           <input className={inputClass} inputMode="numeric" value={form.limit} onChange={(e) => set({ limit: e.target.value })} />
         </Field>
       </div>
