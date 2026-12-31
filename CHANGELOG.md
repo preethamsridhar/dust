@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Five provider tests (Enrow, Bouncer, LeadMagic, NeverBounce, RocketReach) timed a single run, so one slow run on a
+  busy CI machine failed them; they take the fastest of a few runs, each with its own stand-in.
 - The table header said "1 rows" for a table with one row; it now says "1 row" (and "1 column").
 - Attio: a company pushed from a website like https://www.acme.com was stored as www.acme.com, so it could not match an existing acme.com company and became a duplicate. Domains now drop www. as everywhere else in Dust.
 - A search's summary dropped fractional credits ("0.4 credits" showed as nothing), and a table found by pasted links was named after the raw URL instead of its domain.

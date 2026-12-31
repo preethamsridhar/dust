@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PROVIDERS } from "../src/providers/index.ts";
 import type { ProviderContext } from "../src/providers/types.ts";
-import { COLD_CALL_MS } from "./timing.ts";
+import { COLD_CALL_MS, fastest } from "./timing.ts";
 
 const LOOKUP = "https://api.rocketreach.co/api/v2/person/lookup";
 const STATUS = "https://api.rocketreach.co/api/v2/person/checkStatus";
@@ -40,10 +40,13 @@ const run = (ctx: ProviderContext) => PROVIDERS.rocketreach!.run("phone_number",
 
 describe("rocketreach", () => {
   it("looks a person up by LinkedIn URL and returns their best mobile", async () => {
-    const { ctx, calls } = fake({ body: complete });
-    const t = performance.now();
-    expect(await run(ctx)).toEqual({ fields: { phone: "+14155550142", phone_type: "Mobile" }, confidence: 90, credits: 1 });
-    expect(performance.now() - t).toBeLessThan(COLD_CALL_MS);
+    const { value, ms } = await fastest(async () => {
+      const f = fake({ body: complete });
+      return { calls: f.calls, out: await run(f.ctx) };
+    });
+    const { calls, out } = value;
+    expect(out).toEqual({ fields: { phone: "+14155550142", phone_type: "Mobile" }, confidence: 90, credits: 1 });
+    expect(ms).toBeLessThan(COLD_CALL_MS);
     expect(calls[0]!.headers.get("Api-Key")).toBe("rr-key");
     const q = new URL(calls[0]!.url).searchParams;
     expect([q.get("linkedin_url"), q.get("api_key")]).toEqual([input.linkedin_url, null]);

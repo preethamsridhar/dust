@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PROVIDERS } from "../src/providers/index.ts";
 import type { ProviderContext } from "../src/providers/types.ts";
 import { RECIPES } from "../src/recipes.ts";
-import { COLD_CALL_MS } from "./timing.ts";
+import { COLD_CALL_MS, fastest } from "./timing.ts";
 
 const BASE = "https://api.leadmagic.io/v1/people/";
 
@@ -22,10 +22,12 @@ const person = { first_name: "Ada", last_name: "Lovelace", domain: "acme.example
 
 describe("leadmagic", () => {
   it("finds a verified work email by name and domain, with X-API-Key", async () => {
-    const { ctx, calls } = fake("email-finder", { email: "ada@acme.example", status: "valid", credits_consumed: 1 });
-    const t = performance.now();
-    const out = await PROVIDERS.leadmagic!.run("work_email", person, ctx);
-    expect(performance.now() - t).toBeLessThan(COLD_CALL_MS);
+    const { value, ms } = await fastest(async () => {
+      const f = fake("email-finder", { email: "ada@acme.example", status: "valid", credits_consumed: 1 });
+      return { calls: f.calls, out: await PROVIDERS.leadmagic!.run("work_email", person, f.ctx) };
+    });
+    const { calls, out } = value;
+    expect(ms).toBeLessThan(COLD_CALL_MS);
     expect(out).toEqual({ fields: { email: "ada@acme.example", email_status: "valid" }, confidence: 90, credits: 1 });
     expect(new Headers(calls[0]!.init.headers).get("x-api-key")).toBe("lm_test");
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ first_name: "Ada", last_name: "Lovelace", domain: "acme.example" });
