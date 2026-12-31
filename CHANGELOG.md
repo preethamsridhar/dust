@@ -110,6 +110,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Import from BigQuery**: the sidebar's import button is now **Import from a warehouse**, with Postgres or BigQuery as
+  the source. A BigQuery import runs one GoogleSQL query with the Google service account after a dry run confirms it
+  is a `SELECT` (`POST /api/tables/import/bigquery {query, name?}`, `dust import-bq <query>`, MCP tool
+  `import_from_bigquery`, 29 tools). All pages are read; timestamps come back in RFC 3339.
+
 - **Import from Postgres**: one read-only SQL query against the Postgres connection in Settings becomes a new table
   (sidebar, `POST /api/tables/import/postgres {query, name?}`, `dust import-pg <query>`, MCP tool
   `import_from_postgres`, 28 tools). Writes, a second statement, more than 50,000 rows and queries over 60 seconds

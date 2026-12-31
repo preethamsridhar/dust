@@ -871,8 +871,8 @@ test("export a table to Postgres, then again to the same table", async ({ page }
   await expect(page.getByText(/: 3 updated\./)).toBeVisible();
 
   // And back: a query's rows become a new table.
-  await page.getByRole("button", { name: "Import from Postgres" }).click();
-  const back = page.getByRole("dialog", { name: "Import from Postgres" });
+  await page.getByRole("button", { name: "Import from a warehouse" }).click();
+  const back = page.getByRole("dialog", { name: "Import from a warehouse" });
   await back.getByLabel("Query").fill(`SELECT * FROM ${target} WHERE dust_row_id IS NOT NULL;`);
   await back.getByLabel("Table name").fill("Back from Postgres");
   const importing = Date.now();
@@ -882,7 +882,7 @@ test("export a table to Postgres, then again to the same table", async ({ page }
   await expect(page.getByRole("heading", { name: "Back from Postgres" })).toBeVisible();
 
   // A write is refused, in the dialog.
-  await page.getByRole("button", { name: "Import from Postgres" }).click();
+  await page.getByRole("button", { name: "Import from a warehouse" }).click();
   await back.getByLabel("Query").fill(`DELETE FROM ${target}`);
   await back.getByRole("button", { name: "Import" }).click();
   await expect(back.getByText("an import only reads")).toBeVisible();
@@ -1172,6 +1172,22 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
     await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
     await expect(page.getByText(/Exported 1 row to .* 1 updated, 1 removed\./)).toBeVisible();
     expect((await rows()).map((r) => r.name)).toEqual(["Grace Hopper"]);
+
+    // And back: a query in BigQuery becomes a new table; a write is refused before it runs.
+    await page.getByRole("button", { name: "Import from a warehouse" }).click();
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
+    await back.getByLabel("Source").selectOption("bigquery");
+    await back.getByLabel("Query").fill(`DELETE FROM \`${dataset}.leads\` WHERE true`);
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(back.getByText("an import only reads")).toBeVisible();
+    await back.getByLabel("Query").fill(`SELECT * FROM \`${dataset}.leads\``);
+    await back.getByLabel("Table name").fill("Back from BigQuery");
+    const importing = Date.now();
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByText("Imported 1 row from BigQuery.")).toBeVisible();
+    expect(Date.now() - importing, "import -> confirmed on screen").toBeLessThan(2500);
+    await expect(page.getByRole("heading", { level: 1, name: "Back from BigQuery" })).toBeVisible();
+    await expect(page.getByText("Grace Hopper")).toBeVisible();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { google: null } } });
   }

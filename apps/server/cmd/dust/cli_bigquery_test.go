@@ -37,4 +37,22 @@ func TestCLIBigQuery(t *testing.T) {
 			t.Fatalf("%d %q %q", r.code, r.out, r.err)
 		}
 	})
+
+	t.Run("import-bq makes a table from a read-only query", func(t *testing.T) {
+		g := gsheetsfake.New(t)
+		q := "SELECT name, domain FROM `sales.accounts`"
+		g.BQResults = map[string]*gsheetsfake.BQResult{q: {Fields: []gsheetsfake.BQField{{Name: "name", Type: "STRING"}, {Name: "domain", Type: "STRING"}}, Rows: [][]any{{"Acme", "acme.example"}, {"Globex", "globex.example"}}}}
+		env, _ := serveDust(t, map[string]string{"DUST_BIGQUERY_URL": g.BigQueryURL(), "DUST_GOOGLE_SERVICE_ACCOUNT": g.KeyJSON()})
+		r := dust(env, "", "import-bq", q, "--name", "Accounts")
+		testutil.Within(t, "dust import-bq of 2 rows from a local fake", r.took, time.Second)
+		if r.code != 0 || !strings.HasPrefix(r.out, "tbl_") || strings.TrimSpace(r.err) != "Imported 2 rows into Accounts." {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "import-bq", "DELETE FROM `sales.accounts` WHERE true"); r.code != 1 || !strings.Contains(r.err, "an import only reads") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "import-bq"); r.code != 2 || !strings.Contains(r.err, "usage: dust import-bq <query>") {
+			t.Fatal(r.code, r.err)
+		}
+	})
 }

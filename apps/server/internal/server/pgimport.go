@@ -1,7 +1,7 @@
 package server
 
-// Import from Postgres: one read-only query, run against the connection in Settings (or
-// DUST_POSTGRES_URL), becomes a new table.
+// Import from a warehouse: one read-only query, run against Postgres (the connection in Settings or
+// DUST_POSTGRES_URL) or BigQuery (the Google service account), becomes a new table.
 
 import (
 	"context"
@@ -23,6 +23,28 @@ func (d *Ops) ImportPostgres(ctx context.Context, settings *Settings, query, nam
 	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+15*time.Second)
 	defer cancel()
 	res, err := pgexport.Query(ctx, url, query, MaxRows)
+	return d.tableFromQuery(res, err, name, "Postgres import")
+}
+
+// ImportBigQuery runs a GoogleSQL query in the service account's project and makes a table of its
+// rows, named name or "BigQuery import".
+func (d *Ops) ImportBigQuery(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
+	c, err := settings.BigQuery()
+	if err != nil {
+		return core.Table{}, httpErr(400, "%s", err.Error())
+	}
+	if c == nil {
+		return core.Table{}, httpErr(400, "%s", NoGoogleKeyMessage)
+	}
+	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
+	defer cancel()
+	res, err := c.Query(ctx, "", query, MaxRows)
+	return d.tableFromQuery(res, err, name, "BigQuery import")
+}
+
+// tableFromQuery makes the table, or says what went wrong: a query to fix is a 400, a warehouse
+// that failed a 502.
+func (d *Ops) tableFromQuery(res pgexport.QueryResult, err error, name, fallback string) (core.Table, error) {
 	if err != nil {
 		var bad pgexport.BadQuery
 		if errors.As(err, &bad) {
@@ -32,22 +54,24 @@ func (d *Ops) ImportPostgres(ctx context.Context, settings *Settings, query, nam
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = "Postgres import"
+		name = fallback
 	}
 	return d.TableFromRows(name, res.Columns, res.Rows)
 }
 
-// importPostgres makes a table from a query: {query, name?}.
-func (a *app) importPostgres(w http.ResponseWriter, r *http.Request) error {
-	body, err := ReadJSON(r, false)
-	if err != nil {
-		return err
+// importQuery makes a table from a query: {query, name?}.
+func (a *app) importQuery(run func(context.Context, *Settings, string, string) (core.Table, error)) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		body, err := ReadJSON(r, false)
+		if err != nil {
+			return err
+		}
+		query, _ := body["query"].(string)
+		name, _ := body["name"].(string)
+		t, err := run(r.Context(), a.Settings, query, name)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 201, t)
 	}
-	query, _ := body["query"].(string)
-	name, _ := body["name"].(string)
-	t, err := a.ops.ImportPostgres(r.Context(), a.Settings, query, name)
-	if err != nil {
-		return err
-	}
-	return WriteJSON(w, 201, t)
 }

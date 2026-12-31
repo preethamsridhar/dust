@@ -47,6 +47,24 @@ const job = (res: import("node:http").ServerResponse, id: string) => {
   if (j.done && j.error) status.errorResult = { reason: "invalidQuery", message: j.error };
   json(res, 200, { jobReference: { jobId: id, location: "US" }, status, statistics: j.done && j.dml ? { query: { dmlStats: j.dml } } : {} });
 };
+// Imports: a dry run says what a statement is, and SELECT * FROM `dataset.table` reads a table an export made.
+const bqSelect = (q: string) => /^SELECT \* FROM `([^`]+)`$/i.exec(q.trim().replace(/;\s*$/, ""));
+function bqDryRun(res: import("node:http").ServerResponse, q: string) {
+  const text = q.trim().replace(/;\s*$/, "");
+  const kind = text.includes(";") ? "SCRIPT" : (text.split(/\s+/)[0] ?? "").toUpperCase();
+  if (kind === "SELECT") {
+    const m = bqSelect(text);
+    if (!m || !bqTables.has(bqKey(m[1]!))) return json(res, 400, { error: { code: 400, message: `Not found: Table ${m?.[1] ?? text}`, errors: [{ reason: "invalidQuery" }] } });
+  }
+  return json(res, 200, { status: { state: "DONE" }, statistics: { query: { statementType: kind } } });
+}
+function bqRunQuery(res: import("node:http").ServerResponse, q: string) {
+  const t = bqTables.get(bqKey(bqSelect(q)?.[1] ?? ""));
+  if (!t) return json(res, 400, { error: { code: 400, message: "Not found: Table" } });
+  const rows = [...t.rows.values()].map((r) => ({ f: t.fields.map((f) => ({ v: r[f.name] ?? null })) }));
+  return json(res, 200, { jobReference: { jobId: `query_${jobs.size + 1}`, location: "US" }, jobComplete: true, schema: { fields: t.fields }, totalRows: String(rows.length), rows });
+}
+
 function bigquery(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, path: string, body: string) {
   if (req.headers.authorization !== "Bearer ya29.fake") return json(res, 401, { error: { code: 401, message: "Request had invalid authentication credentials." } });
   const m = /^\/bigquery(\/upload)?\/bigquery\/v2\/projects\/[^/]+(\/.*)$/.exec(path);
@@ -73,6 +91,8 @@ function bigquery(req: import("node:http").IncomingMessage, res: import("node:ht
     return job(res, id);
   }
   if (rest === "/jobs" && req.method === "POST") {
+    const cfg = (JSON.parse(body) as { configuration: { dryRun?: boolean; query: { query: string } } }).configuration;
+    if (cfg.dryRun) return bqDryRun(res, cfg.query.query);
     const q = (JSON.parse(body) as { configuration: { query: { query: string } } }).configuration.query.query;
     const mm = /^MERGE `([^`]+)` T USING `([^`]+)` S/.exec(q);
     const target = mm && bqTables.get(bqKey(mm[1]!));
@@ -88,6 +108,7 @@ function bigquery(req: import("node:http").IncomingMessage, res: import("node:ht
     }
     return job(res, id);
   }
+  if (rest === "/queries" && req.method === "POST") return bqRunQuery(res, (JSON.parse(body) as { query: string }).query);
   if (parts[0] === "jobs" && parts.length === 2) {
     const j = jobs.get(parts[1]!);
     if (!j) return json(res, 404, { error: { code: 404, message: "Not found: Job" } });

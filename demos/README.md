@@ -170,7 +170,7 @@ An outside tool posts signed rows to a table's webhook, and they appear live.
 Copy a table into a Postgres table, then again to the same place: rows added, updated and deleted to match. Then
 the other way: a read-only SQL query on that Postgres becomes a new table.
 
-<img alt="A table exported to Postgres from the Send menu; a terminal queries the rows in Postgres, a cell changes in the app, dust export-pg runs again, and the query shows the row updated; back in the app, Import from Postgres turns a query for the top three leads into a new table" src="gifs/postgres.gif" width="860">
+<img alt="A table exported to Postgres from the Send menu; a terminal queries the rows in Postgres, a cell changes in the app, dust export-pg runs again, and the query shows the row updated; back in the app, Import from a warehouse turns a query for the top three leads into a new table" src="gifs/postgres.gif" width="860">
 
 [Full-quality video](videos/postgres.webm)
 

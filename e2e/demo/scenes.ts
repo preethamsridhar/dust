@@ -775,8 +775,8 @@ const postgres: Scene = {
     await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
     await caption(page, "And back: any read-only SQL query on your Postgres becomes a new table");
     await pause(page, 1000);
-    await click(page, page.getByRole("button", { name: "Import from Postgres" }));
-    const back = page.getByRole("dialog", { name: "Import from Postgres" });
+    await click(page, page.getByRole("button", { name: "Import from a warehouse" }));
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
     await type(page, back.getByLabel("Query"), "SELECT first_name, title, domain, score FROM sales.scored_leads ORDER BY score::numeric DESC LIMIT 3");
     await type(page, back.getByLabel("Table name"), "Top leads");
     await click(page, back.getByRole("button", { name: "Import" }));

@@ -186,6 +186,7 @@ export const api = {
   deleteColumn: (id: string, colId: string) => request<void>("DELETE", `/tables/${id}/columns/${colId}`),
   importSheet: (body: { url: string; tab?: string; name?: string }) => request<Table>("POST", "/tables/import/sheets", body),
   importPostgres: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/postgres", body),
+  importBigQuery: (body: { query: string; name?: string }) => request<Table>("POST", "/tables/import/bigquery", body),
   findProviders: () => request<FindProvider[]>("GET", "/find/providers"),
   sendTools: () => request<SendTool[]>("GET", "/sending/tools"),
   campaigns: (tool: SendToolId) => request<Campaign[]>("GET", `/sending/${tool}/campaigns`),

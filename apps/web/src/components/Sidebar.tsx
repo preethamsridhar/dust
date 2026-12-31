@@ -11,7 +11,7 @@ export function Sidebar({
   onImport,
   onImportCrm,
   onImportSheet,
-  onImportPostgres,
+  onImportWarehouse,
   onFind,
   onAudience,
   onSettings,
@@ -30,7 +30,7 @@ export function Sidebar({
   onImport: (file: File) => void;
   onImportCrm: () => void;
   onImportSheet: () => void;
-  onImportPostgres: () => void;
+  onImportWarehouse: () => void;
   onFind: () => void;
   onAudience: () => void;
   onSettings: () => void;
@@ -146,15 +146,15 @@ export function Sidebar({
           {!collapsed && "Import from Google Sheets"}
         </button>
         <button
-          onClick={onImportPostgres}
-          {...named("Import from Postgres")}
+          onClick={onImportWarehouse}
+          {...named("Import from a warehouse")}
           className={cx(
             "flex items-center justify-center gap-1 rounded-md border border-stone-300 bg-white text-xs font-medium whitespace-nowrap hover:bg-stone-50",
             collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
           )}
         >
           <Database size={collapsed ? 16 : 13} />
-          {!collapsed && "Import from Postgres"}
+          {!collapsed && "Import from a warehouse"}
         </button>
         <button
           onClick={onAudience}

@@ -735,7 +735,8 @@ func NewApp(d AppDeps) http.Handler {
 
 	// Google Sheets: import a tab as a table, write a table into a tab.
 	api("POST /tables/import/sheets", a.importSheet)
-	api("POST /tables/import/postgres", a.importPostgres)
+	api("POST /tables/import/postgres", a.importQuery(a.ops.ImportPostgres))
+	api("POST /tables/import/bigquery", a.importQuery(a.ops.ImportBigQuery))
 	api("GET /tables/{id}/sheets", a.sheetsInfo)
 	api("POST /tables/{id}/sheets/export", a.exportSheet)
 

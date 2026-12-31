@@ -358,7 +358,7 @@ the Postgres side are left alone, and Dust won't write into a table it didn't ma
 Settings or set `DUST_POSTGRES_URL`; only the user, host and database are ever shown again. From scripts:
 `dust export-pg "Q3 leads" --to crm.leads`.
 
-**Import from Postgres** (sidebar) goes the other way: one SQL query against the same connection becomes a new
+**Import from a warehouse** (sidebar, source Postgres) goes the other way: one SQL query against the same connection becomes a new
 table, each result column a column, values as Postgres prints them. The query runs in a read-only transaction with a
 60-second limit, so it can only read; a write, a second statement or more than 50,000 rows is refused with a message
 saying what to change. From scripts: `dust import-pg "SELECT name, domain FROM accounts" --name Accounts`; for
@@ -373,6 +373,12 @@ table, which BigQuery doesn't charge for, then one `MERGE` updates changed rows,
 ones; new columns are added and columns added on the BigQuery side are left alone. Give the service account the
 **BigQuery Data Editor** and **BigQuery Job User** roles on the project. From scripts:
 `dust export-bq "Q3 leads" --to sales.leads`.
+
+**Import from a warehouse** with source BigQuery goes the other way: one GoogleSQL query, run in the service
+account's project, becomes a new table. A dry run checks it first and only a `SELECT` runs; timestamps come back in
+RFC 3339, repeated values joined with ", ", records as JSON. The query is billed to the project by bytes scanned;
+reading needs **BigQuery Data Viewer** and **BigQuery Job User**. From scripts:
+`` dust import-bq "SELECT name, domain FROM `sales.accounts`" ``; for agents, the MCP tool `import_from_bigquery`.
 
 ### ❄️ Export to Snowflake
 
@@ -504,6 +510,7 @@ dust run "Q3 leads" "Work email"                 # runs the column and waits for
 dust export "Q3 leads" -o enriched.csv
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-pg "SELECT name, domain FROM accounts" --name Accounts  # a query as a new table
+dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from BigQuery
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
@@ -699,6 +706,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Account agents: AI columns that remember what they found and ask before changing a value
 - [x] Person from hashed email: who is behind an MD5 or SHA-256 email hash (People Data Labs, Apollo)
 - [x] Import from Postgres: a read-only query becomes a new table
+- [x] Import from BigQuery: a read-only query becomes a new table
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

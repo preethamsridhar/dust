@@ -188,18 +188,19 @@ func (c *client) exportSheet(args []string, out io.Writer) error {
 	return nil
 }
 
-func (c *client) importPostgres(args []string, out, errOut io.Writer) error {
-	fs := flag.NewFlagSet("import-pg", flag.ContinueOnError)
+// importQuery runs import-pg or import-bq: one read-only query (example shows one) into a new table.
+func (c *client) importQuery(cmd, route, example string, args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	name := fs.String("name", "", "the new table's name")
 	pos, err := flags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
-		return usageError{`usage: dust import-pg <query> [--name N], e.g. dust import-pg "SELECT name, domain FROM accounts"`}
+		return usageError{"usage: dust " + cmd + " <query> [--name N], e.g. dust " + cmd + " " + example}
 	}
 	var t table
-	if err := c.postJSON("/tables/import/postgres", map[string]any{"query": pos[0], "name": *name}, &t); err != nil {
+	if err := c.postJSON(route, map[string]any{"query": pos[0], "name": *name}, &t); err != nil {
 		return err
 	}
 	n := 0
