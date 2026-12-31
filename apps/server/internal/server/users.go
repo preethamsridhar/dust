@@ -432,7 +432,7 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 			if !roles[*body.Role] {
 				return &HTTPError{400, "A role is admin, editor or viewer."}
 			}
-			if u.Role == "admin" && a.Store.CountAdmins() <= 1 {
+			if a.soleAdmin(u) {
 				return errLastAdmin
 			}
 			u.Role = *body.Role
@@ -468,7 +468,7 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		if u == nil {
 			return &HTTPError{404, "No such user."}
 		}
-		if u.Role == "admin" && a.Store.CountAdmins() <= 1 {
+		if a.soleAdmin(u) {
 			return errLastAdmin
 		}
 		if err := a.Store.DeleteUser(u.ID); err != nil {
@@ -476,6 +476,17 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		}
 		return WriteJSON(w, 200, map[string]bool{"deleted": true})
 	})
+}
+
+// soleAdmin says whether u is the only admin who can sign in; an admin SCIM turned off doesn't count.
+func (a *app) soleAdmin(u *store.User) bool {
+	if u.Role != "admin" {
+		return false
+	}
+	if sc, err := a.Store.UserSCIM(u.ID); err == nil && !sc.Active {
+		return false
+	}
+	return a.Store.CountAdmins() <= 1
 }
 
 var errLastAdmin = &HTTPError{409, "Dust needs at least one admin: make someone else an admin first."}

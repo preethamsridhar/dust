@@ -92,6 +92,17 @@ func TestAuditLog(t *testing.T) {
 		equal(t, actions(entries)[1:4], []string{"SCIM: Removed grace@acme.example", "SCIM: Turned off grace@acme.example", "SCIM: Added grace@acme.example"})
 	})
 
+	t.Run("caps what a stranger can write into it", func(t *testing.T) {
+		t.Parallel()
+		e, admin, _, _ := teamEnv(t, "")
+		long := strings.Repeat("x", 60_000) + "@acme.example"
+		e.call("POST", "/auth/login", map[string]string{"email": long, "password": "whatever it is"})
+		entries, _ := activity(t, e, admin, "?limit=1")
+		if n := len(entries[0]["actor"].(string)); n > 200 {
+			t.Fatalf("actor is %d bytes", n)
+		}
+	})
+
 	t.Run("only admins read it", func(t *testing.T) {
 		t.Parallel()
 		e, _, editor, viewer := teamEnv(t, "")

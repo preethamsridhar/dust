@@ -96,9 +96,10 @@ func actorOf(p *principal) string {
 	return "someone"
 }
 
-// audit records an entry; a failure to record never fails what was done.
+// audit records an entry; a failure to record never fails what was done. Each part is cut to 200
+// characters, since a wrong-password entry names whatever email was typed.
 func (a *app) audit(actor, action, target string) {
-	_ = a.Store.AddAudit(store.AuditEntry{At: a.now().UnixMilli(), Actor: actor, Action: action, Target: target})
+	_ = a.Store.AddAudit(store.AuditEntry{At: a.now().UnixMilli(), Actor: clip(actor, 200), Action: clip(action, 200), Target: clip(target, 200)})
 }
 
 // statusWriter remembers the status a handler answered with.

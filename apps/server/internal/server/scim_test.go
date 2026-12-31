@@ -214,6 +214,18 @@ func TestSCIM(t *testing.T) {
 		wantSCIMError(t, scim(t, e, "DELETE", "/Users/"+ada, nil), "400", "mutability")
 	})
 
+	t.Run("an admin it turned off can still be removed or demoted in People", func(t *testing.T) {
+		t.Parallel()
+		e := scimEnv(t)
+		ada := signIn(t, e, "ada@acme.example", "correct horse battery")
+		boss := map[string]any{"userName": "boss@acme.example", "roles": []any{"admin"}}
+		id := scim(t, e, "POST", "/Users", boss).obj()["id"].(string)
+		scim(t, e, "PATCH", "/Users/"+id, map[string]any{"Operations": []any{map[string]any{"op": "replace", "path": "active", "value": false}}})
+		equal(t, e.call("PATCH", "/users/"+id, map[string]any{"role": "viewer"}, bearer(ada)...).status, 200)
+		equal(t, e.call("PATCH", "/users/"+id, map[string]any{"role": "admin"}, bearer(ada)...).status, 200)
+		equal(t, e.call("DELETE", "/users/"+id, nil, bearer(ada)...).status, 200)
+	})
+
 	t.Run("deletes a person, and pages through everyone in a steady order", func(t *testing.T) {
 		t.Parallel()
 		e := scimEnv(t)
