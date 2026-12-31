@@ -203,7 +203,8 @@ func TestToAttioValue(t *testing.T) {
 		{"checkbox", "Yes", true, true}, {"checkbox", "false", false, true}, {"checkbox", "maybe", nil, false},
 		{"email-address", "not an email", nil, false}, {"email-address", "Ada@Acme.example", "Ada@Acme.example", true},
 		{"phone-number", "+1 (415) 555-0142", "+14155550142", true}, {"phone-number", "415 555 0142", nil, false},
-		{"domain", "https://www.Acme.example/about?x=1", "www.acme.example", true}, {"domain", "acme", nil, false},
+		// www. goes: Attio matches companies on the domain, and www.acme.example would be a second Acme.
+		{"domain", "https://www.Acme.example/about?x=1", "acme.example", true}, {"domain", "www.globex.example.", "globex.example", true}, {"domain", "acme", nil, false},
 		{"text", "  hi  ", "hi", true}, {"text", "", nil, false}} {
 		got, ok := ToAttioValue(tc.typ, tc.raw)
 		if ok != tc.ok || (ok && got != tc.want) {

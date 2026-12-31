@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Attio: a company pushed from a website like https://www.acme.com was stored as www.acme.com, so it could not match an existing acme.com company and became a duplicate. Domains now drop www. as everywhere else in Dust.
 - A search's summary dropped fractional credits ("0.4 credits" showed as nothing), and a table found by pasted links was named after the raw URL instead of its domain.
 - A database-open speed test failed CI on a busy runner (259 ms against 250 ms); it now times the fastest of three opens.
 - Attio: a record the token may not edit now fails on its own row instead of stopping the whole push. A token

@@ -167,13 +167,8 @@ func ToAttioValue(typ, raw string) (any, bool) {
 		}
 		return p, true
 	case "domain":
-		// Attio stores domains, not URLs.
-		d := strings.ToLower(v)
-		if u, err := url.Parse(d); err == nil && u.Host != "" {
-			d = u.Host
-		} else if i := strings.IndexAny(d, "/?#"); i >= 0 {
-			d = d[:i]
-		}
+		// Attio stores domains, not URLs, and matches companies on them: www. goes, as everywhere in Dust.
+		d := core.ExtractDomain(v)
 		if !attioDomain.MatchString(d) {
 			return nil, false
 		}
