@@ -114,6 +114,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Per-table sharing.** A table can be kept to the people its owner picks, each as viewer or editor (capped at
+  their role in the Dust); admins always see every table. To anyone else it doesn't exist: it's left out of the table
+  list and signals, and every `/api/tables/{id}` route answers 404, including events, exports, lookups into it and
+  audiences from it. Ask Dust is off for someone any table is kept from. `GET`/`PUT /api/tables/{id}/access`; the
+  people icon in the table header opens it.
 - **Activity: an audit log for admins.** Every change through the API is recorded by who made it (a person, the
   server token, or SCIM) in plain words ("Deleted a table", "Ran a column", "Exported a table as CSV"), with the table
   or person it touched; so are sign-ins, wrong passwords and single sign-on. Refused calls and reads (apart from

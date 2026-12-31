@@ -1,4 +1,4 @@
-import type { Role } from "./team.ts";
+import type { Role, TableAccess } from "./team.ts";
 import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
 import type { Campaign, LeadField, Mailbox, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
@@ -174,7 +174,11 @@ export const api = {
   ssoExchange: (code: string) => request<{ token: string }>("POST", "/auth/oidc/exchange", { code }),
   login: (email: string, password: string) => request<{ token: string; user: TeamUser }>("POST", "/auth/login", { email, password }),
   logout: () => request<{ ok: boolean }>("POST", "/auth/logout"),
-  me: () => request<{ user: TeamUser | null; role: Role }>("GET", "/auth/me"),
+  /** askDust is false when some tables are kept from you, which turns Ask Dust off. */
+  me: () => request<{ user: TeamUser | null; role: Role; askDust?: boolean }>("GET", "/auth/me"),
+  tableAccess: (id: string) => request<TableAccess>("GET", `/tables/${id}/access`),
+  setTableAccess: (id: string, body: { restricted: boolean; people?: { id: string; level: "viewer" | "editor" }[] }) =>
+    request<TableAccess>("PUT", `/tables/${id}/access`, body),
   changePassword: (current: string, next: string) => request<{ ok: boolean }>("POST", "/auth/password", { current, next }),
   users: () => request<TeamUser[]>("GET", "/users"),
   addUser: (u: { email: string; name: string; role: Role; password: string }) => request<TeamUser>("POST", "/users", u),

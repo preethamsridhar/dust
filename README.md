@@ -459,6 +459,13 @@ turns people off (`active` false signs them out and keeps them out until turned 
 off*) and deletes them. Both Entra's and Okta's request shapes work. It never turns off or removes the last admin, and
 the first account it makes in an empty Dust is an admin.
 
+**Per-table sharing**: the people icon in a table's header shows who can see it. Its owner, or anyone who can edit an
+open table, can keep it to the people they pick, each as viewer or editor (never more than their role in this Dust:
+a viewer stays a viewer); whoever keeps it becomes its owner, and admins always see every table. For everyone else the
+table doesn't exist: it isn't listed, can't be opened, changed, exported, looked up into or built into an audience,
+and its signals aren't listed. Ask Dust works across every table, so it's off for someone any table is kept from. A
+lookup or audience made before a table was kept keeps showing what it already reads.
+
 **Activity** (at the bottom of People, admins only) is the audit log: who created, changed, ran, sent, exported or
 deleted what, newest first, with sign-ins, wrong passwords, single sign-on and SCIM changes. A person is named by
 email; the server token and changes made before there were accounts are named as such. It records what was done and to
@@ -808,7 +815,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Single sign-on (OIDC) for team accounts
 - [x] SCIM provisioning for team accounts
 - [x] Audit log: who changed, ran or exported what, for admins
-- [ ] Per-table sharing: give a person or role access to only some tables
+- [x] Per-table sharing: give a person or role access to only some tables
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

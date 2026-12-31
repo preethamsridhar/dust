@@ -211,7 +211,7 @@ func NewApp(d AppDeps) http.Handler {
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
-		mux.HandleFunc(method+" /api"+path, a.auth(a.audited(pattern, serve(h))))
+		mux.HandleFunc(method+" /api"+path, a.auth(a.tableGate(pattern, a.audited(pattern, serve(h)))))
 	}
 
 	mux.HandleFunc("GET /api/health", serve(func(w http.ResponseWriter, r *http.Request) error {
@@ -264,9 +264,17 @@ func NewApp(d AppDeps) http.Handler {
 		if err != nil {
 			return err
 		}
-		if items == nil {
-			items = []core.SignalItem{}
+		hidden, err := a.hiddenTables(principalOf(r))
+		if err != nil {
+			return err
 		}
+		kept := []core.SignalItem{}
+		for _, s := range items {
+			if !hidden[s.TableID] {
+				kept = append(kept, s)
+			}
+		}
+		items = kept
 		return WriteJSON(w, 200, items)
 	})
 
@@ -276,6 +284,19 @@ func NewApp(d AppDeps) http.Handler {
 		ts, err := a.Store.ListTables()
 		if err != nil {
 			return err
+		}
+		hidden, err := a.hiddenTables(principalOf(r))
+		if err != nil {
+			return err
+		}
+		if len(hidden) > 0 {
+			kept := ts[:0]
+			for _, t := range ts {
+				if !hidden[t.ID] {
+					kept = append(kept, t)
+				}
+			}
+			ts = kept
 		}
 		return WriteJSON(w, 200, ts)
 	})
@@ -671,6 +692,9 @@ func NewApp(d AppDeps) http.Handler {
 		if err != nil {
 			return err
 		}
+		if a.looksUpHidden(r, body["config"]) {
+			return errPickLookup
+		}
 		name, _ := body["name"].(string)
 		col, err := a.ops.CreateColumn(t.ID, name, body["config"])
 		if err != nil {
@@ -717,6 +741,9 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		var cfg *core.ColumnConfig
 		if raw, ok := body["config"]; ok {
+			if a.looksUpHidden(r, raw) {
+				return errPickLookup
+			}
 			c, err := ValidateColumnConfig(raw, others, col.ID)
 			if err != nil {
 				return httpErr(400, "%s", err.Error())
@@ -953,6 +980,7 @@ func NewApp(d AppDeps) http.Handler {
 	a.userRoutes(mux, api)
 	a.scimRoutes(mux)
 	a.auditRoutes(api)
+	a.sharingRoutes(api)
 	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
 	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {

@@ -50,3 +50,30 @@ export function whenAgo(iso: string, now = new Date()): string {
   const sameYear = at.getUTCFullYear() === now.getUTCFullYear();
   return at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: sameYear ? undefined : "numeric", timeZone: "UTC" });
 }
+
+export interface SharePerson {
+  id: string;
+  email: string;
+  name: string;
+  level?: "viewer" | "editor";
+}
+
+/** Who can see a table, as GET /tables/{id}/access gives it. */
+export interface TableAccess {
+  restricted: boolean;
+  owner: SharePerson | null;
+  people: SharePerson[];
+  canChange?: boolean;
+  /** Everyone in this Dust, to pick from: only for someone who can change it. */
+  everyone?: SharePerson[];
+}
+
+/** A line saying who can see a table, with "you" for the signed-in person. */
+export function shareSummary(access: Pick<TableAccess, "restricted" | "owner" | "people">, meId?: string): string {
+  if (!access.restricted) return "Everyone in this Dust can see it.";
+  const names = [access.owner, ...access.people].filter((p): p is SharePerson => p !== null).map((p) => (p.id === meId ? "you" : p.name || p.email));
+  if (names.length === 0) return "Only admins can see it.";
+  const shown = names.slice(0, 3);
+  if (names.length > 3) return `Only ${shown.join(", ")} and ${names.length - 3} more, plus admins, can see it.`;
+  return `Only ${shown.join(", ")} and admins can see it.`;
+}

@@ -606,6 +606,9 @@ func (a *app) audienceRoutes(api func(string, Handler)) {
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return httpErr(400, "name and key must be text and sources a list of {tableId, viewId}")
 		}
+		if a.sourcesHidden(r, in.Sources) {
+			return httpErr(404, "table not found")
+		}
 		t, au, err := a.Audiences.Create(in.Name, in.Audience)
 		if err != nil {
 			return err
@@ -631,6 +634,9 @@ func (a *app) audienceRoutes(api func(string, Handler)) {
 		au, err := read(r)
 		if err != nil {
 			return err
+		}
+		if a.sourcesHidden(r, au.Sources) {
+			return httpErr(404, "table not found")
 		}
 		res, err := a.Audiences.Set(t.ID, au)
 		if err != nil {

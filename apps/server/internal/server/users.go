@@ -315,7 +315,11 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 		if p.User != nil {
 			user = viewOf(*p.User)
 		}
-		return WriteJSON(w, 200, map[string]any{"user": user, "role": p.Role})
+		hidden, err := a.hiddenTables(p)
+		if err != nil {
+			return err
+		}
+		return WriteJSON(w, 200, map[string]any{"user": user, "role": p.Role, "askDust": len(hidden) == 0})
 	})
 
 	api("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) error {

@@ -67,6 +67,7 @@ var auditNames = map[string]string{
 	"DELETE /saved-columns/{id}":                                  "Deleted a saved column",
 	"POST /agent":                                                 "Asked Dust",
 	"PUT /settings":                                               "Changed settings",
+	"PUT /tables/{id}/access":                                     "Changed who can see a table",
 	"POST /oauth/outreach/start":                                  "Connected a campaign tool",
 	"DELETE /oauth/outreach":                                      "Disconnected a campaign tool",
 	"POST /users":                                                 "Added a person",

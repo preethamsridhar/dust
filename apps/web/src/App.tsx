@@ -27,6 +27,7 @@ import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, type CrmId, type Meta, type Snapshot, type TeamUser } from "./lib/api.ts";
 import { canAdmin, canEdit, SSO_ERROR_KEY, type Role } from "./lib/team.ts";
+import { ShareDialog } from "./components/ShareDialog.tsx";
 import { AccessGate, TeamDialog } from "./components/TeamDialog.tsx";
 import { subscribeSse } from "./lib/sse.ts";
 import { syncToast } from "./lib/crmsync.ts";
@@ -61,8 +62,9 @@ interface Toast {
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [needsToken, setNeedsToken] = useState(false);
-  const [me, setMe] = useState<{ user: TeamUser | null; role: Role } | null>(null);
+  const [me, setMe] = useState<{ user: TeamUser | null; role: Role; askDust?: boolean } | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   // With no accounts there is no role, and whoever reaches this Dust can do everything.
   const role = me?.user ? me.role : undefined;
   const edit = canEdit(role);
@@ -523,7 +525,7 @@ export function App() {
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
         onImportWarehouse={() => void loadMeta().then(() => setImportWarehouseOpen(true))}
-        onAsk={() => {
+        onAsk={me?.askDust === false ? undefined : () => {
           setAgentMounted(true);
           setAgentOpen((o) => !o);
         }}
@@ -613,6 +615,11 @@ export function App() {
                       : []),
                   ]}
                 />
+                {me?.user && (
+                  <Button size="sm" variant="ghost" aria-label="Who can see this table" title="Who can see this table" onClick={() => setShareOpen(true)}>
+                    <Users size={13} />
+                  </Button>
+                )}
                 {edit && (
                   <>
                 <Button size="sm" variant="ghost" aria-label="Find duplicates" title="Find and merge duplicate rows" onClick={() => setDedupeOpen(true)} disabled={anyRunning || snap.rows.length < 2}>
@@ -1059,6 +1066,9 @@ export function App() {
             setSettingsOpen(true);
           }}
         />
+      )}
+      {shareOpen && snap && (
+        <ShareDialog tableId={snap.table.id} tableName={snap.table.name} meId={me?.user?.id} onClose={() => setShareOpen(false)} />
       )}
       {teamOpen && (
         <TeamDialog

@@ -324,6 +324,9 @@ func trimHistory(msgs []AgentMessage) []AgentMessage {
 // serveAgent is POST /api/agent {chat?, text?, confirm?: approve|deny}: one turn, streamed as
 // server-sent events (chat, text, tool, confirm, error, done).
 func (a *app) serveAgent(w http.ResponseWriter, r *http.Request) error {
+	if hidden, err := a.hiddenTables(principalOf(r)); err != nil || len(hidden) > 0 {
+		return errAskDustOff
+	}
 	body, err := ReadJSON(r, false)
 	if err != nil {
 		return err

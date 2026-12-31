@@ -145,3 +145,39 @@ test("activity: an admin sees who changed what, including the identity provider"
   await expect(activity.getByRole("listitem").filter({ hasText: "Signed in with single sign-on" }).first()).toContainText("grace@acme.example");
   await expect(activity.getByRole("listitem").filter({ hasText: "Wrong password" }).first()).toBeVisible();
 });
+
+test("per-table sharing: an admin keeps a table to one viewer; another editor doesn't see it, and Ask Dust is off for them", async ({ browser, request }) => {
+  const login = await request.post(`${TEAM}/api/auth/login`, { data: { email: "ada@acme.example", password: "correct horse battery" } });
+  const ada = { Authorization: `Bearer ${(await login.json()).token}` };
+  await request.post(`${TEAM}/api/users`, { headers: ada, data: { email: "edsger@acme.example", name: "Edsger", role: "editor", password: "a long enough password" } });
+  await request.post(`${TEAM}/api/tables`, { headers: ada, data: { name: "Board shortlist" } });
+
+  const admin = await browser.newPage({ baseURL: TEAM });
+  await admin.goto("/");
+  await signIn(admin, "ada@acme.example", "correct horse battery");
+  await admin.getByRole("button", { name: "Board shortlist" }).click();
+  await admin.getByRole("button", { name: "Who can see this table" }).click();
+  const share = admin.getByRole("dialog", { name: "Who can see Board shortlist" });
+  await share.getByLabel("Only people I pick (and admins)").check();
+  await share.getByLabel("Person to share with").selectOption({ label: "Alan (alan@acme.example)" });
+  await share.getByRole("button", { name: "Add" }).click();
+  await expect(share.getByLabel("Access for alan@acme.example")).toHaveValue("viewer");
+  const started = Date.now();
+  await share.getByRole("button", { name: "Save" }).click();
+  await expect(share).toBeHidden();
+  expect(Date.now() - started, "saving who can see a table").toBeLessThan(1000);
+
+  const other = await browser.newPage({ baseURL: TEAM });
+  await other.goto("/");
+  await signIn(other, "edsger@acme.example", "a long enough password");
+  await expect(other.getByRole("button", { name: "Edsger · editor" })).toBeVisible();
+  await expect(other.getByRole("button", { name: "Board shortlist" })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Ask Dust" })).toHaveCount(0);
+
+  const alan = await browser.newPage({ baseURL: TEAM });
+  await alan.goto("/");
+  await signIn(alan, "alan@acme.example", "a long enough password");
+  await alan.getByRole("button", { name: "Board shortlist" }).click();
+  await alan.getByRole("button", { name: "Who can see this table" }).click();
+  await expect(alan.getByRole("dialog", { name: "Who can see Board shortlist" })).toContainText("Only Ada, you and admins can see it.");
+});

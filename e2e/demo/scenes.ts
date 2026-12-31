@@ -1505,6 +1505,18 @@ const team: Scene = {
     await expect(page.getByRole("button", { name: "Grace Hopper · editor" })).toBeVisible();
     await moveTo(page, page.getByRole("button", { name: "Grace Hopper · editor" }));
     await pause(page, 2500);
+
+    await caption(page, "Keep a table to the people you pick");
+    await click(page, page.getByRole("button", { name: "Who can see this table" }));
+    const share = page.getByRole("dialog", { name: "Who can see Q1 VPs" });
+    await click(page, share.getByLabel("Only people I pick (and admins)"));
+    await share.getByLabel("Person to share with").selectOption({ label: "Alan (alan@acme.example)" });
+    await click(page, share.getByRole("button", { name: "Add" }));
+    await expect(share.getByLabel("Access for alan@acme.example")).toHaveValue("viewer");
+    await moveTo(page, share.getByRole("list", { name: "Shared with" }));
+    await pause(page, 2500);
+    await click(page, share.getByRole("button", { name: "Save" }));
+    await pause(page, 1500);
   },
 };
 

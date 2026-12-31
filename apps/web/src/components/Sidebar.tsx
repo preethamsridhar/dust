@@ -41,7 +41,8 @@ export function Sidebar({
   onImportCrm: () => void;
   onImportSheet: () => void;
   onImportWarehouse: () => void;
-  onAsk: () => void;
+  /** Leave out to hide Ask Dust (it's off for someone some tables are kept from). */
+  onAsk?: () => void;
   askOpen: boolean;
   onFind: () => void;
   onAudience: () => void;
@@ -125,6 +126,7 @@ export function Sidebar({
             e.target.value = "";
           }}
         />
+        {onAsk && (
         <button
           onClick={onAsk}
           {...named("Ask Dust")}
@@ -138,6 +140,7 @@ export function Sidebar({
           <Sparkles size={collapsed ? 16 : 13} />
           {!collapsed && "Ask Dust"}
         </button>
+        )}
         <button
           onClick={onFind}
           {...named("Find people or companies")}
