@@ -584,6 +584,42 @@ const duplicates: Scene = {
   },
 };
 
+const ask: Scene = {
+  name: "ask",
+  async play(page) {
+    const table = await importTable("Contacts", [
+      ["Name", "Email", "Company"],
+      ["Ada Lovelace", "ada@acme.example", "Acme"],
+      ["Grace Hopper", "grace@globex.example", "Globex"],
+      ["Ada L.", "ada@acme.example", "Acme"],
+      ["Alan Turing", "alan@initech.example", "Initech"],
+      ["Katherine Johnson", "katherine@umbrella.example", "Umbrella"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Contacts" })).toBeVisible();
+    await caption(page, "Ask Dust: say what you want in plain words, and it works through Dust's own tools");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Ask Dust" }));
+    const chat = page.getByRole("complementary", { name: "Ask Dust" });
+    const message = chat.getByRole("textbox", { name: "Message" });
+    await type(page, message, "What tables do I have?");
+    await message.press("Enter");
+    await expect(chat.getByText(/^You have 1 table/)).toBeVisible();
+    await pause(page, 1800);
+    await type(page, message, "Merge the duplicate emails in this table");
+    await message.press("Enter");
+    const approval = chat.getByRole("group", { name: "Approve: Merge duplicate rows" });
+    await expect(approval).toBeVisible();
+    await caption(page, "Anything that deletes, spends credits or leaves Dust waits for your yes");
+    await pause(page, 2600);
+    await click(page, approval.getByRole("button", { name: "Approve" }));
+    await expect(chat.getByText(/^Merged: 1 row removed/)).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: "Ada L.", exact: true })).toHaveCount(0);
+    await caption(page, "Done, and the table updates in place");
+    await pause(page, 3000);
+  },
+};
+
 const leadScores: Scene = {
   name: "lead-scores",
   async play(page) {
@@ -1332,6 +1368,6 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask];
 
 

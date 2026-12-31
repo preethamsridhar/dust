@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, Database, Download, FileUp, PanelLeft, Plus, Settings, Table2, UserSearch, Users } from "./icons.tsx";
+import { Bell, Database, Download, FileUp, PanelLeft, Plus, Settings, Sparkles, Table2, UserSearch, Users } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -12,6 +12,8 @@ export function Sidebar({
   onImportCrm,
   onImportSheet,
   onImportWarehouse,
+  onAsk,
+  askOpen,
   onFind,
   onAudience,
   onSettings,
@@ -31,6 +33,8 @@ export function Sidebar({
   onImportCrm: () => void;
   onImportSheet: () => void;
   onImportWarehouse: () => void;
+  onAsk: () => void;
+  askOpen: boolean;
   onFind: () => void;
   onAudience: () => void;
   onSettings: () => void;
@@ -112,6 +116,19 @@ export function Sidebar({
             e.target.value = "";
           }}
         />
+        <button
+          onClick={onAsk}
+          {...named("Ask Dust")}
+          aria-pressed={askOpen}
+          className={cx(
+            "flex items-center justify-center gap-1 rounded-md border text-xs font-medium whitespace-nowrap",
+            askOpen ? "border-stone-400 bg-stone-200/70" : "border-stone-300 bg-white hover:bg-stone-50",
+            collapsed ? "h-8 w-8" : "basis-full px-2 py-1.5",
+          )}
+        >
+          <Sparkles size={collapsed ? 16 : 13} />
+          {!collapsed && "Ask Dust"}
+        </button>
         <button
           onClick={onFind}
           {...named("Find people or companies")}

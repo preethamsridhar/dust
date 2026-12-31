@@ -27,6 +27,8 @@ type appEnv struct {
 	runner    *Runner
 	scheduler *Scheduler
 	signals   *SignalHub
+	// agentModel answers the in-app agent; set it before asking.
+	agentModel AgentModel
 
 	mu          sync.Mutex
 	hunterCalls []string
@@ -172,7 +174,8 @@ func newAppEnv(t *testing.T, token string, env map[string]string) *appEnv {
 		HTTPRetryBase: &retryBase,
 	})
 	e.scheduler = &Scheduler{Store: e.store, Runner: e.runner, Now: e.clock}
-	app := NewApp(AppDeps{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Scheduler: e.scheduler, Token: token})
+	app := NewApp(AppDeps{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Scheduler: e.scheduler, Token: token,
+		MakeAgentModel: func(string) (AgentModel, error) { return e.agentModel, nil }})
 	e.caller = caller{t, app}
 	return e
 }

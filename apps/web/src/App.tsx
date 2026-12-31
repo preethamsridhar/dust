@@ -1,6 +1,7 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
 import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, ShieldCheck, Table2, Trash2, Upload, Users, Wand2, Webhook } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { AgentPanel } from "./components/AgentPanel.tsx";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
@@ -81,6 +82,7 @@ export function App() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [importWarehouseOpen, setImportWarehouseOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [dedupeOpen, setDedupeOpen] = useState(false);
   const [budgetFor, setBudgetFor] = useState<Column | null>(null);
@@ -487,6 +489,8 @@ export function App() {
         onImportCrm={() => setImportCrmOpen(true)}
         onImportSheet={() => setImportSheetOpen(true)}
         onImportWarehouse={() => void loadMeta().then(() => setImportWarehouseOpen(true))}
+        onAsk={() => setAgentOpen((o) => !o)}
+        askOpen={agentOpen}
         onFind={() => setFindOpen(true)}
         onAudience={() => setAudienceOpen("new")}
         onSettings={() => setSettingsOpen(true)}
@@ -724,6 +728,17 @@ export function App() {
           </>
         )}
       </main>
+      {agentOpen && (
+        <AgentPanel
+          tableId={currentId}
+          tableNames={Object.fromEntries(tables.map((t) => [t.id, t.name]))}
+          onClose={() => setAgentOpen(false)}
+          onChanged={() => {
+            void loadTables();
+            if (currentId) void loadSnap(currentId);
+          }}
+        />
+      )}
 
       {columnDialog && snap && meta && (
         <ColumnDialog

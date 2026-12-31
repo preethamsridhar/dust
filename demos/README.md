@@ -52,6 +52,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 26 | [Champion tracking: follow past buyers to their new company](#26-champion-tracking) | ✅ Recorded |
 | 27 | [Keep a table and HubSpot in sync on a schedule](#27-keep-in-sync-with-a-crm) | ✅ Recorded |
 | 28 | [Who is behind a hashed email](#28-person-from-hashed-email) | ✅ Recorded |
+| 29 | [Ask Dust: an agent that works in your tables](#29-ask-dust) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -312,3 +313,13 @@ person's name, title and company.
 <img alt="Site visitors with SHA-256 and MD5 hashes; an enrichment column Who, Person from hashed email, fills work emails for three of four; the cell panel shows first name, last name, title and company" src="gifs/hashed-email.gif" width="860">
 
 [Full-quality video](videos/hashed-email.webm)
+
+## 29. Ask Dust
+
+*Ask Dust* opens a chat beside the table. Asked what tables there are, it lists them with the *List tables* tool;
+asked to merge the duplicate emails in this table, it finds one with *Find duplicate rows* and asks before merging.
+After *Approve*, the duplicate row is gone and the table updates in place.
+
+<img alt="The Ask Dust panel beside a Contacts table; it lists the tables, finds one duplicate email, shows an approval card for Merge duplicate rows, and after Approve the table drops to four rows" src="gifs/ask.gif" width="860">
+
+[Full-quality video](videos/ask.webm)

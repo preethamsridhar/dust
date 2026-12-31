@@ -50,6 +50,8 @@ type AppDeps struct {
 	CrmSync *CrmSyncer
 	// Audiences keeps audience tables in step with their sources; nil makes one, started.
 	Audiences *Audiences
+	// MakeAgentModel builds the in-app agent's model from the Anthropic key; nil uses Claude.
+	MakeAgentModel func(apiKey string) (AgentModel, error)
 	// Mount adds more routes, outside or under /api.
 	Mount func(mux *http.ServeMux, api func(pattern string, h Handler))
 }
@@ -153,7 +155,8 @@ func SafeEqual(a, b string) bool { return subtle.ConstantTimeCompare(digest(a), 
 
 type app struct {
 	AppDeps
-	ops *Ops
+	ops   *Ops
+	agent *agent
 }
 
 func (a *app) table(id string) (*core.Table, error) {
@@ -193,6 +196,10 @@ func NewApp(d AppDeps) http.Handler {
 		d.Audiences.Sync()
 	}
 	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences}}
+	if d.MakeAgentModel == nil {
+		d.MakeAgentModel = func(key string) (AgentModel, error) { return NewClaudeAgent(key) }
+	}
+	a.agent = newAgent(a.ops, d.Settings, d.MakeAgentModel)
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -738,6 +745,7 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/import/postgres", a.importQuery(a.ops.ImportPostgres))
 	api("POST /tables/import/bigquery", a.importQuery(a.ops.ImportBigQuery))
 	api("POST /tables/import/snowflake", a.importQuery(a.ops.ImportSnowflake))
+	api("POST /agent", a.serveAgent)
 	api("GET /tables/{id}/sheets", a.sheetsInfo)
 	api("POST /tables/{id}/sheets/export", a.exportSheet)
 

@@ -539,6 +539,20 @@ spent, and exits 1 when the run stopped early (at its credit budget, say). It ta
 <p align="center"><img alt="A terminal runs dust import, dust formula, dust dedupe, dust run, dust export-sheet and dust export, while the table beside it gains Domain, Work email and Score columns" src="demos/gifs/cli.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/cli.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
+### ✨ Ask Dust: an agent inside the app
+
+**Ask Dust** in the sidebar opens a chat with Claude that works through Dust's own tools, the same 30 the MCP
+server offers: *"merge the duplicate emails in this table"*, *"add a column with each company's domain and run
+it"*, *"import last week's signups from Postgres"*. It reads before it writes, shows each step as it runs, and the
+table updates in place. Anything that deletes or merges rows, spends provider credits, runs a warehouse query or
+reaches outside Dust (sending, CRM sync, exports) waits for your **Approve**; decline and nothing changes. It knows
+which table you are looking at, so "this table" works. It uses your Anthropic key and the AI model from Settings;
+chats live in the server's memory (a restart ends them). API: `POST /api/agent {text, chat?, table?}` or
+`{chat, confirm: "approve" | "deny"}`, answered as server-sent events.
+
+<p align="center"><img alt="Ask Dust opens beside the table; asked to merge the duplicate emails it finds one, asks for approval, and after Approve the table loses the duplicate row" src="demos/gifs/ask.gif" width="860"></p>
+<p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/ask.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
+
 ### Let Claude and coding agents work in your tables (MCP)
 
 Dust is an MCP server too, at `/mcp` on the same port. Connect Claude Code, Claude Desktop, Cursor or any
@@ -715,6 +729,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Import from Postgres: a read-only query becomes a new table
 - [x] Import from BigQuery: a read-only query becomes a new table
 - [x] Import from Snowflake: a read-only query becomes a new table
+- [x] Ask Dust: an in-app agent that works through Dust's tools and asks before anything that deletes, spends or leaves Dust
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

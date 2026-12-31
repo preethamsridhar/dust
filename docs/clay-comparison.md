@@ -30,7 +30,7 @@ on **30 December 2026**.
 | **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
 | **AI formulas** | Describe a formula in words and get it written | All | ✅ The formula helper: describe it, see it explained and tried on the first rows, then save it. Also from the CLI and MCP |
 | **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ✅ An AI column that remembers its last answer and reports what changed, with new answers waiting for approval before they reach the table or a CRM push; run it on an audience with a schedule and CRM sync |
-| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | ❌ |
+| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | 🟡 *Ask Dust*: an agent in the app that works through all 30 of Dust's tools on request, asking before anything that deletes, spends or leaves Dust. Not long-running: no inbound SDR agent that works on its own |
 
 ## Orchestration and automation
 
@@ -80,7 +80,7 @@ import and push, webhooks, signals, scoring, and a CLI and MCP server for automa
 
 Already done, from earlier versions of this list: scheduled re-runs and signals; more providers (phones,
 firmographics, funding, tech stacks); CRM push and import; an MCP server and CLI; AI prompt presets, reasoning and
-prompt history; credit tracking and budgets; export to Postgres, BigQuery, Snowflake and Google Sheets; audiences (live segments across tables); account agents (AI columns with memory and approval).
+prompt history; credit tracking and budgets; export to Postgres, BigQuery, Snowflake and Google Sheets; audiences (live segments across tables); account agents (AI columns with memory and approval); Ask Dust, an in-app agent over all of Dust's tools.
 
 The gaps that matter most now are the ones behind Clay's most common uses, in this order:
 

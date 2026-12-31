@@ -110,6 +110,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Ask Dust**, an agent inside the app: a chat panel (sidebar, *Ask Dust*) where Claude works through the same
+  30 tools as the MCP server, step by step, knowing which table is open. Steps that delete or merge, spend credits,
+  query a warehouse or reach outside Dust wait for Approve or Decline; a new message while one waits declines it.
+  Each turn is at most 12 model steps, tool answers over 40,000 characters are cut, and long chats drop their
+  oldest turns. `POST /api/agent`, streamed as server-sent events. The MCP server and the agent now share one
+  tool list.
+
 - **Import from Snowflake**: Snowflake joins Postgres and BigQuery in **Import from a warehouse**. The query is compiled
   first as `EXPLAIN SELECT * FROM (query)`, which runs nothing and only a query passes, then run as the connection's
   user; every result partition is read, and dates and timestamps come back in RFC 3339

@@ -2,6 +2,7 @@
 // paid call. It answers every request at once, and when the request asks for thinking it returns
 // a summarized-thinking block, as Claude does with display "summarized".
 import { createServer } from "node:http";
+import { AGENT_SYSTEM, agentAnswer } from "./fakeAgent.ts";
 
 type Body = { system?: { text?: string }[] | string; messages?: { content?: { type: string; text?: string }[] | string }[]; thinking?: { type: string; display?: string } };
 
@@ -42,6 +43,7 @@ export function answer(body: Body) {
   const prompt = typeof first === "string" ? first : (first?.find((b) => b.type === "text")?.text ?? "");
   // The formula helper: a formula as JSON, for the few descriptions the tests use.
   const system = typeof body.system === "string" ? body.system : (body.system?.map((b) => b.text ?? "").join("") ?? "");
+  if (system.startsWith(AGENT_SYSTEM)) return agentAnswer(body.messages as Parameters<typeof agentAnswer>[0]);
   if (system.startsWith("You write formula columns for Dust")) {
     const formula = writeFormula(prompt);
     return { id: "msg_fake", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: JSON.stringify(formula) }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };

@@ -1676,3 +1676,43 @@ test("find who is behind a hashed email: PDL first, then Apollo, and a non-hash 
     await page.request.put("/api/settings", { data: { keys: { pdl: null, apollo: null } } });
   }
 });
+
+test("Ask Dust works through Dust's tools and asks before merging; a declined step changes nothing", async ({ page }) => {
+  await importCsv(page, "Agent leads", "Name,Email\nAda,ada@acme.example\nAda L,ada@acme.example\nGrace,grace@globex.example");
+  await page.getByRole("button", { name: "Ask Dust" }).click();
+  const chat = page.getByRole("complementary", { name: "Ask Dust" });
+  const message = chat.getByRole("textbox", { name: "Message" });
+
+  // Without a key it says how to add one.
+  await message.fill("What tables do I have?");
+  await message.press("Enter");
+  await expect(chat.getByRole("alert")).toContainText("No Anthropic API key");
+
+  expect((await page.request.put("/api/settings", { data: { keys: { anthropic: "sk-ant-e2e" } } })).ok()).toBe(true);
+  try {
+    await chat.getByRole("button", { name: "New chat" }).click();
+    await message.fill("Merge the duplicate emails in this table");
+    const asked = Date.now();
+    await message.press("Enter");
+    const approval = chat.getByRole("group", { name: "Approve: Merge duplicate rows" });
+    await expect(approval).toContainText("table: Agent leads · columns: Email");
+    expect(Date.now() - asked, "message -> approval asked on screen").toBeLessThan(2500);
+    await expect(chat.getByText("Agent leads has 1 duplicate row by email.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("row")).toHaveCount(4);
+
+    await approval.getByRole("button", { name: "Decline" }).click();
+    await expect(chat.getByText("OK, I left the table as it was.")).toBeVisible();
+    await expect(page.getByRole("row")).toHaveCount(4);
+
+    await message.fill("Merge the duplicate emails in this table");
+    await message.press("Enter");
+    const again = chat.getByRole("group", { name: "Approve: Merge duplicate rows" }).last();
+    await again.getByRole("button", { name: "Approve" }).click();
+    const approved = Date.now();
+    await expect(chat.getByText(/^Merged: 1 row removed/)).toBeVisible();
+    await expect(page.getByRole("row")).toHaveCount(3);
+    expect(Date.now() - approved, "approve -> merged rows on screen").toBeLessThan(2500);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});

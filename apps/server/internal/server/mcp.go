@@ -164,10 +164,65 @@ var (
 
 const tableProp = `"table": {"type": "string", "description": "Table name (case-insensitive) or id"}`
 
+// toolDef is one of Dust's tools, which the MCP server and the in-app agent both offer.
+type toolDef struct {
+	Name, Title, Desc string
+	Ann               *mcp.ToolAnnotations
+	Input             *jsonschema.Schema
+	resolved          *jsonschema.Resolved
+	run               func(ctx context.Context, a args, raw *core.JNode) (any, error)
+}
+
+// call checks the arguments against the tool's schema and runs it. Its answer is JSON; an error is
+// the message for whoever called (a mistake it can fix, or what went wrong).
+func (d *toolDef) call(ctx context.Context, rawArgs []byte) (string, error) {
+	if len(rawArgs) == 0 || string(rawArgs) == "null" {
+		rawArgs = []byte("{}")
+	}
+	a := map[string]any{}
+	if err := json.Unmarshal(rawArgs, &a); err != nil {
+		return "", errors.New("arguments must be a JSON object")
+	}
+	if err := d.resolved.ApplyDefaults(&a); err != nil {
+		return "", err
+	}
+	if err := d.resolved.Validate(a); err != nil {
+		return "", errors.New("invalid arguments: " + err.Error())
+	}
+	// The arguments as sent, keeping key order (rows' fields become columns in that order).
+	tree, _ := core.ParseJSON(rawArgs)
+	out, err := d.run(ctx, a, tree)
+	if err != nil {
+		return "", err
+	}
+	text, err := json.Marshal(out)
+	if err != nil {
+		return "", err
+	}
+	return string(text), nil
+}
+
 func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "dust", Version: mcpVersion}, &mcp.ServerOptions{Instructions: mcpInstructions})
+	for _, d := range dustTools(ops, settings) {
+		server.AddTool(&mcp.Tool{Name: d.Name, Title: d.Title, Description: d.Desc, Annotations: d.Ann, InputSchema: d.Input}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			text, err := d.call(ctx, req.Params.Arguments)
+			if err != nil {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+			}
+			var structured any
+			_ = json.Unmarshal([]byte(text), &structured)
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, StructuredContent: structured}, nil
+		})
+	}
+	return server
+}
+
+// dustTools is every tool, in the order clients list them.
+func dustTools(ops *Ops, settings *Settings) []*toolDef {
+	var tools []*toolDef
 	m := &mcpTools{ops, settings}
-	// addCtx adds a tool whose work takes the call's context (cancelled when the client gives up).
+	// addCtx adds a tool whose work takes the call's context (cancelled when the caller gives up).
 	addCtx := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(ctx context.Context, a args, raw *core.JNode) (any, error)) {
 		var s jsonschema.Schema
 		if err := json.Unmarshal([]byte(`{"type": "object", "properties": {`+schema+`}}`), &s); err != nil {
@@ -177,38 +232,7 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		if err != nil {
 			panic(fmt.Errorf("%s: schema: %w", name, err))
 		}
-		server.AddTool(&mcp.Tool{Name: name, Title: title, Description: desc, Annotations: ann, InputSchema: &s}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			fail := func(msg string) (*mcp.CallToolResult, error) {
-				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}, nil
-			}
-			rawArgs := req.Params.Arguments
-			if len(rawArgs) == 0 || string(rawArgs) == "null" {
-				rawArgs = []byte("{}")
-			}
-			a := map[string]any{}
-			if err := json.Unmarshal(rawArgs, &a); err != nil {
-				return fail("arguments must be a JSON object")
-			}
-			if err := resolved.ApplyDefaults(&a); err != nil {
-				return fail(err.Error())
-			}
-			if err := resolved.Validate(a); err != nil {
-				return fail("invalid arguments: " + err.Error())
-			}
-			// The arguments as sent, keeping key order (rows' fields become columns in that order).
-			tree, _ := core.ParseJSON(rawArgs)
-			out, err := run(ctx, a, tree)
-			if err != nil {
-				return fail(err.Error())
-			}
-			text, err := json.Marshal(out)
-			if err != nil {
-				return nil, err
-			}
-			var structured any
-			_ = json.Unmarshal(text, &structured)
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: structured}, nil
-		})
+		tools = append(tools, &toolDef{Name: name, Title: title, Desc: desc, Ann: ann, Input: &s, resolved: resolved, run: run})
 	}
 
 	add := func(name, title, desc string, ann *mcp.ToolAnnotations, schema string, run func(a args, raw *core.JNode) (any, error)) {
@@ -410,7 +434,7 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		"mode": {"type": "string", "enum": ["empty", "all", "errors"], "default": "empty"},
 		"rows": {"type": "array", "items": {"type": "string"}, "description": "Only these row ids"},
 		"wait_seconds": {"type": "number", "minimum": 0, "maximum": 120, "default": 30}`, m.runColumn)
-	return server
+	return tools
 }
 
 // ------------------------------------------------------------------ lookups
