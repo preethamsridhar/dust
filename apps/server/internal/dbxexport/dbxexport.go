@@ -284,6 +284,7 @@ func (c *Client) runLimit(ctx context.Context, sql string, params map[string]str
 		}
 		select {
 		case <-ctx.Done():
+			c.cancel(ctx, r.StatementID)
 			return nil, ctx.Err()
 		case <-time.After(delay):
 		}
@@ -291,6 +292,9 @@ func (c *Client) runLimit(ctx context.Context, sql string, params map[string]str
 		id := r.StatementID
 		r = result{}
 		if err := c.send(ctx, "GET", "/api/2.0/sql/statements/"+url.PathEscape(id), nil, &r); err != nil {
+			if ctx.Err() != nil {
+				c.cancel(ctx, id)
+			}
 			return nil, err
 		}
 		if r.StatementID == "" {
@@ -304,6 +308,18 @@ func (c *Client) runLimit(ctx context.Context, sql string, params map[string]str
 		return nil, &apiErr{status: 200, code: r.Status.Error.Code, msg: r.Status.Error.Message}
 	}
 	return nil, fmt.Errorf("Databricks stopped the statement (%s)", strings.ToLower(r.Status.State))
+}
+
+// cancel asks Databricks to stop a statement Dust no longer waits for, so the warehouse doesn't keep
+// running (and billing) it. Best effort, with its own short deadline.
+func (c *Client) cancel(ctx context.Context, id string) {
+	if id == "" {
+		return
+	}
+	stop, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer done()
+	var out map[string]any
+	_ = c.send(stop, "POST", "/api/2.0/sql/statements/"+url.PathEscape(id)+"/cancel", map[string]any{}, &out)
 }
 
 // explain turns what Databricks said into what to do about it.

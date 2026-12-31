@@ -36,6 +36,10 @@ type Databricks struct {
 	Pending bool
 	// Fail makes a statement containing the key fail with the value as its message.
 	Fail map[string]string
+	// Stuck keeps every statement RUNNING until it is cancelled.
+	Stuck bool
+	// Cancelled are the ids of statements cancelled.
+	Cancelled []string
 	// Results are the answers to queries, by their exact text.
 	Results map[string]*QueryResult
 	// ChunkRows is how many rows go in each result chunk (default 1000).
@@ -97,6 +101,15 @@ func (f *Databricks) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
+	if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/api/2.0/sql/statements/"), "/cancel"); ok && r.Method == "POST" {
+		f.Cancelled = append(f.Cancelled, id)
+		write(w, 200, map[string]any{})
+		return
+	}
+	if f.Stuck && r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/2.0/sql/statements/") {
+		write(w, 200, map[string]any{"statement_id": strings.TrimPrefix(r.URL.Path, "/api/2.0/sql/statements/"), "status": map[string]any{"state": "RUNNING"}})
+		return
+	}
 	if m := reChunk.FindStringSubmatch(r.URL.Path); r.Method == "GET" && m != nil {
 		cs := f.chunks[m[1]]
 		n, _ := strconv.Atoi(m[2])
@@ -154,7 +167,7 @@ func (f *Databricks) serve(w http.ResponseWriter, r *http.Request) {
 		res = f.answer(id, q, req.RowLimit)
 	}
 	res["statement_id"] = id
-	if f.Pending {
+	if f.Pending || f.Stuck {
 		f.pending[id] = res
 		write(w, 200, map[string]any{"statement_id": id, "status": map[string]any{"state": "PENDING"}})
 		return

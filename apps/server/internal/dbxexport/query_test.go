@@ -58,3 +58,25 @@ func TestQuery(t *testing.T) {
 		}
 	}
 }
+
+// A statement Dust stops waiting for is cancelled, so the warehouse doesn't keep running (and billing) it.
+func TestCancelOnGivingUp(t *testing.T) {
+	f := dbxfake.New(t)
+	f.Stuck = true
+	q := "SELECT name FROM main.sales.accounts"
+	f.Results[q] = &dbxfake.QueryResult{Columns: []dbxfake.Column{{Name: "name", Type: "STRING"}}}
+	c := client(t, f, dbxfake.Token)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := c.Query(ctx, q, 10)
+	testutil.Within(t, "giving up on a stuck statement and cancelling it", time.Since(start), 50*time.Millisecond+testutil.ColdCall)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if len(f.Cancelled) != 1 || f.Cancelled[0] != "stmt-1" {
+		t.Fatalf("%q", f.Cancelled)
+	}
+}
