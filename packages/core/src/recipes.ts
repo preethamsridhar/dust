@@ -33,7 +33,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "email_status", label: "Email status" },
     ],
     // Pattern guessing is free but a guess, so it goes last as the fallback.
-    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "leadmagic", "dropcontact", "lusha", "pdl", "pattern"],
+    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "leadmagic", "enrow", "dropcontact", "lusha", "pdl", "pattern"],
     minConfidence: 50,
   },
   person_profile: {

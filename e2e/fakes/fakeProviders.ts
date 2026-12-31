@@ -129,6 +129,23 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   if (pipedrive(req, res, body, url)) return;
   // LeadMagic (POST JSON, X-API-Key): finds anyone except at globex.example, mobiles for any profile,
   // and validates acme.example; everything else is unknown (free, no answer).
+  // Enrow (x-api-key), asynchronous like the real one: POST starts a search, GET ?id= answers.
+  // The id carries the search, so the stand-in keeps no state. Found at every domain but globex.
+  if (url.pathname === "/api.enrow.io/email/find/single") {
+    const key = String(req.headers["x-api-key"] ?? "");
+    if (key !== "en_e2e" && key !== "demo") return json(res, 401, { message: "This apikey is not valid" });
+    if (req.method === "POST") {
+      const b = JSON.parse(body || "{}") as Record<string, string>;
+      if (!b.fullname) return json(res, 400, { message: "missing fullname" });
+      const id = Buffer.from(JSON.stringify([b.fullname, b.company_domain ?? ""])).toString("base64url");
+      return json(res, 200, { message: "Single search operating", id, credits_used: 1 });
+    }
+    const [fullname, domain] = JSON.parse(Buffer.from(url.searchParams.get("id") ?? "", "base64url").toString() || "[]") as string[];
+    if (!fullname) return json(res, 500, { message: "Could not retrieve single search results" });
+    if (domain === "globex.example") return json(res, 200, { qualification: "invalid", credits_used: 0 });
+    const email = `${fullname.toLowerCase().split(/\s+/).join(".")}@${domain}`;
+    return json(res, 200, { email, qualification: "valid", credits_used: 1, info: { company_domain: domain, fullname } });
+  }
   if (url.pathname.startsWith("/api.leadmagic.io/v1/people/")) {
     const key = String(req.headers["x-api-key"] ?? "");
     if (key !== "lm_e2e" && key !== "demo") return json(res, 401, { status: 401, code: "invalid_api_key", title: "Invalid API Key" });

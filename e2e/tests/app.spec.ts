@@ -2257,3 +2257,28 @@ test("verify emails with Bouncer: its score is the confidence, and a catch-all i
     await page.request.put("/api/settings", { data: { keys: { bouncer: null } } });
   }
 });
+
+test("Enrow finds the work emails Hunter missed: it starts a search, then polls for the answer", async ({ page }) => {
+  // Enrow here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { hunter: "hunter-e2e", enrow: "en_e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Enrow", ["First name,Last name,Domain", "Ada,Lovelace,acme.example", "Katherine,Johnson,umbrella.example", "Hedy,Lamarr,globex.example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Work email");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+    await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+    await expect(dialog.getByLabel("Use Enrow")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 2, 3)).toHaveText("katherine.johnson@umbrella.example");
+    // Enrow answers asynchronously, and Dust waits 2 s before its first poll.
+    expect(Date.now() - started, "save -> Enrow's email on screen").toBeLessThan(4500);
+    await expect(cell(page, 1, 3)).toHaveText("ada@acme.example");
+    await cell(page, 2, 3).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("Enrow").first()).toBeVisible();
+    await expect(panel).toContainText("1 credit");
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { hunter: null, enrow: null } } });
+  }
+});

@@ -63,6 +63,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 37 | [Social mentions and topic intent signals](#37-social-mentions-and-topic-intent) | ✅ Recorded |
 | 38 | [NeverBounce in the email verification waterfall](#38-neverbounce) | ✅ Recorded |
 | 39 | [Bouncer in the email verification waterfall](#39-bouncer) | ✅ Recorded |
+| 40 | [Enrow in the work email waterfall](#40-enrow) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -443,3 +444,13 @@ catch-all.
 <img alt="Add an Email check column with Use Bouncer ticked; the column fills: valid for ada@acme.example and accept_all for hedy@globex.example; the cell details show Source Bouncer, confidence 97, 1 credit" src="gifs/bouncer.gif" width="860">
 
 [Full-quality video](videos/bouncer.webm)
+
+## 40. Enrow
+
+Three people get a Work email column. Hunter finds Ada; Enrow searches for the two Hunter missed. Dust starts each
+Enrow search, then polls for the answer. Enrow finds Katherine's verified email, which the cell details credit to
+Enrow. It finds nothing for Hedy, and that search costs nothing: the table counts 2 credits.
+
+<img alt="Add a Work email column with Use Enrow ticked; the column fills: ada@acme.example from Hunter, katherine.johnson@umbrella.example from Enrow, and no result for Hedy; the header shows 2 credits used" src="gifs/enrow.gif" width="860">
+
+[Full-quality video](videos/enrow.webm)

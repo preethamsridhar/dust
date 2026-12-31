@@ -124,6 +124,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Enrow.** Verified work emails with your own key (`ENROW_API_KEY` or Settings), after LeadMagic in the Work email
+  waterfall. Enrow answers asynchronously, so Dust starts the search and polls for the result for up to 2 minutes;
+  a blip while polling never starts a second, paid search. A search that finds nothing is usually free, and each
+  cell records what Enrow says it charged.
 - **Bouncer.** Email verification with your own key (`BOUNCER_API_KEY` or Settings), after NeverBounce in the Verify
   email waterfall. Its score becomes the confidence; catch-all, disposable and toxic addresses are flagged, and an
   address it can't check goes to the next verifier.

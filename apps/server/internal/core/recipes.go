@@ -30,7 +30,7 @@ var RecipeList = []Recipe{
 		Inputs:  []RecipeInput{{"first_name", "First name", true}, {"last_name", "Last name", true}, {"domain", "Company domain", true}},
 		Outputs: []RecipeOutput{{"email", "Email"}, {"email_status", "Email status"}},
 		// Pattern guessing is free but a guess, so it goes last as the fallback.
-		DefaultProviders: []string{"hunter", "apollo", "prospeo", "findymail", "leadmagic", "dropcontact", "lusha", "pdl", "pattern"}, MinConfidence: 50},
+		DefaultProviders: []string{"hunter", "apollo", "prospeo", "findymail", "leadmagic", "enrow", "dropcontact", "lusha", "pdl", "pattern"}, MinConfidence: 50},
 	{ID: "person_profile", Label: "Enrich person", Description: "Job title, LinkedIn URL and email for a person at a company.",
 		Inputs:           []RecipeInput{{"first_name", "First name", true}, {"last_name", "Last name", true}, {"domain", "Company domain", true}, {"linkedin_url", "LinkedIn URL", false}},
 		Outputs:          []RecipeOutput{{"title", "Job title"}, {"linkedin_url", "LinkedIn URL"}, {"email", "Email"}, {"company_name", "Company name"}},

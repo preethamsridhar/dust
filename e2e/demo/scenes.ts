@@ -419,6 +419,48 @@ const bouncerScene: Scene = {
   },
 };
 
+const enrowScene: Scene = {
+  name: "enrow",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { hunter: "demo", enrow: "demo" } });
+    try {
+      const table = await importTable("Enrow leads", [
+        ["First name", "Last name", "Domain"],
+        ["Ada", "Lovelace", "acme.example"],
+        ["Katherine", "Johnson", "umbrella.example"],
+        ["Hedy", "Lamarr", "globex.example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Enrow leads" })).toBeVisible();
+      await caption(page, "Enrow joins the work email waterfall, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Work email");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+      await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+      await dialog.getByLabel("Use Apollo").uncheck();
+      await caption(page, "Hunter goes first; Enrow only searches for the rows Hunter missed");
+      await moveTo(page, dialog.getByLabel("Use Enrow"));
+      await pause(page, 1800);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await caption(page, "Enrow works asynchronously: Dust starts the search, then polls for the answer");
+      await expect(cell(page, 2, 3)).toHaveText("katherine.johnson@umbrella.example");
+      await expect(cell(page, 1, 3)).toHaveText("ada@acme.example");
+      await pause(page, 1000);
+      await caption(page, "Katherine's verified email came from Enrow; Hedy's search found nothing, so it was free");
+      await click(page, cell(page, 2, 3));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel.getByText("Enrow").first()).toBeVisible();
+      await pause(page, 3200);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+      await pause(page, 800);
+    } finally {
+      await api("PUT", "/settings", { keys: { hunter: null, enrow: null } });
+    }
+  },
+};
+
 const aiColumns: Scene = {
   name: "ai-columns",
   async play(page) {
@@ -1986,6 +2028,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 
