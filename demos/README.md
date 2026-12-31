@@ -244,9 +244,10 @@ An enriched table with an AI-written opener per lead goes to a Smartlead campaig
 the column names, the opener fills one of the campaign's template variables, and leads are matched by email, so
 nobody already in a campaign is emailed twice and rows without an email are left out. Then the same leads go to a
 Reply.io sequence, to a HeyReach LinkedIn campaign, matched on their LinkedIn profiles, to Meta, LinkedIn and Google
-Ads audiences as SHA-256 hashes, and to an Apollo sequence with the Apollo key Dust already has.
+Ads audiences as SHA-256 hashes, and to an Apollo sequence with the Apollo key Dust already has, and a Salesloft cadence, finding or creating each person
+by email.
 
-<img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added; then Reply.io and its Q1 VP outreach sequence, and a toast saying 3 leads were added there too; then HeyReach, its LinkedIn VPs campaign and a LinkedIn account to send from, and a toast saying 3 leads were added; then a Meta ad audience, Q1 VPs in the Acme US ad account, and a toast saying 4 people were added, hashed; then a LinkedIn Matched Audience the same way; then Google Ads, with the Google service account Dust already has, and a toast saying 4 people were sent; then Apollo and its Founders sequence, and a toast saying 3 leads were added" src="gifs/send.gif" width="860">
+<img alt="Send, Add to a campaign: Smartlead and the Q1 VP outreach campaign picked, lead fields guessed from the columns, the AI opener column mapped to an opener variable, and a toast saying 3 leads were added; then Reply.io and its Q1 VP outreach sequence, and a toast saying 3 leads were added there too; then HeyReach, its LinkedIn VPs campaign and a LinkedIn account to send from, and a toast saying 3 leads were added; then a Meta ad audience, Q1 VPs in the Acme US ad account, and a toast saying 4 people were added, hashed; then a LinkedIn Matched Audience the same way; then Google Ads, with the Google service account Dust already has, and a toast saying 4 people were sent; then Apollo and its Founders sequence, and a toast saying 3 leads were added; then Salesloft and its Q1 VPs team cadence" src="gifs/send.gif" width="860">
 
 [Full-quality video](videos/send.webm)
 

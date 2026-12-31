@@ -28,6 +28,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
+	"github.com/preethamsridhar/dust/apps/server/internal/sending"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 )
 
@@ -385,13 +386,13 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		"provider": {"type": "string", "enum": ["apollo", "pdl"], "description": "Default: the first with a key"},
 		"name": {"type": "string", "description": "The new table's name; default: named after the filters"}`, m.findProspects)
 	addCtx("list_campaigns", "List sending-tool campaigns",
-		"Lists the campaigns in Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
+		"Lists the campaigns in Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo, Outreach or Salesloft, and the audiences in Meta, LinkedIn Ads or Google Ads (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
 		&mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
-		`"tool": {"type": "string", "enum": ["smartlead", "instantly", "lemlist", "replyio", "heyreach", "apollo", "outreach"], "description": "Default: every tool with a key"}`, m.listCampaigns)
+		`"tool": {"type": "string", "enum": `+sendingToolEnum()+`, "description": "Default: every tool with a key"}`, m.listCampaigns)
 	addCtx("send_to_campaign", "Add rows to a sending-tool campaign",
-		"Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign, an Outreach sequence, or a Meta, LinkedIn or Google Ads audience (by id or name, from list_campaigns), matched by email (HeyReach: by LinkedIn profile URL; ad audiences: by email hashed with SHA-256): each person is sent once, rows without a usable email (or profile) are left out, and people already in a campaign are left alone by the tool. Lead fields (email, firstName, lastName, company, title, website, linkedin) are filled from columns guessed by name (Email, Work email, First name, Company, Title...) unless fields maps them to columns; custom adds the campaign's own template variables from columns. The campaign then emails these people: confirm the campaign and rows with the user first. Waits up to wait_seconds for the push to end and reports how many leads were added, already there, refused or left out.",
+		"Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign, an Outreach sequence, a Salesloft cadence, or a Meta, LinkedIn or Google Ads audience (by id or name, from list_campaigns), matched by email (HeyReach: by LinkedIn profile URL; ad audiences: by email hashed with SHA-256): each person is sent once, rows without a usable email (or profile) are left out, and people already in a campaign are left alone by the tool. Lead fields (email, firstName, lastName, company, title, website, linkedin) are filled from columns guessed by name (Email, Work email, First name, Company, Title...) unless fields maps them to columns; custom adds the campaign's own template variables from columns. The campaign then emails these people: confirm the campaign and rows with the user first. Waits up to wait_seconds for the push to end and reports how many leads were added, already there, refused or left out.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
-		tableProp+`, "tool": {"type": "string", "enum": ["smartlead", "instantly", "lemlist", "replyio", "heyreach", "apollo", "outreach"], "description": "Default: the first tool with a key"},
+		tableProp+`, "tool": {"type": "string", "enum": `+sendingToolEnum()+`, "description": "Default: the first tool with a key"},
 		"campaign": {"type": "string", "description": "The campaign's id or name"},
 		"from": {"type": "string", "description": "Outreach and Apollo: the mailbox, HeyReach: the LinkedIn account to send from, by id or email address (default: the only one)"},
 		"fields": {"type": "object", "description": "Lead field -> column name, e.g. {\"email\": \"Work email\"}; overrides the guesses (an empty name unmaps one)", "additionalProperties": {"type": "string"}},
@@ -1547,4 +1548,14 @@ func (m *mcpTools) addSavedColumn(a args, _ *core.JNode) (any, error) {
 		return nil, mcpErr(err)
 	}
 	return map[string]any{"table": t.Name, "column": col.Name, "id": col.ID, "kind": string(col.Type)}, nil
+}
+
+// sendingToolEnum is every sending tool's id as a JSON array, for the tools' schemas.
+func sendingToolEnum() string {
+	ids := make([]string, 0, len(sending.Tools))
+	for _, t := range sending.Tools {
+		ids = append(ids, t.ID)
+	}
+	b, _ := json.Marshal(ids)
+	return string(b)
 }

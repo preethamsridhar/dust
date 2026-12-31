@@ -54,7 +54,7 @@ func (c *client) sendTools(tool string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo API key, or connect Outreach, in Settings")
+		return nil, fmt.Errorf("no sending tool has a key: add a Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo or Salesloft API key, or connect Outreach, in Settings")
 	}
 	return out, nil
 }
@@ -72,7 +72,7 @@ func (c *client) toolCampaigns(tool string) ([]campaign, error) {
 
 func (c *client) campaigns(args []string, out io.Writer) error {
 	if len(args) > 1 {
-		return usageError{"usage: dust campaigns [smartlead|instantly|lemlist|replyio|heyreach|apollo|outreach|meta|linkedinads|googleads]"}
+		return usageError{"usage: dust campaigns [smartlead|instantly|lemlist|replyio|heyreach|apollo|outreach|salesloft|meta|linkedinads|googleads]"}
 	}
 	tool := ""
 	if len(args) == 1 {
@@ -94,7 +94,7 @@ func (c *client) campaigns(args []string, out io.Writer) error {
 	return nil
 }
 
-const sendUsage = `usage: dust send <table> --campaign C [--tool smartlead|instantly|lemlist|replyio|heyreach|apollo|outreach|meta|linkedinads|googleads] [--from mailbox-or-account] [--field email=Column] [--custom var=Column] [--row id] [--wait 30m]`
+const sendUsage = `usage: dust send <table> --campaign C [--tool smartlead|instantly|lemlist|replyio|heyreach|apollo|outreach|salesloft|meta|linkedinads|googleads] [--from mailbox-or-account] [--field email=Column] [--custom var=Column] [--row id] [--wait 30m]`
 
 type sendState struct {
 	Status   string `json:"status"`
@@ -107,7 +107,7 @@ type sendState struct {
 
 func (c *client) send(args []string, _, errOut io.Writer) error {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
-	tool := fs.String("tool", "", "smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads (default: the first with a key)")
+	tool := fs.String("tool", "", "smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads (default: the first with a key)")
 	ref := fs.String("campaign", "", "the campaign's id or name")
 	from := fs.String("from", "", "Outreach and Apollo: the mailbox, HeyReach: the LinkedIn account to send from, by id or email address (default: the only one)")
 	wait := fs.Duration("wait", 30*time.Minute, "how long to wait for the push to end")

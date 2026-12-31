@@ -198,7 +198,7 @@ func TestRefusals(t *testing.T) {
 	if err == nil || err.Error() != "Instantly: API key rejected" {
 		t.Fatal(err)
 	}
-	if _, err := Campaigns(context.Background(), f.pc(), "mailchimp", "k"); err == nil || err.Error() != "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads)" {
+	if _, err := Campaigns(context.Background(), f.pc(), "mailchimp", "k"); err == nil || err.Error() != "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)" {
 		t.Fatal(err)
 	}
 	if _, err := Push(context.Background(), f.pc(), "smartlead", "k", "", leads(1), func(int) {}); err == nil || err.Error() != "pick a campaign" {
@@ -300,6 +300,6 @@ func TestReviewedSending(t *testing.T) {
 				msgs[i] = e.Error()
 			}
 		}
-		equal(t, msgs, []string{"pick a campaign", "", "", "pick a campaign", "unknown sending tool nope (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads)"})
+		equal(t, msgs, []string{"pick a campaign", "", "", "pick a campaign", "unknown sending tool nope (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)"})
 	})
 }

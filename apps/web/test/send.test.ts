@@ -89,6 +89,16 @@ describe("Add rows to a campaign", () => {
     ]);
   });
 
+  it("Salesloft: a cadence, matched by email, with custom fields and no sender", async () => {
+    const sl = { tool: "salesloft" as const, campaign: "11" };
+    const { value, ms } = await fastest(() => [buildSendRequest(form(sl)), [campaignWord("salesloft"), senderWord("salesloft"), isAds("salesloft"), TOOL_NAMES.salesloft]]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: true, request: { tool: "salesloft", campaign: "11", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: { opener: "col_opener" } } },
+      ["cadence", null, false, "Salesloft"],
+    ]);
+  });
+
   it("LinkedIn Ads: an ad audience like Meta's", async () => {
     const li = { tool: "linkedinads" as const, campaign: "7001" };
     const { value, ms } = await fastest(() => [buildSendRequest(form(li)), [campaignWord("linkedinads"), senderWord("linkedinads"), isAds("linkedinads"), isAds("smartlead")]]);

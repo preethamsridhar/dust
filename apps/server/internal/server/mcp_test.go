@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/preethamsridhar/dust/apps/server/internal/sending"
 	"github.com/preethamsridhar/dust/apps/server/internal/store"
 	"github.com/preethamsridhar/dust/apps/server/internal/testutil"
 )
@@ -233,6 +234,25 @@ func TestMCP(t *testing.T) {
 		sort.Strings(want)
 		if !slices.Equal(names, want) {
 			t.Fatal(names)
+		}
+		// An agent can pick any sending tool Dust has, ad audiences included.
+		var tools []any
+		for _, st := range sending.Tools {
+			tools = append(tools, st.ID)
+		}
+		for _, n := range []string{"list_campaigns", "send_to_campaign"} {
+			schema, _ := json.Marshal(byName[n].InputSchema)
+			var s struct {
+				Properties struct {
+					Tool struct {
+						Enum []any `json:"enum"`
+					} `json:"tool"`
+				} `json:"properties"`
+			}
+			_ = json.Unmarshal(schema, &s)
+			if !slices.Equal(s.Properties.Tool.Enum, tools) {
+				t.Fatal(n, s.Properties.Tool.Enum)
+			}
 		}
 		for _, n := range []string{"list_tables", "describe_table", "read_rows", "get_cell", "list_enrichments", "run_status", "find_duplicates", "suggest_formula", "list_campaigns", "list_saved_columns", "list_proposals"} {
 			if !byName[n].Annotations.ReadOnlyHint {

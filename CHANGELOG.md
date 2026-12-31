@@ -33,6 +33,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Agents can reach every sending tool.** The MCP tools `list_campaigns` and `send_to_campaign` offered only the
+  first seven tools, so an agent couldn't pick a Meta, LinkedIn Ads or Google Ads audience; their choices now come
+  from the same list as the app's.
 - The Go port's test ledger (`docs/go-port/ts-tests.json`) had fallen behind: its script crashed now that the server
   has no TypeScript tests, and 8 newer core tests had never been logged. The script keeps a package's logged tests
   once its TypeScript is gone, Go subtests now carry the logged names, and the champion-tracking editor helpers moved
@@ -114,6 +117,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Salesloft cadences.** Send -> Add to a campaign (and `dust send --tool salesloft`, and the MCP tool
+  `send_to_campaign`) adds a table's people to a Salesloft cadence with an API key: each is found by email or created
+  as a person (never overwritten), then added; someone already on it counts as already there.
 - **Export to Databricks.** Send -> Export to Databricks (and `dust export-databricks`) copies a table into a Delta
   table through a SQL warehouse's Statement Execution API with an access token: rows are staged and one MERGE inserts,
   updates and deletes, so exporting again mirrors the table. Set the warehouse and token in Settings or

@@ -350,6 +350,13 @@ has, then added to the sequence from one of your Apollo mailboxes. Apollo skips 
 active or finished in another one, and those count as already there. Apollo sequences read Apollo's own contact
 fields, so no custom variables are sent.
 
+**Salesloft** cadences: paste an API key (Salesloft -> Your Applications -> API Keys, `SALESLOFT_API_KEY`); it acts as
+the user who made it, so Dust lists the cadences that user sees (archived ones are left out) and adds people as them.
+Each lead is looked up by email, 100 at a time, and created as a person only if Salesloft doesn't have it (an existing
+person is never overwritten), then added to the cadence; someone already on it counts as already there. Custom
+variables fill the person's Salesloft custom fields, by name, for people Dust creates. Salesloft allows 600 requests a
+minute per team and Dust waits out a rate limit, so a large push takes a few minutes.
+
 **Meta ads** (Facebook and Instagram): pick one of your customer-list audiences, and the rows go into it as people to
 advertise to. Make a system user in Meta Business Settings with access to your ad accounts, give its token the
 `ads_management` permission, and paste it as the Meta access token in Settings (`META_ACCESS_TOKEN`). Dust lists the
@@ -852,7 +859,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
-- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, HeyReach for LinkedIn, Apollo sequences, and Outreach connected by signing in), matched by email
+- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email
 - [x] Sync rows to a Meta (Facebook and Instagram) customer-list ad audience, hashed
 - [x] Sync rows to a LinkedIn Matched Audience contact list, hashed
 - [x] Sync rows to a Google Ads Customer Match audience, through the Data Manager API

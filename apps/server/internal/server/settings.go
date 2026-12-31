@@ -284,6 +284,7 @@ func (s *Settings) describeSending() []map[string]any {
 		"heyreach":    "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
 		"apollo":      "Add rows to an Apollo sequence, sent from one of your mailboxes.",
 		"outreach":    "Add rows to an Outreach sequence, sent from one of your mailboxes.",
+		"salesloft":   "Add rows to a Salesloft cadence, as the user who made the API key: each person is found by email or created (never overwritten), then added.",
 		"meta":        "Add rows to a Meta (Facebook and Instagram) customer-list audience, matched by hashed email and name. Use a system user's access token with ads_management.",
 		"linkedinads": "Add rows to a LinkedIn Matched Audience contact list, matched by hashed email. Needs a token with rw_dmp_segments and r_ads, which LinkedIn grants to apps it has approved for Matched Audiences.",
 		"googleads":   "Add rows to a Google Ads Customer Match audience, matched by hashed email, through Google's Data Manager API. Dust uploads with the Google service account below: add its email as a user of the Google Ads account and turn on the Data Manager API in its Cloud project. Enter the Google Ads account id (or several, separated by commas).",

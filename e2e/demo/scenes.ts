@@ -1085,6 +1085,19 @@ const send: Scene = {
     await pause(page, 1200);
     await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
     await expect(page.getByText(/Added 3 leads to Apollo's Founders sequence\./)).toBeVisible();
+    await pause(page, 2600);
+
+    // And a Salesloft cadence: each person found by email or created, never overwritten.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Or a Salesloft cadence: each person is found by email or created, never overwritten");
+    await dialog.getByLabel("Sending tool").selectOption("salesloft");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (team)" });
+    await moveTo(page, dialog.getByText("existing people are never overwritten"));
+    await pause(page, 1800);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added \d+ leads? to Salesloft's Q1 VPs cadence\./)).toBeVisible();
     await pause(page, 3600);
   },
 };

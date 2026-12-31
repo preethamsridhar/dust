@@ -1590,6 +1590,27 @@ test("add a table's people to a LinkedIn Matched Audience, as hashed emails", as
   }
 });
 
+test("add a table's people to a Salesloft cadence, finding or creating each person", async ({ page }) => {
+  // Salesloft here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { salesloft: "e2e-sl-key" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Salesloft cadence", "First name,Last name,Email\nAda,Lovelace,ada@acme.example\nGrace,Hopper,grace@globex.example\nNobody,,\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("salesloft");
+    await expect(dialog.getByLabel("Campaign").locator("option")).toHaveText(["Pick a cadence", "Q1 VPs (team)"]);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (team)" });
+    await expect(dialog).toContainText("existing people are never overwritten");
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(page.getByText("Added 1 lead to Salesloft's Q1 VPs cadence. 1 was already in a cadence and left alone. 1 row without an email was left out.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { salesloft: null } } });
+  }
+});
+
 test("add a table's people to a Google Ads audience with the Google service account", async ({ page }) => {
   // Google here is two stand-ins: fakes/fakeGoogle.ts signs the service account in, fakes/fakeProviders.ts is Data Manager,
   // which refuses anything not hashed. Fictional people only.

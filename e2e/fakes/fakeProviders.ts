@@ -115,6 +115,8 @@ function idp(req: IncomingMessage, res: ServerResponse, body: string, url: URL):
   return false;
 }
 
+let salesloftNext = 2000; // Salesloft people the stand-in creates
+
 function route(req: IncomingMessage, res: ServerResponse, body: string) {
   const url = new URL(req.url ?? "/", "http://stand-in");
   const q = url.searchParams;
@@ -214,6 +216,21 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       // Every email must arrive hashed: 64 hex characters, never an address.
       return json(res, 200, { elements: els.map((e) => (/^[0-9a-f]{64}$/.test(e.userIds[0]?.idValue ?? "") ? { status: 201 } : { status: 400, error: { status: 400, message: "Invalid idValue" } })) });
     }
+    // Salesloft: one cadence (and an archived one); a globex person exists already and is on the cadence.
+    case "/api.salesloft.com/v2/cadences":
+      if (!req.headers.authorization?.startsWith("Bearer ")) return json(res, 401, { error: "Unauthorized" });
+      return json(res, 200, { data: [ { id: 11, name: "Q1 VPs", archived_at: null, team_cadence: true }, { id: 12, name: "Old", archived_at: "2026-01-01T00:00:00Z", team_cadence: true } ], metadata: { paging: { per_page: 100, current_page: 1, next_page: null } } });
+    case "/api.salesloft.com/v2/people": {
+      if (req.method === "POST") {
+        const p = JSON.parse(body || "{}") as { email_address?: string };
+        return json(res, 200, { data: { id: ++salesloftNext, email_address: p.email_address } });
+      }
+      const emails = url.searchParams.getAll("email_addresses[]");
+      return json(res, 200, { data: emails.filter((e) => e.endsWith("@globex.example")).map((e) => ({ id: 1500, email_address: e })), metadata: { paging: { next_page: null } } });
+    }
+    case "/api.salesloft.com/v2/cadence_memberships":
+      if (url.searchParams.get("person_id") === "1500") return json(res, 422, { errors: { base: ["Person is already in this cadence"] } });
+      return json(res, 200, { data: { id: 9, added_at: new Date().toISOString() } });
     // HeyReach: one LinkedIn campaign and two LinkedIn accounts (one signed out); a globex profile is in it already.
     case "/api.heyreach.io/api/public/campaign/GetAll":
       if (!req.headers["x-api-key"]) return json(res, 401, {});

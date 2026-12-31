@@ -233,6 +233,8 @@ export function SendDialog({
               ? "Apollo sequences read Apollo's own contact fields, so Dust sends the lead fields above and no template variables."
               : form.tool === "outreach"
               ? "Fill Outreach's custom fields (custom1 to custom150), which your sequence templates read, such as an AI-written opener, from columns."
+              : form.tool === "salesloft"
+              ? "Fill the person's Salesloft custom fields (by their name in Salesloft), which your cadence templates read, such as an AI-written opener, from columns. Only people Salesloft doesn't have yet are created with them; existing people are never overwritten."
               : `Fill the ${word}'s own template variables, such as an AI-written opener, from columns.`}
           </p>
           {form.tool !== "apollo" &&
