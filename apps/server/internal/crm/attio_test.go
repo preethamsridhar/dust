@@ -48,6 +48,13 @@ func TestAttioFields(t *testing.T) {
 	equal(t, names, []string{"name:Name:personal-name", "first_name:First name:first-name", "last_name:Last name:last-name",
 		"email_addresses:Email addresses:email-address:multi", "job_title:Job title:text", "phone_numbers:Phone numbers:phone-number:multi", "seats:Seats:number"})
 	equal(t, f.calls[0].auth, "Bearer attio-token")
+	// Without the scope to read attributes, nothing can be pushed: that ends it, saying which scopes.
+	_, noScope := attio(map[string]handler{"GET /v2/objects/people/attributes": func(obj) answer {
+		return answer{status: 403, body: obj{"status_code": 403, "type": "auth_error", "code": "unauthorized", "message": "Missing scope"}}
+	}})
+	if _, err := AttioFields(context.Background(), noScope, "people"); err == nil || !strings.Contains(err.Error(), "object_configuration:read") {
+		t.Fatal(err)
+	}
 	if _, err := AttioFields(context.Background(), c, "deals"); err == nil {
 		t.Fatal("deals isn't an object Dust pushes to")
 	}
@@ -105,10 +112,25 @@ func TestAttioPush(t *testing.T) {
 	equal(t, asserted[4], obj{"data": obj{"values": obj{"email_addresses": []any{"kat@umbrella.example"}, "name": obj{"first_name": "", "last_name": "Johnson", "full_name": "Johnson"}}}})
 	equal(t, progress[len(progress)-1], 6)
 
-	// A token Attio turns away, or one without the scopes a push needs, ends the push.
+	// A record this token may not edit fails on its own; the rest of the push goes on.
+	_, locked := attio(map[string]handler{"PUT /v2/objects/people/records": func(b obj) answer {
+		if b["data"].(obj)["values"].(obj)["email_addresses"].([]any)[0] == "ada@acme.example" {
+			return answer{status: 403, body: obj{"status_code": 403, "type": "auth_error", "code": "unauthorized", "message": "You do not have the necessary permissions to update this record."}}
+		}
+		return answer{body: obj{"data": obj{"id": obj{"record_id": "rec-grace"}, "upsert_result": "created"}}}
+	}})
+	out, err := AttioPush(context.Background(), locked, "people", records[:2], fields, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, out, []Outcome{
+		{Key: "r1", Status: "failed", Error: "Attio: You do not have the necessary permissions to update this record."},
+		{Key: "r2", Status: "created", ID: "rec-grace"},
+	})
+
+	// A token Attio turns away ends the push.
 	for _, a := range []answer{
 		{status: 401, body: obj{"status_code": 401, "type": "auth_error", "code": "invalid_token", "message": "Invalid token"}},
-		{status: 403, body: obj{"status_code": 403, "type": "auth_error", "code": "unauthorized", "message": "You do not have the necessary permissions"}},
 	} {
 		_, bad := attio(map[string]handler{"PUT /v2/objects/people/records": func(obj) answer { return a }})
 		_, err := AttioPush(context.Background(), bad, "people", records[:1], fields, nil)

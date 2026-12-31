@@ -66,7 +66,11 @@ func attioCall(ctx context.Context, c *Context, method, path string, payload any
 		case 401:
 			return res, &Error{Message: "Attio didn't accept the access token. Check the Attio token in Settings (Attio -> Workspace settings -> Developers).", Fatal: true}
 		case 403:
-			return res, &Error{Message: "Attio: the access token can't do this. Give it the record_permission:read-write and object_configuration:read scopes (" + attioMessage(res.Body, "forbidden") + ").", Fatal: true}
+			// Reading attributes or records needs the token's scopes: without them nothing works. A
+			// write can also be refused for one record the token may not edit; that row fails alone.
+			if method == "GET" || strings.HasSuffix(path, "/records/query") {
+				return res, &Error{Message: "Attio: the access token can't do this. Give it the record_permission:read-write and object_configuration:read scopes (" + attioMessage(res.Body, "forbidden") + ").", Fatal: true}
+			}
 		}
 		return res, nil
 	}
