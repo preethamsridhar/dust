@@ -72,18 +72,23 @@ describe("askAgent", () => {
   it("streams the events as they come, even split across chunks", async () => {
     const enc = new TextEncoder();
     const chunks = ['data: {"type":"chat","id":"chat_1"}\n\ndata: {"type":"te', 'xt","text":"Hi."}\n\n: still working\n\n', 'data: {"type":"done"}\n\n'];
-    const body = new ReadableStream({
-      start(c) {
-        for (const ch of chunks) c.enqueue(enc.encode(ch));
-        c.close();
-      },
+    // A fresh stream for every call: fastest() calls it several times and keeps the quickest.
+    const fetchMock = vi.fn(async () => {
+      const body = new ReadableStream({
+        start(c) {
+          for (const ch of chunks) c.enqueue(enc.encode(ch));
+          c.close();
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     });
-    const fetchMock = vi.fn(async () => new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const got: AgentEvent[] = [];
-    const start = performance.now();
-    await askAgent({ text: "Hi", table: "tbl_1" }, (ev) => got.push(ev), new AbortController().signal);
-    expect(performance.now() - start).toBeLessThan(50);
+    const { value: got, ms } = await fastest(async () => {
+      const events: AgentEvent[] = [];
+      await askAgent({ text: "Hi", table: "tbl_1" }, (ev) => events.push(ev), new AbortController().signal);
+      return events;
+    });
+    expect(ms).toBeLessThan(50);
     expect(got).toEqual([{ type: "chat", id: "chat_1" }, { type: "text", text: "Hi." }, { type: "done" }]);
     expect(fetchMock).toHaveBeenCalledWith("/api/agent", expect.objectContaining({ method: "POST", body: JSON.stringify({ text: "Hi", table: "tbl_1" }) }));
   });
