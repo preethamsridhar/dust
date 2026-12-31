@@ -50,6 +50,9 @@ type AppDeps struct {
 	CrmSync *CrmSyncer
 	// Audiences keeps audience tables in step with their sources; nil makes one, started.
 	Audiences *Audiences
+	// Refresher refreshes warehouse imports; nil makes one that only refreshes when asked (main passes
+	// its own, started, so schedules run).
+	Refresher *WarehouseRefresher
 	// MakeAgentModel builds the in-app agent's model from the Anthropic key; nil uses Claude.
 	MakeAgentModel func(apiKey string) (AgentModel, error)
 	// Mount adds more routes, outside or under /api.
@@ -195,7 +198,10 @@ func NewApp(d AppDeps) http.Handler {
 		d.Audiences = &Audiences{Ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus}}
 		d.Audiences.Sync()
 	}
-	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences}}
+	if d.Refresher == nil {
+		d.Refresher = &WarehouseRefresher{Store: d.Store, Settings: d.Settings, Runner: d.Runner, Bus: d.Bus}
+	}
+	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences, Refresher: d.Refresher}}
 	if d.MakeAgentModel == nil {
 		d.MakeAgentModel = modelPerKey(func(key string) (AgentModel, error) { return NewClaudeAgent(key) })
 	}
@@ -746,6 +752,7 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/import/bigquery", a.importQuery(a.ops.ImportBigQuery))
 	api("POST /tables/import/snowflake", a.importQuery(a.ops.ImportSnowflake))
 	api("POST /agent", a.serveAgent)
+	a.refreshRoutes(api)
 	api("GET /tables/{id}/sheets", a.sheetsInfo)
 	api("POST /tables/{id}/sheets/export", a.exportSheet)
 

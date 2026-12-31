@@ -55,4 +55,25 @@ func TestCLIBigQuery(t *testing.T) {
 			t.Fatal(r.code, r.err)
 		}
 	})
+
+	t.Run("refresh runs an import's query again and says what changed", func(t *testing.T) {
+		g := gsheetsfake.New(t)
+		q := "SELECT name FROM `sales.accounts`"
+		g.BQResults = map[string]*gsheetsfake.BQResult{q: {Fields: []gsheetsfake.BQField{{Name: "name", Type: "STRING"}}, Rows: [][]any{{"Acme"}, {"Globex"}}}}
+		env, _ := serveDust(t, map[string]string{"DUST_BIGQUERY_URL": g.BigQueryURL(), "DUST_GOOGLE_SERVICE_ACCOUNT": g.KeyJSON()})
+		dust(env, "", "import-bq", q, "--name", "Accounts")
+		g.BQResults[q].Rows = append(g.BQResults[q].Rows, []any{"Hooli"})
+		r := dust(env, "", "refresh", "Accounts")
+		testutil.Within(t, "dust refresh against a local fake", r.took, time.Second)
+		if r.code != 0 || strings.TrimSpace(r.out) != "1 new row from BigQuery." {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		dust(env, leadsCSV, "import", "-", "--name", "Leads")
+		if r := dust(env, "", "refresh", "Leads"); r.code != 1 || !strings.Contains(r.err, "wasn't imported from a warehouse") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "refresh"); r.code != 2 || !strings.Contains(r.err, "usage: dust refresh <table>") {
+			t.Fatal(r.code, r.err)
+		}
+	})
 }

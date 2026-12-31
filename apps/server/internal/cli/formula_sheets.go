@@ -211,3 +211,36 @@ func (c *client) importQuery(cmd, route, example string, args []string, out, err
 	fmt.Fprintf(errOut, "Imported %s into %s.\n", rowsWord(n), t.Name)
 	return nil
 }
+
+// refresh runs a warehouse import's query again: dust refresh <table>.
+func (c *client) refresh(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("refresh", flag.ContinueOnError)
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
+		return usageError{"usage: dust refresh <table>, e.g. dust refresh \"Accounts\" (a table imported from Postgres, BigQuery or Snowflake)"}
+	}
+	t, err := c.table(pos[0])
+	if err != nil {
+		return err
+	}
+	var ref struct {
+		Last *struct {
+			Status  string `json:"status"`
+			Summary string `json:"summary"`
+		} `json:"last"`
+	}
+	if err := c.postJSON("/tables/"+t.ID+"/refresh/run", map[string]any{}, &ref); err != nil {
+		return err
+	}
+	if ref.Last == nil {
+		return fmt.Errorf("the refresh didn't run")
+	}
+	if ref.Last.Status != "done" {
+		return fmt.Errorf("%s", ref.Last.Summary)
+	}
+	fmt.Fprintln(out, ref.Last.Summary)
+	return nil
+}

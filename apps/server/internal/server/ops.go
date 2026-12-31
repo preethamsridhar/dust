@@ -43,6 +43,8 @@ type Ops struct {
 	CrmSync *CrmSyncer
 	// Audiences keeps audience tables in step with their sources.
 	Audiences *Audiences
+	// Refresher refreshes tables imported from a warehouse.
+	Refresher *WarehouseRefresher
 	Now       func() time.Time
 }
 

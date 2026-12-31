@@ -163,3 +163,19 @@ func (m *mcpTools) importFromSnowflake(ctx context.Context, a args, _ *core.JNod
 	}
 	return m.importedTable(t)
 }
+
+func (m *mcpTools) refreshImport(_ context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.findTable(a.str("table"))
+	if err != nil {
+		return nil, err
+	}
+	if m.ops.Refresher == nil {
+		return nil, toolErr("refreshing isn't available here")
+	}
+	ref, err := m.ops.Refresher.RunNow(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	l := ref.Last
+	return map[string]any{"table": t.Name, "status": l.Status, "added": l.Added, "updated": l.Updated, "gone": l.Gone, "summary": l.Summary}, nil
+}

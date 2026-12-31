@@ -28,6 +28,7 @@ import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./comp
 import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
 import { subscribeSse } from "./lib/sse.ts";
 import { syncToast } from "./lib/crmsync.ts";
+import type { WarehouseRefresh } from "./lib/refresh.ts";
 import { applyEvents, LiveSnapshot } from "./lib/state.ts";
 import { applyView, EMPTY_VIEW, isFiltered, loadView, normalizeView, parseHash, sameView, saveView, viewLink, visibleColumns, type View } from "./lib/view.ts";
 import { SavedViews } from "./components/SavedViews.tsx";
@@ -40,6 +41,7 @@ import { countProposals, proposalsText } from "./lib/proposals.ts";
 import { ProposalsDialog } from "./components/ProposalsDialog.tsx";
 import { SheetsExportDialog } from "./components/SheetsExportDialog.tsx";
 import { SendDialog } from "./components/SendDialog.tsx";
+import { RefreshDialog } from "./components/RefreshDialog.tsx";
 import { SyncDialog } from "./components/SyncDialog.tsx";
 import { SheetsImportDialog } from "./components/SheetsImportDialog.tsx";
 import { WarehouseImportDialog } from "./components/WarehouseImportDialog.tsx";
@@ -83,6 +85,9 @@ export function App() {
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [importWarehouseOpen, setImportWarehouseOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  // The open table's warehouse import (its query and schedule), or null.
+  const [refreshInfo, setRefreshInfo] = useState<WarehouseRefresh | null>(null);
+  const [refreshOpen, setRefreshOpen] = useState(false);
   // Once opened, Ask Dust stays mounted (hidden when closed), so the chat and a running answer survive.
   const [agentMounted, setAgentMounted] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
@@ -237,6 +242,12 @@ export function App() {
     const live = liveRef.current;
     setLoading(true);
     void loadSnap(currentId).finally(() => setLoading(false));
+    setRefreshInfo(null);
+    setRefreshOpen(false);
+    void api
+      .warehouseRefresh(currentId)
+      .then((r) => tableFromHash() === currentId && setRefreshInfo(r))
+      .catch(() => undefined);
     setTableCredits(null);
     const loadCredits = () =>
       api
@@ -546,6 +557,11 @@ export function App() {
                 <Button size="sm" onClick={() => setColumnDialog({})}>
                   <Plus size={13} /> Column
                 </Button>
+                {refreshInfo && (
+                  <Button size="sm" onClick={() => setRefreshOpen(true)} title="Run the query this table came from again">
+                    <RefreshCw size={13} /> Refresh
+                  </Button>
+                )}
                 <Button size="sm" onClick={() => api.runAll(snap.table.id).then(() => toast("Running every enrichment column, left to right.")).catch(handle)} disabled={anyRunning}>
                   {anyRunning ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run all
                 </Button>
@@ -947,6 +963,18 @@ export function App() {
         />
       )}
       {creditsOpen && snap && <CreditsDialog credits={tableCredits} columns={snap.columns} providers={meta?.providers ?? []} onClose={() => setCreditsOpen(false)} />}
+      {refreshOpen && snap && refreshInfo && (
+        <RefreshDialog
+          tableId={snap.table.id}
+          columns={snap.columns}
+          refresh={refreshInfo}
+          onChanged={(r) => {
+            setRefreshInfo(r);
+            if (r.last?.status === "done" && (r.last.added || r.last.updated)) void loadSnap(snap.table.id);
+          }}
+          onClose={() => setRefreshOpen(false)}
+        />
+      )}
       {syncOpen && snap && meta && (
         <SyncDialog
           tableId={snap.table.id}

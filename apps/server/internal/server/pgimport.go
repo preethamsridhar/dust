@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
 	"github.com/preethamsridhar/dust/apps/server/internal/pgexport"
@@ -17,52 +16,41 @@ import (
 
 // ImportPostgres runs query and makes a table of its rows, named name or "Postgres import".
 func (d *Ops) ImportPostgres(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
-	url := settings.PostgresURL()
-	if url == "" {
-		return core.Table{}, httpErr(400, "%s", NoPostgresMessage)
-	}
-	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+15*time.Second)
-	defer cancel()
-	res, err := pgexport.Query(ctx, url, query, MaxRows)
-	return d.tableFromQuery(res, err, name, "Postgres import")
+	return d.importFrom(ctx, settings, "postgres", query, name)
 }
 
 // ImportBigQuery runs a GoogleSQL query in the service account's project and makes a table of its
 // rows, named name or "BigQuery import".
 func (d *Ops) ImportBigQuery(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
-	c, err := settings.BigQuery()
-	if err != nil {
-		return core.Table{}, httpErr(400, "%s", err.Error())
-	}
-	if c == nil {
-		return core.Table{}, httpErr(400, "%s", NoGoogleKeyMessage)
-	}
-	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
-	defer cancel()
-	res, err := c.Query(ctx, "", query, MaxRows)
-	return d.tableFromQuery(res, err, name, "BigQuery import")
+	return d.importFrom(ctx, settings, "bigquery", query, name)
 }
 
-// ImportSnowflake runs a query as the Snowflake connection's user and makes a table of its rows, named name
-// or "Snowflake import".
+// ImportSnowflake runs a query as the Snowflake connection's user and makes a table of its rows,
+// named name or "Snowflake import".
 func (d *Ops) ImportSnowflake(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
-	c, err := settings.Snowflake()
+	return d.importFrom(ctx, settings, "snowflake", query, name)
+}
+
+// importFrom makes a table from a query in source and remembers the query, so the table can be
+// refreshed, matched on the first column whose values are all there and all different.
+func (d *Ops) importFrom(ctx context.Context, settings *Settings, source, query, name string) (core.Table, error) {
+	res, err := warehouseQuery(ctx, settings, source, query)
+	t, err := d.tableFromQuery(res, err, name, warehouseNames[source]+" import")
 	if err != nil {
-		return core.Table{}, httpErr(400, "%s", err.Error())
+		return t, err
 	}
-	if c == nil {
-		return core.Table{}, httpErr(400, "%s", NoSnowflakeMessage)
-	}
-	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
-	defer cancel()
-	res, err := c.Query(ctx, query, MaxRows)
-	return d.tableFromQuery(res, err, name, "Snowflake import")
+	ref := WarehouseRefresh{Source: source, Query: strings.TrimSpace(query), Key: guessKey(columnNames(res.Columns, res.Rows), res.Rows)}
+	return t, saveRefresh(d.Store, t.ID, ref)
 }
 
 // tableFromQuery makes the table, or says what went wrong: a query to fix is a 400, a warehouse
 // that failed a 502.
 func (d *Ops) tableFromQuery(res pgexport.QueryResult, err error, name, fallback string) (core.Table, error) {
 	if err != nil {
+		var he *HTTPError
+		if errors.As(err, &he) {
+			return core.Table{}, err
+		}
 		var bad pgexport.BadQuery
 		if errors.As(err, &bad) {
 			return core.Table{}, httpErr(400, "%s", err.Error())

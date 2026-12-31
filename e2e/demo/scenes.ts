@@ -875,6 +875,22 @@ const bigquery: Scene = {
     await click(page, back.getByRole("button", { name: "Import" }));
     await expect(page.getByText("Imported 4 rows from BigQuery.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "From BigQuery" })).toBeVisible();
+    await pause(page, 2000);
+
+    // A new lead lands upstream; Refresh runs the query again, now or on a schedule.
+    await api("POST", `/tables/${table.id}/rows`, { values: { "First name": "Margaret", "Last name": "Hamilton", Title: "VP Engineering" } });
+    await api("POST", `/tables/${table.id}/export/bigquery`, { dataset: "sales", table: "scored_leads" });
+    await caption(page, "The table remembers its query: Refresh adds new rows and updates changed ones, now or on a schedule");
+    await click(page, page.getByRole("button", { name: "Refresh", exact: true }));
+    const refresh = page.getByRole("dialog", { name: "Refresh from BigQuery" });
+    await pause(page, 1600);
+    await refresh.getByLabel("Schedule").selectOption("daily");
+    await pause(page, 800);
+    await click(page, refresh.getByRole("button", { name: "Refresh now" }));
+    await expect(refresh.getByRole("status")).toContainText("1 new");
+    await pause(page, 2200);
+    await click(page, refresh.getByRole("button", { name: "Done" }));
+    await expect(page.getByRole("gridcell", { name: "Margaret", exact: true })).toBeVisible();
     await pause(page, 2600);
   },
 };

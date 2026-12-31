@@ -38,7 +38,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | ✅ Recorded |
 | 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
 | 14 | [Export to and import from Postgres](#14-export-to-postgres) | ✅ Recorded |
-| 15 | [Export a table to BigQuery, again from a script, and import back](#15-export-to-bigquery) | ✅ Recorded |
+| 15 | [Export a table to BigQuery, again from a script, and import back and refresh](#15-export-to-bigquery) | ✅ Recorded |
 | 16 | [Export a table to Snowflake, signed in with a key pair, and import back](#16-export-to-snowflake) | ✅ Recorded |
 | 17 | [Script it from the command line](#17-the-command-line) | ✅ Recorded |
 | 18 | [Let an agent work in your tables over MCP](#18-agents-over-mcp) | ✅ Recorded |
@@ -179,9 +179,10 @@ the other way: a read-only SQL query on that Postgres becomes a new table.
 
 Copy a table into BigQuery with the Google service account Sheets already uses, then change it and export again
 from a script (`dust export-bq`): one MERGE updates the changed row and removes the deleted one. Then
-the other way: Import from a warehouse runs a read-only BigQuery query into a new table.
+the other way: Import from a warehouse runs a read-only BigQuery query into a new table. After a new lead lands
+upstream, the imported table's Refresh runs the query again (daily from now on) and adds it.
 
-<img alt="Send, Export to BigQuery to sales.scored_leads in the acme-analytics project; the stand-in BigQuery shows five rows keyed by dust_row_id; a terminal runs dust export-bq after a title changes and a row is deleted, and BigQuery then shows four rows with the new title; back in the app, Import from a warehouse with source BigQuery reads the four rows back into a new table" src="gifs/bigquery.gif" width="860">
+<img alt="Send, Export to BigQuery to sales.scored_leads in the acme-analytics project; the stand-in BigQuery shows five rows keyed by dust_row_id; a terminal runs dust export-bq after a title changes and a row is deleted, and BigQuery then shows four rows with the new title; back in the app, Import from a warehouse with source BigQuery reads the four rows back into a new table; after a new lead is exported, Refresh from BigQuery, set to every day, adds it as a fifth row" src="gifs/bigquery.gif" width="860">
 
 [Full-quality video](videos/bigquery.webm)
 

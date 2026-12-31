@@ -1173,6 +1173,7 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
     await expect(page.getByText(/Exported 1 row to .* 1 updated, 1 removed\./)).toBeVisible();
     expect((await rows()).map((r) => r.name)).toEqual(["Grace Hopper"]);
 
+    const originId = new URL(page.url()).hash.split("/").pop()!;
     // And back: a query in BigQuery becomes a new table; a write is refused before it runs.
     await page.getByRole("button", { name: "Import from a warehouse" }).click();
     const back = page.getByRole("dialog", { name: "Import from a warehouse" });
@@ -1188,6 +1189,29 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
     expect(Date.now() - importing, "import -> confirmed on screen").toBeLessThan(2500);
     await expect(page.getByRole("heading", { level: 1, name: "Back from BigQuery" })).toBeVisible();
     await expect(page.getByText("Grace Hopper")).toBeVisible();
+
+    // A new row upstream: Refresh runs the query again and adds it, matched on the row id.
+    const backUrl = page.url();
+    expect((await page.request.post(`/api/tables/${originId}/rows`, { data: { values: { Name: "Edsger Dijkstra", Company: "Structured Ltd" } } })).ok()).toBe(true);
+    await page.goto(`/#/t/${originId}`);
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to BigQuery" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(/Exported 2 rows to .*: 1 new/)).toBeVisible();
+    await page.goto(backUrl);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    const refresh = page.getByRole("dialog", { name: "Refresh from BigQuery" });
+    await expect(refresh.getByLabel("Query")).toHaveText(`SELECT * FROM \`${dataset}.leads\``);
+    await expect(refresh.getByLabel("Match rows on")).toHaveValue("dust_row_id");
+    await refresh.getByLabel("Schedule").selectOption("daily");
+    await refresh.getByRole("button", { name: "Save" }).click();
+    await expect(refresh.getByText("Refreshes daily: next in 24 hours.")).toBeVisible();
+    const refreshing = Date.now();
+    await refresh.getByRole("button", { name: "Refresh now" }).click();
+    // The export stamped dust_exported_at on every row, so the other row changed too.
+    await expect(refresh.getByRole("status")).toHaveText("1 new and 1 changed rows from BigQuery.");
+    await expect(page.getByRole("gridcell", { name: "Edsger Dijkstra" })).toBeVisible();
+    expect(Date.now() - refreshing, "refresh -> new row on screen").toBeLessThan(2500);
   } finally {
     await page.request.put("/api/settings", { data: { keys: { google: null } } });
   }

@@ -29,6 +29,8 @@ type appEnv struct {
 	signals   *SignalHub
 	// agentModel answers the in-app agent; set it before asking.
 	agentModel AgentModel
+	// refresher refreshes tables imported from a warehouse (Tick runs the due ones).
+	refresher *WarehouseRefresher
 
 	mu          sync.Mutex
 	hunterCalls []string
@@ -174,7 +176,9 @@ func newAppEnv(t *testing.T, token string, env map[string]string) *appEnv {
 		HTTPRetryBase: &retryBase,
 	})
 	e.scheduler = &Scheduler{Store: e.store, Runner: e.runner, Now: e.clock}
+	e.refresher = &WarehouseRefresher{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Now: e.clock}
 	app := NewApp(AppDeps{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Scheduler: e.scheduler, Token: token,
+		Refresher:      e.refresher,
 		MakeAgentModel: func(string) (AgentModel, error) { return e.agentModel, nil }})
 	e.caller = caller{t, app}
 	return e

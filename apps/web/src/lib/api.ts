@@ -8,6 +8,7 @@ import type { SheetExportResult, SheetsInfo } from "./sheets.ts";
 import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 import type { Audience } from "./audience.ts";
+import type { WarehouseRefresh } from "./refresh.ts";
 
 const TOKEN_KEY = "dust.token";
 
@@ -202,6 +203,14 @@ export const api = {
   sendFields: (id: string) => request<Partial<Record<LeadField, string>>>("GET", `/tables/${id}/send/fields`),
   crmSync: (id: string) => request<CrmSyncInfo | null>("GET", `/tables/${id}/crm-sync`),
   setCrmSync: (id: string, body: CrmSyncForm) => request<CrmSyncInfo>("PUT", `/tables/${id}/crm-sync`, body),
+  /** A warehouse import's query and schedule; null for a table that wasn't imported from a warehouse. */
+  warehouseRefresh: (id: string) =>
+    request<WarehouseRefresh>("GET", `/tables/${id}/refresh`).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+  setWarehouseRefresh: (id: string, body: { key?: string; every?: string }) => request<WarehouseRefresh>("PUT", `/tables/${id}/refresh`, body),
+  runWarehouseRefresh: (id: string) => request<WarehouseRefresh>("POST", `/tables/${id}/refresh/run`, {}),
   clearCrmSync: (id: string) => request<void>("DELETE", `/tables/${id}/crm-sync`),
   runCrmSync: (id: string) => request<CrmSyncInfo>("POST", `/tables/${id}/crm-sync/run`, { from: "dialog" }),
   lastSend: (id: string) => request<SendState | null>("GET", `/tables/${id}/send`),

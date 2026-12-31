@@ -110,8 +110,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Refresh warehouse imports**: a table imported from Postgres, BigQuery or Snowflake remembers its query and a key
+  column (guessed as the first whose values are all there and all different). **Refresh** in the table header runs
+  the query again: new rows are added, changed values updated and new result columns added; rows the query no longer
+  returns stay, and a blank never clears a cell. On demand, or hourly, daily or weekly
+  (`GET|PUT /api/tables/:id/refresh`, `POST /api/tables/:id/refresh/run`, `dust refresh <table>`, MCP tool
+  `refresh_import`, 31 tools).
+
 - **Ask Dust**, an agent inside the app: a chat panel (sidebar, *Ask Dust*) where Claude works through the same
-  30 tools as the MCP server, step by step, knowing which table is open. Steps that delete or merge, spend credits,
+  31 tools as the MCP server, step by step, knowing which table is open. Steps that delete or merge, spend credits,
   query a warehouse or reach outside Dust wait for Approve or Decline; a new message while one waits declines it.
   Each turn is at most 12 model steps, tool answers over 40,000 characters are cut, and long chats drop their
   oldest turns. `POST /api/agent`, streamed as server-sent events. The MCP server and the agent now share one
