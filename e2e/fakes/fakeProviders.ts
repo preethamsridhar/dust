@@ -175,6 +175,20 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
         ),
       });
     }
+    // Meta: one ad account with a customer-list audience (and a lookalike, which takes no uploads).
+    case "/graph.facebook.com/v25.0/me/adaccounts":
+      if (!req.headers.authorization?.startsWith("Bearer ")) return json(res, 401, { error: { message: "no token", code: 190 } });
+      return json(res, 200, { data: [{ id: "act_111", name: "Acme US" }] });
+    case "/graph.facebook.com/v25.0/act_111/customaudiences":
+      return json(res, 200, { data: [ { id: "901", name: "Q1 VPs", subtype: "CUSTOM" }, { id: "902", name: "Lookalike US", subtype: "LOOKALIKE" } ] });
+    case "/graph.facebook.com/v25.0/901/users": {
+      if (!req.headers.authorization?.startsWith("Bearer ")) return json(res, 401, { error: { message: "no token", code: 190 } });
+      const payload = JSON.parse((JSON.parse(body || "{}") as { payload?: string }).payload ?? "{}") as { data?: string[][] };
+      // Every email must arrive hashed: 64 hex characters, never an address.
+      const rows = payload.data ?? [];
+      if (rows.some((r) => !/^[0-9a-f]{64}$/.test(r[0]))) return json(res, 400, { error: { message: "Invalid parameter", code: 100 } });
+      return json(res, 200, { audience_id: "901", num_received: rows.length, num_invalid_entries: 0 });
+    }
     // HeyReach: one LinkedIn campaign and two LinkedIn accounts (one signed out); a globex profile is in it already.
     case "/api.heyreach.io/api/public/campaign/GetAll":
       if (!req.headers["x-api-key"]) return json(res, 401, {});

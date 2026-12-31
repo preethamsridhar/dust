@@ -118,7 +118,7 @@ export function SendDialog({
     try {
       const state = await api.send(tableId, { ...built.request, ...(rowIds ? { rowIds } : {}) });
       const n = state.leads;
-      onStarted(`Adding ${n === 1 ? "1 lead" : `${n.toLocaleString("en")} leads`} to ${state.toolName}'s ${state.campaignName || state.campaign} ${campaignWord(state.tool)}…`);
+      onStarted(`Adding ${n === 1 ? (state.tool === "meta" ? "1 person" : "1 lead") : `${n.toLocaleString("en")} ${state.tool === "meta" ? "people" : "leads"}`} to ${state.toolName}'s ${state.campaignName || state.campaign} ${campaignWord(state.tool)}…`);
       onClose();
     } catch (e) {
       fail(e);
@@ -153,7 +153,7 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, or connect Outreach, in Settings, then pick one of your campaigns here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key or a Meta access token, or connect Outreach, in Settings, then pick one of your campaigns or ad audiences here.</p>
       )}
       {tools && configured && (
         <>
@@ -171,11 +171,11 @@ export function SendDialog({
                 options={tools.filter((t) => t.configured).map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
-            <Field label={word === "sequence" ? "Sequence" : "Campaign"} hint={campaigns && campaigns.length === 0 ? `No ${word}s yet: create one in the tool first.` : undefined}>
+            <Field label={word === "sequence" ? "Sequence" : word === "audience" ? "Audience" : "Campaign"} hint={campaigns && campaigns.length === 0 ? `No ${word}s yet: create one in the tool first.` : undefined}>
               <Select
                 aria-label="Campaign"
                 value={form.campaign}
-                placeholder={campaignsFailed ? `Couldn't load ${word}s` : campaigns ? `Pick a ${word}` : "Loading…"}
+                placeholder={campaignsFailed ? `Couldn't load ${word}s` : campaigns ? `Pick ${word === "audience" ? "an" : "a"} ${word}` : "Loading…"}
                 onChange={(v) => set({ campaign: v, campaignName: campaigns?.find((c) => c.id === v)?.name ?? "" })}
                 options={(campaigns ?? []).map((c) => ({ value: c.id, label: c.status ? `${c.name} (${c.status})` : c.name }))}
               />
@@ -206,6 +206,13 @@ export function SendDialog({
               </Field>
             ))}
           </div>
+          {form.tool === "meta" ? (
+            <p className="mt-2 text-xs text-stone-500">
+              Meta matches people by email, first and last name, each hashed with SHA-256 before it leaves Dust. The audience takes up to 24 hours to update, and
+              Meta only says roughly how many rows it couldn't use.
+            </p>
+          ) : (
+          <>
           <h3 className="mt-2 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Custom variables</h3>
           <p className="mb-2 text-xs text-stone-500">
             {form.tool === "apollo"
@@ -240,6 +247,8 @@ export function SendDialog({
             <Button size="sm" onClick={() => set({ custom: [...form.custom, { name: "", column: "" }] })}>
               Add variable
             </Button>
+          )}
+          </>
           )}
         </>
       )}

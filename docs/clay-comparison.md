@@ -61,7 +61,7 @@ on **30 December 2026**.
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Clay Sequencer** | Cold email sequences, inbox and domain buying, AI copy, reply routing | Flex (1,000 leads) and up | ⛔ Dust stops at clean data. Export to your sending tool |
-| **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | ❌ |
+| **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | 🟡 Send rows to a Meta (Facebook and Instagram) customer-list audience, hashed with SHA-256, with a system-user token. No LinkedIn or Google Ads yet |
 | **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 Send → Add to a campaign pushes rows to Smartlead, Instantly, Lemlist, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign (matched by profile URL) or an Outreach sequence (connected by signing in, sent from a mailbox you pick), matched by email, with AI-written copy as custom variables. The other tools take a CSV export or an HTTP column |
 
 ## Platform

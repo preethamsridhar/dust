@@ -79,6 +79,16 @@ describe("Add rows to a campaign", () => {
     ]);
   });
 
+  it("Meta: an ad audience, matched by email, with no sender and no variables", async () => {
+    const meta = { tool: "meta" as const, campaign: "901" };
+    const { value, ms } = await fastest(() => [buildSendRequest(form(meta)), [campaignWord("meta"), senderWord("meta")]]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: true, request: { tool: "meta", campaign: "901", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {} } },
+      ["audience", null],
+    ]);
+  });
+
   it("Apollo: a sequence sent from a mailbox, and no custom variables sent", async () => {
     const ap = { tool: "apollo" as const, campaign: "seq_a1", from: "ea_1" };
     const { value, ms } = await fastest(() => [

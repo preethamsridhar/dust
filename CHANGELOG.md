@@ -114,6 +114,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Meta ad audiences.** Send -> Add to a campaign -> Meta adds a table's people to a customer-list Custom Audience in
+  any ad account your system-user token reaches, matched by email, first and last name, normalized and hashed with
+  SHA-256 before they leave Dust, up to 10,000 per request in one upload session. Clear messages for unaccepted
+  Custom Audience terms and rejected tokens; also in the CLI (`dust send --tool meta`) and MCP.
 - **Per-table sharing.** A table can be kept to the people its owner picks, each as viewer or editor (capped at
   their role in the Dust); admins always see every table. To anyone else it doesn't exist: it's left out of the table
   list and signals, and every `/api/tables/{id}` route answers 404, including events, exports, lookups into it and

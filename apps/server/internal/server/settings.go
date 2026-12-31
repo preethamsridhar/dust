@@ -270,6 +270,7 @@ func (s *Settings) describeSending() []map[string]any {
 		"heyreach":  "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
 		"apollo":    "Add rows to an Apollo sequence, sent from one of your mailboxes.",
 		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
+		"meta":      "Add rows to a Meta (Facebook and Instagram) customer-list audience, matched by hashed email and name. Use a system user's access token with ads_management.",
 	}
 	out := []map[string]any{}
 	for _, t := range sending.Tools {

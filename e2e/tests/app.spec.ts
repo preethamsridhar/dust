@@ -1485,6 +1485,29 @@ test("add a table's rows to a HeyReach LinkedIn campaign, matched by profile URL
   }
 });
 
+test("add a table's people to a Meta ad audience, as hashed emails and names", async ({ page }) => {
+  // Meta here is the providers stand-in (fakes/fakeProviders.ts), which refuses anything not hashed; fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { meta: "e2e-meta-token" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Ad audience", "First name,Last name,Email\nAda,Lovelace,ada@acme.example\nGrace,Hopper,grace@globex.example\nNobody,,\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("meta");
+    // Only the customer list is offered: a lookalike takes no uploads.
+    await expect(dialog.getByLabel("Campaign").locator("option")).toHaveText(["Pick an audience", "Q1 VPs (Acme US)"]);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (Acme US)" });
+    await expect(dialog).toContainText("each hashed with SHA-256 before it leaves Dust");
+    await expect(dialog.getByRole("button", { name: "Add variable" })).toHaveCount(0);
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(page.getByText("Added 2 people to Meta's Q1 VPs (Acme US) audience (it takes up to 24 hours to update). 1 row without an email was left out.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { meta: null } } });
+  }
+});
+
 test("add a table's rows to an Apollo sequence with the Apollo key Find people uses", async ({ page }) => {
   // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);

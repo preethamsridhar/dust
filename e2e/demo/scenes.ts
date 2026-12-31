@@ -1038,6 +1038,19 @@ const send: Scene = {
     await expect(page.getByText(/Added 3 leads to HeyReach's LinkedIn VPs campaign\./)).toBeVisible();
     await pause(page, 2600);
 
+    // And to ads: a Meta customer-list audience, matched by hashed email and name.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Or a Meta ad audience, hashed before it leaves Dust");
+    await dialog.getByLabel("Sending tool").selectOption("meta");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (Acme US)" });
+    await moveTo(page, dialog.getByText("each hashed with SHA-256 before it leaves Dust"));
+    await pause(page, 1800);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added 4 people to Meta's Q1 VPs \(Acme US\) audience/)).toBeVisible();
+    await pause(page, 2600);
+
     // And an Apollo sequence, with the same Apollo key that finds people.
     await click(page, page.getByRole("button", { name: "Send" }));
     await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));

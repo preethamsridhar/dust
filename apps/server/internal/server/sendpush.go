@@ -178,6 +178,9 @@ func (p *SendPusher) key(ctx context.Context, tool string) (string, error) {
 	}
 	k := p.Settings.SendingKey(tool)
 	if k == "" {
+		if tool == "meta" {
+			return "", httpErr(400, "Add a Meta access token in Settings first.")
+		}
 		name := sending.Name(tool)
 		article := "a"
 		if strings.ContainsRune("AEIOU", rune(name[0])) {
@@ -194,7 +197,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo or outreach)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach or meta)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -708,12 +711,18 @@ func SendSummary(s SendState) string {
 			out += fmt.Sprintf(" %s were added before it stopped.", plural(s.Added, "lead", "leads"))
 		}
 	default:
-		out = fmt.Sprintf("Added %s to %s's %s %s.", plural(s.Added, "lead", "leads"), s.ToolName, campaign, kind)
+		if s.Tool == "meta" {
+			out = fmt.Sprintf("Added %s to %s's %s %s (it takes up to 24 hours to update).", plural(s.Added, "person", "people"), s.ToolName, campaign, kind)
+		} else {
+			out = fmt.Sprintf("Added %s to %s's %s %s.", plural(s.Added, "lead", "leads"), s.ToolName, campaign, kind)
+		}
 	}
 	if s.Already > 0 {
 		out += fmt.Sprintf(" %s already in a %s and left alone.", plural(s.Already, "was", "were"), kind)
 	}
-	if s.Refused > 0 && sending.KeyField(s.Tool) == "linkedin" {
+	if s.Refused > 0 && s.Tool == "meta" {
+		out += fmt.Sprintf(" About %d couldn't be used by Meta.", s.Refused)
+	} else if s.Refused > 0 && sending.KeyField(s.Tool) == "linkedin" {
 		out += fmt.Sprintf(" %s refused by %s.", plural(s.Refused, "was", "were"), s.ToolName)
 	} else if s.Refused > 0 {
 		out += fmt.Sprintf(" %s refused (an invalid email, or on a block or unsubscribe list).", plural(s.Refused, "was", "were"))
