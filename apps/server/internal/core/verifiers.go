@@ -132,8 +132,9 @@ func (bouncerProvider) Info() ProviderInfo {
 
 // bouncerStatus is Bouncer's answer in the words the other verifiers use, with how sure it is.
 func bouncerStatus(b *JNode) (string, float64) {
-	// Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable.
-	if tox := jfloat(b.Get("toxicity")); tox != nil && *tox >= 4 {
+	// Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable. An address that
+	// doesn't exist stays invalid, the more useful answer.
+	if tox := jfloat(b.Get("toxicity")); tox != nil && *tox >= 4 && !strings.EqualFold(jstr(b.Get("status")), "undeliverable") {
 		return "do_not_contact", 90
 	}
 	yes := func(keys ...string) bool { return strings.EqualFold(jstr(jget(b, keys...)), "yes") }

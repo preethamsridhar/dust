@@ -17,8 +17,9 @@ interface BouncerReply {
 
 /** Bouncer's answer in the words the other verifiers use, with how sure it is; null for unknown. */
 function statusOf(b: BouncerReply): { status: string; confidence: number } | null {
-  // Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable.
-  if (typeof b.toxicity === "number" && b.toxicity >= 4) return { status: "do_not_contact", confidence: 90 };
+  // Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable. An address that
+  // doesn't exist stays invalid, the more useful answer.
+  if (typeof b.toxicity === "number" && b.toxicity >= 4 && b.status?.toLowerCase() !== "undeliverable") return { status: "do_not_contact", confidence: 90 };
   const yes = (v?: string) => v?.toLowerCase() === "yes";
   switch ((b.status ?? "").toLowerCase()) {
     case "deliverable":

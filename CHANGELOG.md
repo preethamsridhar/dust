@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Bouncer: an address that doesn't exist now shows as invalid even when Bouncer also rates it toxic, instead of do_not_contact.
 - A BigQuery import test could fail on a busy machine; it now times the fastest of three queries.
 - **Tech-stack detection is 4x faster.** A homepage is now read once for every fingerprint instead of once per
   technology: a 1 MB page takes about 2 ms instead of 9.

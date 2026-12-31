@@ -36,6 +36,7 @@ describe("bouncer", () => {
     expect(await run(answer("risky", "low_deliverability", "yes"))).toEqual({ fields: { status: "accept_all" }, confidence: 45, credits: 1 });
     expect(await run(answer("risky", "low_quality", "no", "yes"))).toEqual({ fields: { status: "disposable" }, confidence: 90, credits: 1 });
     expect(await run(answer("deliverable", "accepted_email", "no", "no", 4))).toEqual({ fields: { status: "do_not_contact" }, confidence: 90, credits: 1 });
+    expect(await run(answer("undeliverable", "rejected_email", "no", "no", 5))).toEqual({ fields: { status: "invalid" }, confidence: 95, credits: 1 });
     expect(await run({ email: "x@acme.example", status: "unknown", reason: "timeout" })).toEqual({ fields: {}, credits: 0 });
     await expect(PROVIDERS.bouncer!.run("verify_email", { email: "x@acme.example" }, fake({ status: "402", error: "Payment Required", message: "0 credits left" }, 402).ctx)).rejects.toThrow("out of credits");
   });

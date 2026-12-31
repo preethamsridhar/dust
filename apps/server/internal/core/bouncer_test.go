@@ -34,6 +34,8 @@ func TestBouncer(t *testing.T) {
 			{ans("risky", "low_deliverability", "no", "no", 0), "risky", 50},
 			// Bouncer's guidance: don't send to toxicity 4 or 5, however deliverable.
 			{ans("deliverable", "accepted_email", "no", "no", 5), "do_not_contact", 90},
+			// An address that doesn't exist is invalid, toxic or not: that's the more useful answer.
+			{ans("undeliverable", "rejected_email", "no", "no", 5), "invalid", 95},
 		} {
 			f := newFake(bk, map[string][]reply{verify: ok(c.body)})
 			equal(t, mustRun(t, f, "bouncer", "verify_email", email), result(map[string]string{"status": c.want}, fp(c.confidence), 1))
