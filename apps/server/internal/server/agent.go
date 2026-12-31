@@ -90,6 +90,14 @@ type agentChat struct {
 	pending *agentPending
 	busy    bool
 	used    time.Time
+	// unattended is set for a scheduled task's run: no one is there to say yes, so a step that
+	// would wait runs only if the task allows it, and is refused otherwise.
+	unattended *unattendedRun
+}
+
+type unattendedRun struct {
+	allowed  map[string]bool
+	maxSteps int
 }
 
 type agentPending struct {
@@ -200,11 +208,18 @@ func (ag *agent) turn(ctx context.Context, c *agentChat, model AgentModel, text,
 	}
 	ag.addUser(c, AgentMessage{Role: "user", Text: text, Results: results})
 	for step := 0; ; step++ {
-		if step == MaxAgentSteps {
+		system := agentSystem
+		if u := c.unattended; u != nil {
+			if step == u.maxSteps {
+				emit(map[string]any{"type": "error", "error": fmt.Sprintf("Stopped after %d steps.", u.maxSteps)})
+				return
+			}
+			system += taskSystem
+		} else if step == MaxAgentSteps {
 			emit(map[string]any{"type": "error", "error": fmt.Sprintf("Stopped after %d steps: say \"go on\" to let it continue.", MaxAgentSteps)})
 			return
 		}
-		reply, err := model.Step(ctx, AgentRequest{Model: ag.settings.AIModel(), System: agentSystem, Tools: ag.tools, Messages: trimHistory(c.messages)})
+		reply, err := model.Step(ctx, AgentRequest{Model: ag.settings.AIModel(), System: system, Tools: ag.tools, Messages: trimHistory(c.messages)})
 		if err != nil {
 			emit(map[string]any{"type": "error", "error": err.Error()})
 			return
@@ -222,6 +237,10 @@ func (ag *agent) turn(ctx context.Context, c *agentChat, model AgentModel, text,
 			if ag.waits(c, reply.Calls[i:], results, emit) {
 				return
 			}
+			if r, refused := ag.refuse(c, call, emit); refused {
+				results = append(results, r)
+				continue
+			}
 			results = append(results, ag.run(ctx, call, emit))
 		}
 		ag.addUser(c, AgentMessage{Role: "user", Results: results})
@@ -231,7 +250,7 @@ func (ag *agent) turn(ctx context.Context, c *agentChat, model AgentModel, text,
 // waits is whether the first of calls needs the user's yes; if so it is kept, and the user asked.
 func (ag *agent) waits(c *agentChat, calls []ToolCall, results []ToolResult, emit emitter) bool {
 	d := ag.byName[calls[0].Name]
-	if d == nil || !needsApproval(d) {
+	if d == nil || !needsApproval(d) || c.unattended != nil {
 		return false
 	}
 	c.pending = &agentPending{calls: calls, results: results}
@@ -418,4 +437,23 @@ func modelPerKey(make func(string) (AgentModel, error)) func(string) (AgentModel
 		}
 		return m, err
 	}
+}
+
+// taskSystem is added to the instructions when a scheduled task runs.
+const taskSystem = `
+
+This is a scheduled task: no one is watching, and no one can answer a question or approve a step.
+Do what the task asks with the tools, then end with a short report of what you did and found. A
+step the task isn't allowed to take is refused: say what you would have done, and go on with the
+rest.`
+
+// refuse is whether an unattended run may not take this step, and the answer the model gets.
+func (ag *agent) refuse(c *agentChat, call ToolCall, emit emitter) (ToolResult, bool) {
+	d := ag.byName[call.Name]
+	if c.unattended == nil || d == nil || !needsApproval(d) || c.unattended.allowed[d.Name] {
+		return ToolResult{}, false
+	}
+	why := "This scheduled task isn't allowed to " + strings.ToLower(d.Title[:1]) + d.Title[1:] + ": allow it in the task, or ask in Ask Dust."
+	emit(map[string]any{"type": "tool", "id": call.ID, "name": d.Name, "title": d.Title, "input": rawInput(call.Input), "status": "refused", "error": why})
+	return ToolResult{ID: call.ID, IsError: true, Content: why}, true
 }

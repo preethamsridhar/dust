@@ -131,6 +131,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Scheduled tasks: Ask Dust carries out an instruction on its own every hour, day, weekday or week. Steps that
+  would wait for a yes are refused unless the task allows them; every run is logged with its steps and report.
+  Admin-only, at `/api/agent-tasks`.
 - Companies House as a free source: a **UK company record** enrichment (company number, registered name, status, incorporation date, SIC codes, registered address, directors) from a company name or number. A name must match the register exactly, never a near match. Key: Settings or `COMPANIES_HOUSE_API_KEY`.
 - The column dialog guesses a "Company" (or "Organisation", "Account") column for a company name, and a "CRN" or "Registration number" column for a company number.
 - Lookalike companies: **Similar to** in Find (and `dust find --similar-to`, MCP `similar_to`) finds companies like the ones you name through Ocean.io, by country and headcount, at 0.2 Ocean.io credits per company. Its key goes under Settings → Find (search only) or `OCEAN_API_KEY`.

@@ -10,6 +10,7 @@ import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 import type { Audience } from "./audience.ts";
 import type { WarehouseRefresh } from "./refresh.ts";
+import type { AgentTask, TaskBody, TaskList, TaskRun } from "./tasks.ts";
 import type { Automation, AutomationBody, AutomationRun, TableFlow } from "./automations.ts";
 
 const TOKEN_KEY = "dust.token";
@@ -263,6 +264,12 @@ export const api = {
     request<Automation>("PATCH", `/tables/${id}/automations/${automationId}`, body),
   deleteAutomation: (id: string, automationId: string) => request<void>("DELETE", `/tables/${id}/automations/${automationId}`),
   automationLog: (id: string, automationId: string) => request<AutomationRun[]>("GET", `/tables/${id}/automations/${automationId}/log`),
+  agentTasks: () => request<TaskList>("GET", "/agent-tasks"),
+  createAgentTask: (body: TaskBody) => request<AgentTask>("POST", "/agent-tasks", body),
+  updateAgentTask: (id: string, body: TaskBody) => request<AgentTask>("PUT", `/agent-tasks/${id}`, body),
+  deleteAgentTask: (id: string) => request<void>("DELETE", `/agent-tasks/${id}`),
+  runAgentTask: (id: string) => request<{ running: boolean }>("POST", `/agent-tasks/${id}/run`, {}),
+  agentTaskRuns: (id: string) => request<{ runs: TaskRun[] }>("GET", `/agent-tasks/${id}/runs`),
   lastSend: (id: string) => request<SendState | null>("GET", `/tables/${id}/send`),
   send: (id: string, body: SendRequest) => request<SendState>("POST", `/tables/${id}/send`, body),
   find: (body: FindRequest) => request<FindCounts & { table: Table | null }>("POST", "/tables/find", body),

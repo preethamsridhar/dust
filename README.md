@@ -744,6 +744,21 @@ chats live in the server's memory (a restart ends them). API: `POST /api/agent {
 <p align="center"><img alt="Ask Dust opens beside the table; asked to merge the duplicate emails it finds one, asks for approval, and after Approve the table loses the duplicate row" src="demos/gifs/ask.gif" width="860"></p>
 <p align="center"><sub>Recorded with Playwright against stand-ins, with fictional people. <a href="demos/videos/ask.webm">Full-quality video</a> · <a href="demos/README.md">every demo</a></sub></p>
 
+#### Scheduled tasks: Ask Dust on its own
+
+Admins can set Ask Dust to work on a schedule: the clock button in its header opens **Scheduled tasks**. Say what
+to do in plain words (*"merge duplicate emails in Inbound and tell me what you found"*) and when: every hour, day,
+weekday or week, at a time in the server's time zone. Each run uses the same tools as the chat and ends with a
+short report; the last 20 runs are kept, step by step.
+
+No one is there to approve a step, so steps that would wait for a yes (deleting or merging, spending credits,
+sending, reaching outside Dust) are refused unless the task allows them by name. A refused step doesn't stop the
+run: the agent reports what it would have done. **Run now** runs a task outside its schedule. Tasks run with
+access to every table, so only admins see them. The API is `/api/agent-tasks`.
+
+<p align="center"><img alt="The Scheduled tasks dialog: a task refused a merge it wasn't allowed, then merged once allowed" src="demos/gifs/scheduled-tasks.gif" width="860"></p>
+<p align="center"><sub><a href="demos/videos/scheduled-tasks.webm">Full-quality video</a></sub></p>
+
 ### Let Claude and coding agents work in your tables (MCP)
 
 Dust is an MCP server too, at `/mcp` on the same port. Connect Claude Code, Claude Desktop, Cursor or any
@@ -959,6 +974,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Import from Snowflake: a read-only query becomes a new table
 - [x] Refresh warehouse imports, on demand or hourly, daily or weekly
 - [x] Ask Dust: an in-app agent that works through Dust's tools and asks before anything that deletes, spends or leaves Dust
+- [x] Scheduled tasks: Ask Dust runs an instruction every hour, day, weekday or week, with only the steps you allow
 - [x] Team accounts: sign-in with viewer, editor and admin roles
 - [x] Single sign-on (OIDC) for team accounts
 - [x] SCIM provisioning for team accounts

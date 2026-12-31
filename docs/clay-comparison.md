@@ -30,7 +30,7 @@ on **30 December 2026**.
 | **Use AI** | Offline AI tasks (categorise, write copy) | All | ✅ The AI column with web search off, with ready-made presets: summarise, categorise, personalised opener, fit score, seniority, extract from text |
 | **AI formulas** | Describe a formula in words and get it written | All | ✅ The formula helper: describe it, see it explained and tried on the first rows, then save it. Also from the CLI and MCP |
 | **Account Agents** (beta) | Agents that keep researching every account in a segment, with memory, writing back to the CRM after approval | Launch+ | ✅ An AI column that remembers its last answer and reports what changed, with new answers waiting for approval before they reach the table or a CRM push; run it on an audience with a schedule and CRM sync |
-| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | 🟡 *Ask Dust*: an agent in the app that works through all 34 of Dust's tools on request, asking before anything that deletes, spends or leaves Dust. Not long-running: no inbound SDR agent that works on its own |
+| **Clay's global agent**, **Inbound SDR agent** | Long-running GTM agents | Not stated | ✅ *Ask Dust* works through all 34 of Dust's tools on request, asking before anything that deletes, spends or leaves Dust; *Scheduled tasks* run it on its own every hour, day, weekday or week, with only the steps you allow and a logged report per run. No ready-made inbound SDR persona: you write the instruction |
 
 ## Orchestration and automation
 

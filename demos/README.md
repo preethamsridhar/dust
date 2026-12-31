@@ -68,6 +68,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 42 | [Attio as a CRM: push, write back, import](#42-attio) | ✅ Recorded |
 | 43 | [Lookalike companies with Ocean.io](#43-lookalike-companies-with-oceanio) | ✅ Recorded |
 | 44 | [UK company records from Companies House](#44-companies-house) | ✅ Recorded |
+| 45 | [Scheduled tasks: Ask Dust on a schedule](#45-scheduled-tasks) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -500,3 +501,14 @@ directors then go in a column each.
 <img alt="A UK accounts table: Company number 07654321 for Acme Widgets Limited and no result for Acme Holdings; then Status Active, SIC codes 62012, 62020 and Directors Ada Augusta Lovelace; Grace O'Neil-Smith columns" src="gifs/companies-house.gif" width="860">
 
 [Full-quality video](videos/companies-house.webm)
+
+## 45. Scheduled tasks
+
+From Ask Dust, *Scheduled tasks* sets Ask Dust to work on its own: a task named *Dedupe Inbound* is told to merge
+duplicate emails in Inbound every weekday at 07:30. Run now, it finds the duplicate but isn't allowed to merge,
+so the step is refused and the run reports it. Ticking *Merge duplicate rows* in the task lets the next run merge
+them, with no one there to approve.
+
+<img alt="The Scheduled tasks dialog: a new task Dedupe Inbound, every weekday at 07:30; its first run shows Merge duplicate rows as not allowed, and after allowing it the next run reports Merged: 1 row removed" src="gifs/scheduled-tasks.gif" width="860">
+
+[Full-quality video](videos/scheduled-tasks.webm)

@@ -7,6 +7,7 @@ import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
 import { AutomationsDialog } from "./components/AutomationsDialog.tsx";
+import { TasksDialog } from "./components/TasksDialog.tsx";
 import { BudgetDialog } from "./components/BudgetDialog.tsx";
 import { PromptHistoryDialog } from "./components/PromptHistoryDialog.tsx";
 import { restoreToast } from "./lib/prompts.ts";
@@ -85,6 +86,7 @@ export function App() {
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
   const [sfOpen, setSfOpen] = useState(false);
@@ -811,7 +813,17 @@ export function App() {
           tableId={currentId}
           tableNames={Object.fromEntries(tables.map((t) => [t.id, t.name]))}
           onClose={() => setAgentOpen(false)}
+          onOpenTasks={canAdmin(role) ? () => setTasksOpen(true) : undefined}
           onChanged={() => {
+            void loadTables();
+            if (currentId) void loadSnap(currentId);
+          }}
+        />
+      )}
+      {tasksOpen && (
+        <TasksDialog
+          onClose={() => setTasksOpen(false)}
+          onRan={() => {
             void loadTables();
             if (currentId) void loadSnap(currentId);
           }}

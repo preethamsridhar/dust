@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type AgentAsk, type AgentState, applyAgentEvent, askAgent, changesTables, emptyAgent, userAnswers, userSays } from "../lib/agent.ts";
-import { Check, CircleAlert, Loader2, Send, Sparkles, Square, X } from "./icons.tsx";
+import { Check, CircleAlert, Clock, Loader2, Send, Sparkles, Square, X } from "./icons.tsx";
 import { Button, cx } from "./ui.tsx";
 
 const EXAMPLES = ["What tables do I have?", "Find duplicate emails in this table", "Add a column with each company's domain"];
@@ -15,12 +15,15 @@ export function AgentPanel({
   hidden,
   onClose,
   onChanged,
+  onOpenTasks,
 }: {
   tableId: string | null;
   tableNames: Record<string, string>;
   hidden: boolean;
   onClose: () => void;
   onChanged: () => void;
+  /** Opens Scheduled tasks; only for admins, since tasks run with access to every table. */
+  onOpenTasks?: () => void;
 }) {
   const [state, setState] = useState<AgentState>(emptyAgent);
   const [draft, setDraft] = useState("");
@@ -74,6 +77,11 @@ export function AgentPanel({
       <header className="flex items-center gap-2 border-b border-stone-200 px-4 py-2.5">
         <Sparkles size={15} className="text-accent" />
         <h2 className="text-sm font-semibold">Ask Dust</h2>
+        {onOpenTasks && (
+          <button onClick={onOpenTasks} aria-label="Scheduled tasks" title="Scheduled tasks: Ask Dust on a schedule" className="grid h-7 w-7 place-items-center rounded-md text-stone-500 hover:bg-stone-100">
+            <Clock size={14} />
+          </button>
+        )}
         {state.items.length > 0 && !state.busy && (
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setState(emptyAgent)}>
             New chat

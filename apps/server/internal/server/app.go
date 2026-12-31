@@ -57,6 +57,8 @@ type AppDeps struct {
 	// Refresher refreshes warehouse imports; nil makes one that only refreshes when asked (main passes
 	// its own, started, so schedules run).
 	Refresher *WarehouseRefresher
+	// AgentTasks runs scheduled agent tasks; nil makes one, started.
+	AgentTasks *AgentTasks
 	// MakeAgentModel builds the in-app agent's model from the Anthropic key; nil uses Claude.
 	MakeAgentModel func(apiKey string) (AgentModel, error)
 	// Mount adds more routes, outside or under /api.
@@ -217,6 +219,11 @@ func NewApp(d AppDeps) http.Handler {
 		d.MakeAgentModel = modelPerKey(func(key string) (AgentModel, error) { return NewClaudeAgent(key) })
 	}
 	a.agent = newAgent(a.ops, d.Settings, d.MakeAgentModel)
+	if a.AgentTasks == nil {
+		a.AgentTasks = &AgentTasks{Store: d.Store, Settings: d.Settings, Now: d.Now}
+		a.AgentTasks.Start()
+	}
+	a.AgentTasks.agent = a.agent
 	mux := http.NewServeMux()
 	api := func(pattern string, h Handler) {
 		method, path, _ := strings.Cut(pattern, " ")
@@ -791,6 +798,7 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/import/snowflake", a.importQuery(a.ops.ImportSnowflake))
 	api("POST /tables/import/databricks", a.importQuery(a.ops.ImportDatabricks))
 	api("POST /agent", a.serveAgent)
+	a.mountAgentTasks(api)
 	a.refreshRoutes(api)
 	api("GET /tables/{id}/sheets", a.sheetsInfo)
 	api("POST /tables/{id}/sheets/export", a.exportSheet)

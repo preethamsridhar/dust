@@ -884,6 +884,49 @@ const ask: Scene = {
   },
 };
 
+const scheduledTasks: Scene = {
+  name: "scheduled-tasks",
+  async play(page) {
+    const table = await importTable("Inbound", [
+      ["Name", "Email", "Company"],
+      ["Ada Lovelace", "ada@acme.example", "Acme"],
+      ["Grace Hopper", "grace@globex.example", "Globex"],
+      ["Ada L.", "ada@acme.example", "Acme"],
+      ["Alan Turing", "alan@initech.example", "Initech"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Inbound" })).toBeVisible();
+    await caption(page, "Scheduled tasks: Ask Dust works on its own, on a schedule");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Ask Dust" }));
+    await click(page, page.getByRole("complementary", { name: "Ask Dust" }).getByRole("button", { name: "Scheduled tasks" }));
+    const dialog = page.getByRole("dialog", { name: "Scheduled tasks" });
+    await click(page, dialog.getByRole("button", { name: "New task" }));
+    const form = dialog.getByRole("group", { name: "New task" });
+    await type(page, form.getByLabel("Task name"), "Dedupe Inbound");
+    await type(page, form.getByLabel("What should Ask Dust do?"), 'Merge duplicate emails in "Inbound".');
+    await form.getByLabel("Repeat").selectOption("weekday");
+    await form.getByLabel("Time").fill("07:30");
+    await caption(page, "No one is there to approve a step, so you choose what it may do on its own");
+    await pause(page, 2400);
+    await click(page, form.getByRole("button", { name: "Create task" }));
+    const task = dialog.getByRole("group", { name: "Task: Dedupe Inbound" });
+    await click(page, task.getByRole("button", { name: "Run now" }));
+    await expect(task).toContainText("isn't allowed to merge them");
+    await click(page, task.getByRole("button", { name: /Last run/ }));
+    await caption(page, "A step it isn't allowed is refused, and the run reports what it would have done");
+    await pause(page, 3000);
+    await click(page, task.getByRole("button", { name: "Edit Dedupe Inbound" }));
+    const edit = dialog.getByRole("group", { name: "Edit task" });
+    await click(page, edit.getByLabel("Merge duplicate rows"));
+    await click(page, edit.getByRole("button", { name: "Save task" }));
+    await click(page, task.getByRole("button", { name: "Run now" }));
+    await expect(task).toContainText(/Merged: 1 row removed/);
+    await caption(page, "Allowed, it merges them: every weekday at 07:30 from now on");
+    await pause(page, 3000);
+  },
+};
+
 const leadScores: Scene = {
   name: "lead-scores",
   async play(page) {
@@ -2186,6 +2229,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
 
 

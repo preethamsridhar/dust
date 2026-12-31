@@ -241,6 +241,27 @@ CREATE TABLE IF NOT EXISTS automation_rows (
   PRIMARY KEY (automation_id, row_id)
 );
 CREATE INDEX IF NOT EXISTS automation_rows_by_row ON automation_rows(row_id);
+CREATE TABLE IF NOT EXISTS agent_tasks (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  instruction TEXT NOT NULL,
+  schedule TEXT NOT NULL,
+  allowed TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  next_run_at INTEGER NOT NULL DEFAULT 0,
+  last_run_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS agent_task_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  log TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_task_runs_by_task ON agent_task_runs(task_id, id);
 CREATE TABLE IF NOT EXISTS automation_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,

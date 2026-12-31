@@ -2026,6 +2026,54 @@ test("Ask Dust works through Dust's tools and asks before merging; a declined st
   }
 });
 
+test("a scheduled task runs Ask Dust on its own: a step it isn't allowed is refused, and allowed it runs", async ({ page }) => {
+  await importCsv(page, "Inbound", "Name,Email\nAda,ada@acme.example\nAda L,ada@acme.example\nGrace,grace@globex.example");
+  expect((await page.request.put("/api/settings", { data: { keys: { anthropic: "sk-ant-e2e" } } })).ok()).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Ask Dust" }).click();
+    await page.getByRole("complementary", { name: "Ask Dust" }).getByRole("button", { name: "Scheduled tasks" }).click();
+    const dialog = page.getByRole("dialog", { name: "Scheduled tasks" });
+    await dialog.getByRole("button", { name: "New task" }).click();
+    const form = dialog.getByRole("group", { name: "New task" });
+    await form.getByLabel("Task name").fill("Dedupe Inbound");
+    await form.getByLabel("What should Ask Dust do?").fill('Merge duplicate emails in "Inbound".');
+    await form.getByLabel("Repeat").selectOption("day");
+    await form.getByLabel("Time").fill("07:30");
+    await expect(form.getByLabel("Merge duplicate rows")).not.toBeChecked();
+    await form.getByRole("button", { name: "Create task" }).click();
+    const task = dialog.getByRole("group", { name: "Task: Dedupe Inbound" });
+    await expect(task).toContainText(/Every day at 07:30 · next in \d+ (min|h)/);
+
+    // Run now: merging needs a yes, which no one is there to give, so it is refused and reported.
+    let started = Date.now();
+    await task.getByRole("button", { name: "Run now" }).click();
+    await expect(task).toContainText("Inbound has duplicate emails, but this task isn't allowed to merge them");
+    expect(Date.now() - started, "run now -> its report on screen").toBeLessThan(3000);
+    await task.getByRole("button", { name: /Last run/ }).click();
+    await expect(task.getByRole("list", { name: "Run steps" })).toContainText("not allowed");
+    await expect(task.getByRole("list", { name: "Run steps" })).toContainText("Merge duplicate rows");
+    await expect(page.getByRole("row")).toHaveCount(4);
+
+    // Allowed, the same task merges them.
+    await task.getByRole("button", { name: "Edit Dedupe Inbound" }).click();
+    const edit = dialog.getByRole("group", { name: "Edit task" });
+    await edit.getByLabel("Merge duplicate rows").check();
+    await edit.getByRole("button", { name: "Save task" }).click();
+    started = Date.now();
+    await task.getByRole("button", { name: "Run now" }).click();
+    await expect(task).toContainText(/Merged: 1 row removed/);
+    expect(Date.now() - started, "run now -> merged report on screen").toBeLessThan(3000);
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(page.getByRole("row")).toHaveCount(3);
+
+    await page.getByRole("complementary", { name: "Ask Dust" }).getByRole("button", { name: "Scheduled tasks" }).click();
+    await dialog.getByRole("button", { name: "Delete Dedupe Inbound" }).click();
+    await expect(dialog).toContainText("No tasks yet.");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
+  }
+});
+
 test("verify emails with ZeroBounce, and an address it can't check is left for the next verifier", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Settings/ }).click();

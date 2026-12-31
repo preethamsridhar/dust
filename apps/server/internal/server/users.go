@@ -192,6 +192,9 @@ func adminOnly(method, path string) bool {
 		return true
 	case path == "/api/audit":
 		return true
+	// Scheduled agent tasks run with access to every table.
+	case strings.HasPrefix(path, "/api/agent-tasks"):
+		return true
 	case strings.HasPrefix(path, "/api/oauth/"):
 		return true
 	case path == "/api/settings" && method != http.MethodGet:

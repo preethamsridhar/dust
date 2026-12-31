@@ -23,22 +23,28 @@ export function agentAnswer(messages: Message[]) {
   const asked = [...messages].reverse().map((m) => (m.role === "user" ? blocks(m).find((b) => b.type === "text")?.text : undefined)).find(Boolean) ?? "";
   const [, table, tableId] = /\(The user is looking at the table "([^"]+)": in tools use its id, (\w+)\.\)/.exec(asked) ?? [];
   const request = asked.split("\n\n(The user is looking")[0]!;
+  // A scheduled task names its table instead: Merge duplicate emails in "Inbound".
+  const named = /duplicate.*\bin "([^"]+)"/i.exec(request)?.[1];
+  const tableName = table ?? named;
 
   if (result) {
     // What tool this answers: the assistant's call just before.
     const call = blocks(messages.at(-2)).find((b) => b.type === "tool_use" && b.id === result.tool_use_id);
     const text = textOf(result);
+    if (result.is_error && /isn't allowed/.test(text)) return say(`${tableName} has duplicate emails, but this task isn't allowed to merge them, so I left them for you to review.`);
     if (result.is_error) return say(/declined/.test(text) ? "OK, I left the table as it was." : `That didn't work: ${text}`);
     const out = JSON.parse(text) as Record<string, unknown>;
     switch (call?.name) {
       case "list_tables": {
-        const tables = out.tables as { name: string; rows: number }[];
+        const tables = out.tables as { id: string; name: string; rows: number }[];
+        const t = named ? tables.find((x) => x.name === named) : undefined;
+        if (named) return t ? use(`Checking ${named} for rows with the same email.`, "find_duplicates", { table: t.id, columns: ["Email"] }) : say(`There's no table called ${named}.`);
         return say(`You have ${plural(tables.length, "table")}: ${tables.map((t) => `${t.name} (${plural(t.rows, "row")})`).join(", ")}.`);
       }
       case "find_duplicates": {
         const n = out.duplicate_rows as number;
-        if (!n) return say(`No two rows in ${table} share an email.`);
-        return use(`${table} has ${plural(n, "duplicate row")} by email. I'll merge them, keeping the first of each.`, "merge_duplicates", call.input!);
+        if (!n) return say(`No two rows in ${tableName} share an email.`);
+        return use(`${tableName} has ${plural(n, "duplicate row")} by email. I'll merge them, keeping the first of each.`, "merge_duplicates", call.input!);
       }
       case "merge_duplicates":
         return say(`Merged: ${plural(out.rows_removed as number, "row")} removed, ${plural(out.cells_filled as number, "empty cell")} filled from the duplicates.`);
@@ -47,6 +53,7 @@ export function agentAnswer(messages: Message[]) {
   }
   if (/tables/i.test(request)) return use("Let me look.", "list_tables", {});
   if (/duplicate/i.test(request)) {
+    if (named) return use("Let me find that table.", "list_tables", {});
     if (!table) return say("Which table? Open it and ask again.");
     return use(`Checking ${table} for rows with the same email.`, "find_duplicates", { table: tableId, columns: ["Email"] });
   }
