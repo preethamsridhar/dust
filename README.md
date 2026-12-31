@@ -295,7 +295,8 @@ tick *Also act on the rows that match now*.
   automation turns itself off and says why in its log.
 
 Each automation shows how many rows it acted on and its last run, with a log of the last 50. It reuses the run
-condition rules, so numbers like 1,200 compare as numbers.
+condition rules, so numbers like 1,200 compare as numbers. Over MCP, `automate` makes one and `list_automations`
+lists them.
 
 ### 📤 Import from and push to HubSpot, Salesforce or Pipedrive
 
@@ -694,7 +695,7 @@ spent, and exits 1 when the run stopped early (at its credit budget, say). It ta
 
 ### ✨ Ask Dust: an agent inside the app
 
-**Ask Dust** in the sidebar opens a chat with Claude that works through Dust's own tools, the same 32 the MCP
+**Ask Dust** in the sidebar opens a chat with Claude that works through Dust's own tools, the same 34 the MCP
 server offers: *"merge the duplicate emails in this table"*, *"add a column with each company's domain and run
 it"*, *"import last week's signups from Postgres"*. It reads before it writes, shows each step as it runs, and the
 table updates in place. Anything that deletes or merges rows, spends provider credits, runs a warehouse query or
@@ -734,6 +735,8 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce or Pipedrive (pull, push or both) |
+| `list_automations` | List a table's automations: rule, action, rows acted on, last run |
+| `automate` | Make, change, turn off or delete an automation: when a row comes to match, add it to the last campaign, push it to a CRM or post it to a webhook |
 
 Tables and columns are named the way you see them, and every change goes through the same code as the app, so
 formulas update, auto-run columns start, and open tabs refresh live. There is nothing to delete tables or

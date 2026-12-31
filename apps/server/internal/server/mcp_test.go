@@ -38,9 +38,10 @@ type mcpOpts struct {
 	token        string
 	allowedHosts []string
 	off          bool
-	env          map[string]string                           // more server settings, e.g. a stand-in Google
-	fetch        func(*http.Request) (*http.Response, error) // stands in for outside APIs, e.g. Apollo
-	crm          bool                                        // CRM push, import and sync, through fetch
+	env          map[string]string                               // more server settings, e.g. a stand-in Google
+	fetch        func(*http.Request) (*http.Response, error)     // stands in for outside APIs, e.g. Apollo
+	crm          bool                                            // CRM push, import and sync, through fetch
+	resolve      func(context.Context, string) ([]string, error) // stands in for DNS
 }
 
 type stubResearcher struct{ e *mcpEnv }
@@ -65,7 +66,7 @@ func newMCPEnv(t *testing.T, o mcpOpts) *mcpEnv {
 	settings := NewSettings(s, env)
 	bus := NewEventBus()
 	e := &mcpEnv{t: t, store: s}
-	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: o.fetch, MakeResearcher: func(string) (Researcher, error) { return stubResearcher{e}, nil }})
+	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: o.fetch, ResolveHost: o.resolve, MakeResearcher: func(string) (Researcher, error) { return stubResearcher{e}, nil }})
 	if o.crm {
 		e.crm = &CrmPusher{Store: s, Settings: settings, Bus: bus, Fetch: o.fetch, Sleep: func(context.Context, time.Duration) error { return nil }}
 		t.Cleanup(e.crm.Wait)
@@ -211,7 +212,7 @@ func mustMatch(t *testing.T, what, got, pattern string) {
 	expectMatch(t, what, got, re(pattern))
 }
 
-var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "import_from_postgres", "import_from_bigquery", "import_from_snowflake", "import_from_databricks", "refresh_import", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm", "save_column", "list_saved_columns", "add_saved_column", "create_audience", "refresh_audience", "list_proposals", "review_proposals"}
+var mcpToolNames = []string{"list_tables", "describe_table", "read_rows", "get_cell", "create_table", "write_rows", "update_cell", "list_enrichments", "add_column", "run_column", "run_status", "find_duplicates", "merge_duplicates", "suggest_formula", "import_google_sheet", "import_from_postgres", "import_from_bigquery", "import_from_snowflake", "import_from_databricks", "refresh_import", "export_to_google_sheet", "find_prospects", "list_campaigns", "send_to_campaign", "sync_with_crm", "list_automations", "automate", "save_column", "list_saved_columns", "add_saved_column", "create_audience", "refresh_audience", "list_proposals", "review_proposals"}
 
 func TestMCP(t *testing.T) {
 	t.Run("MCP server > lists every tool, marks the read-only ones, and answers fast", func(t *testing.T) {
@@ -259,7 +260,7 @@ func TestMCP(t *testing.T) {
 				t.Fatal(n, "should be read-only")
 			}
 		}
-		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "import_from_postgres", "import_from_bigquery", "import_from_snowflake", "import_from_databricks", "refresh_import", "export_to_google_sheet", "find_prospects", "send_to_campaign", "sync_with_crm", "save_column", "add_saved_column", "create_audience", "refresh_audience", "review_proposals"} {
+		for _, n := range []string{"create_table", "write_rows", "update_cell", "add_column", "run_column", "import_google_sheet", "import_from_postgres", "import_from_bigquery", "import_from_snowflake", "import_from_databricks", "refresh_import", "export_to_google_sheet", "find_prospects", "send_to_campaign", "sync_with_crm", "automate", "save_column", "add_saved_column", "create_audience", "refresh_audience", "review_proposals"} {
 			if byName[n].Annotations.ReadOnlyHint {
 				t.Fatal(n, "should not be read-only")
 			}

@@ -321,12 +321,7 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 			"return": {"type": "string", "description": "The other table's column to show; not needed for count"},
 			"output": {"type": "string", "enum": ["first", "all", "count"], "description": "Default: first (the first non-empty value); all joins every distinct value; count is how many rows match"}}},
 		"auto_run": {"type": "boolean"},
-		"only_when": {"type": "object", "description": "A run condition: the column only ever runs on rows that match all (or any) of these rules, and skips the rest for free", "required": ["rules"], "properties": {
-			"match": {"type": "string", "enum": ["all", "any"], "description": "Default: all"},
-			"rules": {"type": "array", "maxItems": 10, "items": {"type": "object", "required": ["column", "test"], "properties": {
-				"column": {"type": "string"},
-				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
-				"value": {"type": "string", "description": "Not used by is_empty and not_empty; a number for greater_than and less_than"}}}}}},
+		"only_when": {"type": "object", "description": "A run condition: the column only ever runs on rows that match all (or any) of these rules, and skips the rest for free", `+condSchema+`},
 		"schedule": {"type": "string", "enum": ["hourly", "daily", "weekly"]},
 		"signal": {"type": "string", "enum": ["changed", "increased", "decreased"], "description": "With schedule: raise a signal (sidebar feed and webhook) when a re-run finds the value changed, or a number went up or down."},
 		"champions": {"type": "string", "description": "Champion tracking, on a job-change column (enrichment person_profile, output company_name, signal changed): when someone moves, add them at the new company as a new row, in \"this table\" or the named table."}`, m.addColumn)
@@ -407,6 +402,20 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		"every": {"type": "string", "enum": ["hourly", "daily", "weekly", "off"]},
 		"pull": {"type": "boolean"}, "push": {"type": "boolean"},
 		"run_now": {"type": "boolean", "description": "Run the sync now (after any change) and report what it did"}`, m.syncWithCrm)
+	add("list_automations", "List a table's automations",
+		"Lists a table's automations: each one's rule (when), what it does (then), whether it is on, how many rows it has acted on and its last run.",
+		readOnly, tableProp, m.listAutomations)
+	addCtx("automate", "Act on rows when they come to match",
+		"Makes an automation: when a row of table comes to match when, the table acts on it once: campaign: true adds it to the campaign of the table's last send_to_campaign (same tool, campaign and fields), crm and object push it with the mapping of the table's last push there, webhook posts it as JSON. Edits, runs, imports, webhooks and CRM syncs all count. Rows that match already are left alone unless existing is true. With automation (its name or id): changes it (name, when, the action, enabled) or, with delete, deletes it. It sends rows out of Dust on its own from then on: confirm with the user first.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
+		tableProp+`, "name": {"type": "string", "maxLength": 100},
+		"automation": {"type": "string", "description": "An existing automation to change or delete, by name or id"},
+		"when": {"type": "object", "description": "The rows it acts on, each once, when they come to match", `+condSchema+`},
+		"campaign": {"type": "boolean", "description": "Add rows to the campaign of the table's last send_to_campaign"},
+		"crm": {"type": "string", "enum": `+jsonList(CrmIDs)+`}, "object": {"type": "string", "description": "With crm: contacts or companies (HubSpot); leads, contacts or accounts (Salesforce); persons or organizations (Pipedrive)"},
+		"webhook": {"type": "string", "description": "An http(s) URL to post rows to (a Slack incoming webhook works as is)"},
+		"existing": {"type": "boolean", "description": "Also act on the rows that match now"},
+		"enabled": {"type": "boolean"}, "delete": {"type": "boolean"}`, m.automate)
 	addCtx("export_to_google_sheet", "Export a table to a Google Sheet",
 		"Writes every row of a table into a tab of a Google Sheet, column names first, as plain values (a value starting with = stays text). The tab is created if it doesn't exist; if it does, what it held is replaced, which can't be undone: confirm with the user first. Needs the server's Google service account (Settings), and the sheet shared with its address as an editor. url and tab default to the table's last export, the tab to the table's name.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(true), OpenWorldHint: ptrBool(true)},
@@ -1060,21 +1069,9 @@ func (m *mcpTools) addColumn(a args, _ *core.JNode) (any, error) {
 	need := func(what, example string) error { return toolErr(`a %s column needs "%s": %s`, typ, what, example) }
 	var when map[string]any
 	if w := a.obj("only_when"); w != nil {
-		when = map[string]any{"match": w.str("match")}
-		if when["match"] == "" {
-			when["match"] = "all"
+		if when, err = conditionArg(w, ref); err != nil {
+			return nil, err
 		}
-		rules := []any{}
-		list, _ := w["rules"].([]any)
-		for _, item := range list {
-			r, _ := item.(map[string]any)
-			id, err := ref(args(r).str("column"))
-			if err != nil {
-				return nil, err
-			}
-			rules = append(rules, map[string]any{"columnId": id, "op": args(r).str("test"), "value": r["value"]})
-		}
-		when["rules"] = rules
 	}
 	extra := func(cfg map[string]any) map[string]any {
 		if a["auto_run"] == true {
@@ -1564,4 +1561,32 @@ func sendingToolEnum() string {
 	}
 	b, _ := json.Marshal(ids)
 	return string(b)
+}
+
+// condSchema is a run condition's rules, by column name, as tools take them.
+const condSchema = `"required": ["rules"], "properties": {
+			"match": {"type": "string", "enum": ["all", "any"], "description": "Default: all"},
+			"rules": {"type": "array", "maxItems": 10, "items": {"type": "object", "required": ["column", "test"], "properties": {
+				"column": {"type": "string"},
+				"test": {"type": "string", "enum": ["equals", "not_equals", "contains", "not_contains", "is_empty", "not_empty", "greater_than", "less_than"]},
+				"value": {"type": "string", "description": "Not used by is_empty and not_empty; a number for greater_than and less_than"}}}}}`
+
+// conditionArg turns a tool's {match, rules: [{column, test, value}]} into a run condition with column ids.
+func conditionArg(w args, ref func(string) (string, error)) (map[string]any, error) {
+	when := map[string]any{"match": w.str("match")}
+	if when["match"] == "" {
+		when["match"] = "all"
+	}
+	rules := []any{}
+	list, _ := w["rules"].([]any)
+	for _, item := range list {
+		r, _ := item.(map[string]any)
+		id, err := ref(args(r).str("column"))
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, map[string]any{"columnId": id, "op": args(r).str("test"), "value": r["value"]})
+	}
+	when["rules"] = rules
+	return when, nil
 }

@@ -112,7 +112,7 @@ func TestAgent(t *testing.T) {
 			t.Fatal(first)
 		}
 		req := m.last()
-		if req.Model != DefaultAIModel || !strings.Contains(req.System, "Dust") || len(req.Tools) != 32 {
+		if req.Model != DefaultAIModel || !strings.Contains(req.System, "Dust") || len(req.Tools) != 34 {
 			t.Fatal(req.Model, len(req.Tools), req.System)
 		}
 

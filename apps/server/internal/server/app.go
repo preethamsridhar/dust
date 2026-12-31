@@ -212,7 +212,7 @@ func NewApp(d AppDeps) http.Handler {
 	if d.Refresher == nil {
 		d.Refresher = &WarehouseRefresher{Store: d.Store, Settings: d.Settings, Runner: d.Runner, Bus: d.Bus}
 	}
-	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences, Refresher: d.Refresher}}
+	a := &app{AppDeps: d, ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus, Scheduler: d.Scheduler, Sender: d.Sender, CrmSync: d.CrmSync, Audiences: d.Audiences, Refresher: d.Refresher, Automations: d.Automations}}
 	if d.MakeAgentModel == nil {
 		d.MakeAgentModel = modelPerKey(func(key string) (AgentModel, error) { return NewClaudeAgent(key) })
 	}

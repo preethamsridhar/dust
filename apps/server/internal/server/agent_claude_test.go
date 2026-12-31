@@ -53,7 +53,7 @@ func TestClaudeAgent(t *testing.T) {
 	if sys := path(b, "system", 0, "text").(string); !strings.Contains(sys, "assistant inside Dust") || path(b, "system", 0, "cache_control", "type") != "ephemeral" {
 		t.Fatal(b["system"])
 	}
-	if n := len(b["tools"].([]any)); n != 32 {
+	if n := len(b["tools"].([]any)); n != 34 {
 		t.Fatal("tools:", n)
 	}
 	expectMatch(t, "a tool", path(b, "tools", 0), map[string]any{"name": "list_tables", "input_schema": map[string]any{"type": "object"}})

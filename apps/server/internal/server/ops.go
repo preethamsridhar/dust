@@ -45,7 +45,9 @@ type Ops struct {
 	Audiences *Audiences
 	// Refresher refreshes tables imported from a warehouse.
 	Refresher *WarehouseRefresher
-	Now       func() time.Time
+	// Automations fires each table's automations.
+	Automations *Automations
+	Now         func() time.Time
 }
 
 func (d *Ops) now() time.Time {
