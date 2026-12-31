@@ -158,6 +158,8 @@ function count(n: number, one: string, many: string): string {
 /** Why a search kept nothing: no match, or people the provider found but couldn't reveal (not charged). */
 export function noRowsMessage(r: FindCounts, kind: FindKind, provider: string): string {
   if (r.skipped === 0) return "Nothing matched. Try fewer or broader filters.";
+  // G2 leaves out companies with no domain: there is nothing to enrich them by.
+  if (provider === "G2") return `G2 found ${count(r.skipped, "company", "companies")}, but none with a domain to enrich them by, so nothing was added.`;
   if (r.skipped === 1) return `${provider} found 1 ${kind === "people" ? "person" : "company"} but couldn't reveal them, so nothing was charged or added.`;
   return `${provider} found ${r.skipped.toLocaleString("en")} ${kind} but couldn't reveal any of them, so nothing was charged or added.`;
 }
@@ -167,7 +169,7 @@ export function findToast(r: FindCounts, kind: FindKind, provider: string): stri
   let s = `Found ${kind === "people" ? count(r.rows, "person", "people") : count(r.rows, "company", "companies")} with ${provider}`;
   if (r.total > r.rows + r.skipped) s += ` (of ${r.total.toLocaleString("en")} matches)`;
   if (r.credits > 0) s += ` · ${count(r.credits, "credit", "credits")}`;
-  if (r.skipped > 0) s += ` · ${r.skipped.toLocaleString("en")} that ${provider} couldn't reveal were left out`;
+  if (r.skipped > 0) s += provider === "G2" ? ` · ${r.skipped.toLocaleString("en")} without a domain ${r.skipped === 1 ? "was" : "were"} left out` : ` · ${r.skipped.toLocaleString("en")} that ${provider} couldn't reveal were left out`;
   s += ".";
   if (r.partial) s += ` Stopped early: ${r.partial}.`;
   return s;

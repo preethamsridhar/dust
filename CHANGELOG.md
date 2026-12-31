@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Find with G2 dropped companies without a domain without saying so; they are now counted, and the summary says how
+  many were left out and why.
 - A Find search that only one source can run (Ocean.io lookalikes, G2 intent) with that source's key missing said to
   pick it, even though it was the only choice; it now says which key to add.
 - Five provider tests (Enrow, Bouncer, LeadMagic, NeverBounce, RocketReach) timed a single run, so one slow run on a

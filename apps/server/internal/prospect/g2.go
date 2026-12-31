@@ -112,7 +112,12 @@ func (g g2) search(ctx context.Context, pc *core.ProviderContext, key string, q 
 				break
 			}
 			row, k := g.row(it.Attributes)
-			if k == "" || seen[k] {
+			if k == "" {
+				// No domain: nothing to enrich it by, so it is left out, and counted.
+				res.Skipped++
+				continue
+			}
+			if seen[k] {
 				continue
 			}
 			seen[k] = true
@@ -125,7 +130,7 @@ func (g g2) search(ctx context.Context, pc *core.ProviderContext, key string, q 
 		params.Set("page[after]", after)
 	}
 	// G2 gives no count of all matches.
-	res.Total = len(res.Rows)
+	res.Total = len(res.Rows) + res.Skipped
 	return res, nil
 }
 

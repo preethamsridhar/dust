@@ -74,6 +74,18 @@ func TestG2(t *testing.T) {
 		equal(t, q.Get("dimension_filters[company_intent_score_gteq]"), "")
 	})
 
+	t.Run("a company with no domain is counted as left out, not dropped unseen", func(t *testing.T) {
+		f := g2Fake(`{"data":[
+			{"id":"a","attributes":{"company_name":"Acme","company_domain":"acme.example","company_intent_score":80}},
+			{"id":"b","attributes":{"company_name":"Hooli","company_domain":"","company_intent_score":72}},
+			{"id":"c","attributes":{"company_name":"Vandelay","company_intent_score":71}}
+		],"links":{"next":null}}`)
+		res := search(t, f, g2Key, Query{Provider: "g2", Kind: Companies, Limit: 10, Filters: Filters{IntentProduct: "dust-crm"}})
+		equal(t, len(res.Rows), 1)
+		equal(t, res.Skipped, 2)
+		equal(t, res.Total, 3)
+	})
+
 	t.Run("a next link to another host is not followed", func(t *testing.T) {
 		f := g2Fake(`{"data":[{"id":"a","attributes":{"company_name":"Acme","company_domain":"acme.example","company_intent_score":80}}],"links":{"next":"https://evil.example/steal?page%5Bafter%5D=x"}}`)
 		res := search(t, f, g2Key, Query{Provider: "g2", Kind: Companies, Limit: 10, Filters: Filters{IntentProduct: "dust-crm"}})

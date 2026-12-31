@@ -93,6 +93,16 @@ describe("Find people and companies", () => {
     expect(noRowsMessage({ rows: 0, total: 0, skipped: 0, credits: 0 }, "companies", "Apollo")).toBe("Nothing matched. Try fewer or broader filters.");
   });
 
+  it("says G2 companies were left out for having no domain, not for being hidden", async () => {
+    const { value, ms } = await fastest(() => noRowsMessage({ rows: 0, total: 2, skipped: 2, credits: 0 }, "companies", "G2"));
+    expect(ms).toBeLessThan(5);
+    expect(value).toBe(
+      "G2 found 2 companies, but none with a domain to enrich them by, so nothing was added.",
+    );
+    expect(findToast({ rows: 3, total: 4, skipped: 1, credits: 0 }, "companies", "G2")).toBe("Found 3 companies with G2 · 1 without a domain was left out.");
+    expect(findToast({ rows: 3, total: 5, skipped: 2, credits: 0 }, "companies", "G2")).toBe("Found 3 companies with G2 · 2 without a domain were left out.");
+  });
+
   it("is instant", async () => {
     const big = Array.from({ length: 1000 }, (_, i) => `Title ${i}`).join(", ");
     const { ms } = await fastest(() => buildFindRequest(form({ titles: big })));
