@@ -57,7 +57,7 @@ func TestStore(t *testing.T) {
 		t.Fatal("cell kept")
 	}
 	// Its per-table settings go too; another table's stay.
-	perTable := []string{"pg_export:", "bq_export:", "sf_export:", "audience:", "sheets_export:", "crm_sync:", "send:", "crm_fields:", "crm_mapping:"}
+	perTable := []string{"pg_export:", "bq_export:", "sf_export:", "audience:", "sheets_export:", "crm_sync:", "send:", "crm_fields:", "crm_mapping:", "wh_refresh:"}
 	for _, k := range perTable {
 		_ = s.SetSetting(k+tbl.ID+map[bool]string{true: ":contacts"}[k == "crm_mapping:"], "x")
 		_ = s.SetSetting(k+"tbl_other", "kept")
