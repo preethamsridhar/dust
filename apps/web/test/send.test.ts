@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { TOOL_NAMES, buildSendRequest, campaignWord, isAds, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
+import { TOOL_NAMES, leftAlone, buildSendRequest, campaignWord, isAds, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
 
 const form = (over: Partial<SendForm> = {}): SendForm => ({
   tool: "smartlead",
@@ -173,5 +173,13 @@ describe("opening the dialog again", () => {
     const { value, ms } = await fastest(() => [keepCampaign(f, [{ id: "42", name: "Q1 VPs", status: "active" }]), keepCampaign(form(), [{ id: "42", name: "Q1 VPs", status: "active" }])]);
     expect(ms).toBeLessThan(2);
     expect(value).toEqual([{ ...f, campaign: "", campaignName: "" }, form()]);
+  });
+});
+
+describe("leftAlone", () => {
+  it("says whose campaigns a tool checks: Mailshake only skips people in this campaign, or unsubscribed", async () => {
+    const { value, ms } = await fastest(() => [leftAlone("smartlead", "campaign"), leftAlone("replyio", "sequence"), leftAlone("mailshake", "campaign")]);
+    expect(value).toEqual(["already in one of your campaigns", "already in one of your sequences", "already in this campaign or unsubscribed"]);
+    expect(ms).toBeLessThan(1);
   });
 });

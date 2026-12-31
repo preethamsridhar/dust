@@ -2127,3 +2127,26 @@ test("LeadMagic finds the work emails Hunter missed, as the next step of the wat
     await page.request.put("/api/settings", { data: { keys: { hunter: null, leadmagic: null } } });
   }
 });
+
+test("add a table's rows to a Mailshake campaign: people already in it or unsubscribed are left alone", async ({ page }) => {
+  // Mailshake here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { mailshake: "e2e-mailshake" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Mailshake leads", "Email,First name,Last name,Company\nada@acme.example,Ada,Lovelace,Acme\ngrace@globex.example,Grace,Hopper,Globex\nalan@initech.example,Alan,Turing,Initech\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("mailshake");
+    const campaign = dialog.getByLabel("Campaign");
+    await expect(campaign.getByRole("option", { name: "Webinar invites (paused)" })).toBeAttached();
+    // An archived campaign can't take recipients, so it isn't offered.
+    await expect(campaign.getByRole("option", { name: /Last year/ })).toHaveCount(0);
+    await campaign.selectOption({ label: "Founders in Austin (active)" });
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(page.getByText(/^Added 1 lead to Mailshake's Founders in Austin campaign\. 1 was already in a campaign and left alone/)).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { mailshake: null } } });
+  }
+});

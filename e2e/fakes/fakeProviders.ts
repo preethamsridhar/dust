@@ -38,6 +38,8 @@ let headcountBump = 0;
 // Outreach: prospects made so far (email -> id), and who is in which sequence.
 const outreachProspects = new Map<string, number>();
 const outreachStates = new Set<string>();
+// Mailshake imports the stand-in has taken, by status id: the addresses each one carried.
+const mailshakeImports = new Map<number, string[]>();
 const outreachAuthed = (req: IncomingMessage) => req.headers.authorization === "Bearer standin-outreach-access";
 
 // Who Apollo's people and company search knows. Casey can be found but not revealed.
@@ -211,6 +213,32 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
               : { id: 800 + i, status: "created", error: null, enrollment: { status: "enrolled", error: null, reason: null } },
         ),
       });
+    }
+    // Mailshake: one live campaign, one paused, one archived (never offered). Imports finish on the first
+    // status check; anyone at globex.example is in the campaign already, anyone at initech.example unsubscribed.
+    case "/api.mailshake.com/2017-04-01/campaigns/list":
+      if (!/^Bearer \S+$/.test(req.headers.authorization ?? "")) return json(res, 401, { code: "invalid_api_key", error: "Invalid api key" });
+      return json(res, 200, {
+        nextToken: null,
+        results: [
+          { object: "campaign", id: 61, title: "Founders in Austin", isArchived: false, isPaused: false },
+          { object: "campaign", id: 62, title: "Webinar invites", isArchived: false, isPaused: true },
+          { object: "campaign", id: 63, title: "Last year", isArchived: true, isPaused: false },
+        ],
+      });
+    case "/api.mailshake.com/2017-04-01/recipients/add": {
+      if (!/^Bearer \S+$/.test(req.headers.authorization ?? "")) return json(res, 401, { code: "invalid_api_key", error: "Invalid api key" });
+      const b = JSON.parse(body || "{}") as { campaignID?: number; addresses?: { emailAddress: string }[] };
+      if (b.campaignID !== 61 && b.campaignID !== 62) return json(res, 404, { code: "not_found", error: "Campaign not found" });
+      const id = mailshakeImports.size + 1;
+      mailshakeImports.set(id, (b.addresses ?? []).map((a) => a.emailAddress));
+      return json(res, 200, { invalidEmails: [], isEmpty: false, checkStatusID: id });
+    }
+    case "/api.mailshake.com/2017-04-01/recipients/add-status": {
+      const emails = mailshakeImports.get(Number(q.get("statusID"))) ?? [];
+      const already = emails.filter((e) => e.endsWith("@globex.example"));
+      const unsubscribed = emails.filter((e) => e.endsWith("@initech.example"));
+      return json(res, 200, { isFinished: true, problems: { unsubscribedEmails: unsubscribed, alreadyInCampaignEmails: already, passedAccountLimitEmails: [], hasProblems: already.length + unsubscribed.length > 0 } });
     }
     // Meta: one ad account with a customer-list audience (and a lookalike, which takes no uploads).
     case "/graph.facebook.com/v25.0/me/adaccounts":

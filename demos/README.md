@@ -58,6 +58,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 32 | [Push to Pipedrive and import back](#32-pipedrive) | ✅ Recorded |
 | 33 | [Act on a row when it comes to match: add it to a campaign](#33-automations) | ✅ Recorded |
 | 34 | [LeadMagic finds the emails Hunter missed, and mobile numbers](#34-leadmagic) | ✅ Recorded |
+| 35 | [Add rows to a Mailshake campaign](#35-mailshake) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -386,3 +387,14 @@ cell stays empty and costs nothing. Then a Mobile column finds a number for each
 <img alt="Add column: Find work email with LeadMagic ticked after Hunter; Ada's and Alan's emails come from Hunter, Katherine's from LeadMagic, as the cell details show (Hunter no match, Prospeo and Findymail skipped with no key, LeadMagic found); Hedy at Globex has no result; then a Mobile column fills a +1 415 555 number for every LinkedIn profile" src="gifs/leadmagic.gif" width="860">
 
 [Full-quality video](videos/leadmagic.webm)
+
+## 35. Mailshake
+
+A table of four founders, each with an AI-written opener, goes to a Mailshake campaign. The campaign list shows the
+live and paused campaigns (an archived one isn't offered), and the opener fills one of the campaign's text fields.
+Dust waits for Mailshake's import, then the toast says what happened: two added, one already in the campaign, one
+unsubscribed.
+
+<img alt="Add to a campaign with Mailshake picked: campaign Founders in Austin (active), lead fields guessed from the columns, an opener variable filled from the AI opener column; then a toast: Added 2 leads to Mailshake's Founders in Austin campaign, 1 already in a campaign and left alone, 1 refused" src="gifs/mailshake.gif" width="860">
+
+[Full-quality video](videos/mailshake.webm)

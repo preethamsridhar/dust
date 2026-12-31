@@ -353,10 +353,10 @@ them as they arrive, and changed values are updated; a blank never clears a cell
 column mapping saved by its last push. **Sync now** runs it on the spot, and each run says what it did. Also
 `PUT /api/tables/{id}/crm-sync`, `dust sync` and the MCP tool `sync_with_crm`.
 
-### 📨 Add leads to Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo, Outreach, or a Meta, LinkedIn or Google Ads audience
+### 📨 Add leads to Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach, Apollo, Outreach, or a Meta, LinkedIn or Google Ads audience
 
 Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
-your sending tool. Pick Smartlead, Instantly, Lemlist or Reply.io (your own API key, in Settings) and one of your
+your sending tool. Pick Smartlead, Instantly, Lemlist, Reply.io or Mailshake (your own API key, in Settings) and one of your
 campaigns (a sequence, in Reply.io);
 Dust guesses which columns are the email, name, company, title, website and LinkedIn URL from their names, and you
 can fill the campaign's own template variables (an `opener`, say) from any column. Leads are matched by email:
@@ -369,6 +369,12 @@ invalid email or a blocked address) or left out. API: `GET /api/sending/{tool}/c
 Reply.io creates the leads as contacts and enrolls them in the sequence, 100 at a time. It needs a first name for
 every lead, and a person Reply.io already has is left as they are and not enrolled again, since they may be in
 another of your sequences. Custom variables fill the Reply.io custom fields with the same names.
+
+**Mailshake** adds the leads as recipients, 100 at a time, and Dust waits for each import to finish (Mailshake
+works through them in the background) so the toast can say who was already in the campaign, who had unsubscribed
+and who was past the account's recipient limit. Mailshake only checks the campaign you picked, not your other
+campaigns. Archived campaigns aren't offered. The company goes in as the account, the title, website and custom
+variables as Mailshake text fields (up to 30 per recipient).
 
 **HeyReach** takes leads to LinkedIn. It matches people on their LinkedIn profile URL instead of their email, so a
 row needs that column (the email is passed along when there is one), and each push goes out from one of your
@@ -680,7 +686,7 @@ dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake q
 dust refresh "Accounts"                   # run an imported table's query again
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
-dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly, Lemlist, Reply.io, HeyReach or Apollo
+dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach or Apollo
 dust send Leads --tool outreach --campaign "Q1 VP outreach" --from sam@acme.example --custom custom1="AI opener"
 dust sync "HubSpot contacts" --crm hubspot --object contacts --every daily --pull   # keep it in step
 dust automations Leads --off "Hot leads to Smartlead"   # list automations, or turn one on or off
@@ -737,7 +743,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
-| `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
+| `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist, Mailshake or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce or Pipedrive (pull, push or both) |
 | `list_automations` | List a table's automations: rule, action, rows acted on, last run |
@@ -776,7 +782,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_DATABRICKS_URL` | *unset* | Databricks SQL warehouse for **Export to Databricks** (`https://HOST/sql/1.0/warehouses/ID?catalog=CATALOG`). One saved in Settings takes precedence. |
 | `DUST_DATABRICKS_TOKEN` | *unset* | The personal access token Dust runs statements with. One saved in Settings takes precedence. |
 | `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets**, importing private sheets and **Export to BigQuery**. One saved in Settings takes precedence. |
-| `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
+| `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` · `MAILSHAKE_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
 | `OUTREACH_CLIENT_ID` · `OUTREACH_CLIENT_SECRET` | *unset* | Your Outreach app, for **Connect Outreach** in Settings (values saved there take precedence). |
 | `DUST_PUBLIC_URL` | *the request's host* | The URL people reach Dust at, for OAuth redirect URIs (Outreach) when Dust sits behind a proxy. |
 | `HUBSPOT_ACCESS_TOKEN` | *unset* | HubSpot service key for **Push to HubSpot**. A key saved in Settings takes precedence. |
@@ -898,7 +904,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
-- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email
+- [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email
 - [x] Sync rows to a Meta (Facebook and Instagram) customer-list ad audience, hashed
 - [x] Sync rows to a LinkedIn Matched Audience contact list, hashed
 - [x] Sync rows to a Google Ads Customer Match audience, through the Data Manager API

@@ -1,5 +1,5 @@
 // Package sending adds leads to campaigns in cold-email sending tools (Smartlead, Instantly,
-// Lemlist, Reply.io) with the user's own API key. Leads are matched by email: a lead already in the
+// Lemlist, Reply.io, Mailshake and more) with the user's own API key. Leads are matched by email: a lead already in the
 // campaign, or in another of the user's campaigns, is left alone and counted, never sent twice.
 package sending
 
@@ -71,6 +71,7 @@ var Tools = []Info{
 	{ID: "instantly", Name: "Instantly", KeyEnv: "INSTANTLY_API_KEY", SignupURL: "https://app.instantly.ai/app/settings/integrations"},
 	{ID: "lemlist", Name: "Lemlist", KeyEnv: "LEMLIST_API_KEY", SignupURL: "https://app.lemlist.com/settings/integrations"},
 	{ID: "replyio", Name: "Reply.io", KeyEnv: "REPLYIO_API_KEY", SignupURL: "https://docs.reply.io/"},
+	{ID: "mailshake", Name: "Mailshake", KeyEnv: "MAILSHAKE_API_KEY", SignupURL: "https://app.mailshake.com/app/settings/extensions/api"},
 	{ID: "heyreach", Name: "HeyReach", KeyEnv: "HEYREACH_API_KEY", SignupURL: "https://docs.heyreach.io/"},
 	{ID: "apollo", Name: "Apollo", KeyEnv: "APOLLO_API_KEY", SignupURL: "https://docs.apollo.io/"},
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
@@ -154,7 +155,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, mailshake, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)", id)
 }
 
 var (
@@ -180,6 +181,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = outreachCampaigns(ctx, pc, key)
 	case "replyio":
 		out, err = replyioCampaigns(ctx, pc, key)
+	case "mailshake":
+		out, err = mailshakeCampaigns(ctx, pc, key)
 	case "heyreach":
 		out, err = heyreachCampaigns(ctx, pc, key)
 	case "apollo":
@@ -213,7 +216,7 @@ func CheckCampaign(tool, campaign string) error {
 	if tool == "googleads" {
 		id = gadsCampaign
 	}
-	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "heyreach" || tool == "meta" || tool == "linkedinads" || tool == "salesloft" {
+	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "mailshake" || tool == "heyreach" || tool == "meta" || tool == "linkedinads" || tool == "salesloft" {
 		id = numericID
 	}
 	if !id.MatchString(campaign) {
@@ -278,6 +281,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = instantlyPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "replyio":
 		err = replyioPush(ctx, pc, key, campaign, leads, &res, onProgress)
+	case "mailshake":
+		err = mailshakePush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "heyreach":
 		err = heyreachPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
 	case "apollo":

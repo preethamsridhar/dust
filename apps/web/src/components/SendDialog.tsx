@@ -8,6 +8,7 @@ import {
   initialSendForm,
   isAds,
   keepCampaign,
+  leftAlone,
   LEAD_FIELDS,
   sendButtonLabel,
   type Campaign,
@@ -158,7 +159,7 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, a Meta or LinkedIn access token or a Google Ads account, or connect Outreach, in Settings, then pick one of your campaigns or ad audiences here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io, Mailshake or HeyReach API key, a Meta or LinkedIn access token or a Google Ads account, or connect Outreach, in Settings, then pick one of your campaigns or ad audiences here.</p>
       )}
       {tools && configured && (
         <>
@@ -167,8 +168,8 @@ export function SendDialog({
               <>Adds {scopeLabel} to one of your ad audiences, matched by email: each person goes once and rows without one are left out. Your ads can then reach them.</>
             ) : (
               <>
-                Adds {scopeLabel} as leads, matched by {linkedin ? "LinkedIn profile URL" : "email"}: each person goes once, rows without one are left out, and people already
-                in one of your {word}s are left alone. The {word} then {linkedin ? "reaches out to them on LinkedIn" : "emails them"}.
+                Adds {scopeLabel} as leads, matched by {linkedin ? "LinkedIn profile URL" : "email"}: each person goes once, rows without one are left out, and
+                people {leftAlone(form.tool, word)} are left alone. The {word} then {linkedin ? "reaches out to them on LinkedIn" : "emails them"}.
               </>
             )}
           </p>

@@ -121,6 +121,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Mailshake.** Send → Add to a campaign (and `dust send`, the MCP tools and automations) adds rows to a
+  Mailshake campaign with your own key (`MAILSHAKE_API_KEY` or Settings). Dust waits for Mailshake's import to
+  finish, so the toast says who was already in the campaign, unsubscribed or past the account's limit. Archived
+  campaigns aren't offered.
 - **LeadMagic.** A new provider for work emails, mobile numbers from a LinkedIn profile and email checks, with
   your own key (`LEADMAGIC_API_KEY` or Settings). It joins the email waterfall after Findymail, the phone waterfall
   after Prospeo, and the verification waterfall after ZeroBounce. Misses and unknown checks cost nothing, so the

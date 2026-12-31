@@ -53,7 +53,7 @@ creates the column, run_column runs it and waits for the result. suggest_formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
 tables in and out of Google Sheets; import_from_postgres, import_from_bigquery, import_from_snowflake and import_from_databricks make a table from a read-only SQL query, and refresh_import runs it again to bring the table up to date. find_prospects builds a new table of people or companies from
 scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
-to a Smartlead, Instantly, Lemlist, Reply.io or Apollo campaign, matched by email, or a HeyReach
+to a Smartlead, Instantly, Lemlist, Mailshake, Reply.io or Apollo campaign, matched by email, or a HeyReach
 LinkedIn campaign, matched by LinkedIn profile. sync_with_crm keeps a table and a
 HubSpot, Salesforce or Pipedrive object in step on a schedule.
 
@@ -381,11 +381,11 @@ func dustTools(ops *Ops, settings *Settings) []*toolDef {
 		"provider": {"type": "string", "enum": ["apollo", "pdl"], "description": "Default: the first with a key"},
 		"name": {"type": "string", "description": "The new table's name; default: named after the filters"}`, m.findProspects)
 	addCtx("list_campaigns", "List sending-tool campaigns",
-		"Lists the campaigns in Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo, Outreach or Salesloft, and the audiences in Meta, LinkedIn Ads or Google Ads (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
+		"Lists the campaigns in Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach, Apollo, Outreach or Salesloft, and the audiences in Meta, LinkedIn Ads or Google Ads (the user's own keys) that send_to_campaign can add leads to: the tool given, or every tool with a key. Each has the tool, the campaign's id, name and status.",
 		&mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		`"tool": {"type": "string", "enum": `+sendingToolEnum()+`, "description": "Default: every tool with a key"}`, m.listCampaigns)
 	addCtx("send_to_campaign", "Add rows to a sending-tool campaign",
-		"Adds a table's rows as leads to a Smartlead, Instantly or Lemlist campaign, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign, an Outreach sequence, a Salesloft cadence, or a Meta, LinkedIn or Google Ads audience (by id or name, from list_campaigns), matched by email (HeyReach: by LinkedIn profile URL; ad audiences: by email hashed with SHA-256): each person is sent once, rows without a usable email (or profile) are left out, and people already in a campaign are left alone by the tool. Lead fields (email, firstName, lastName, company, title, website, linkedin) are filled from columns guessed by name (Email, Work email, First name, Company, Title...) unless fields maps them to columns; custom adds the campaign's own template variables from columns. The campaign then emails these people: confirm the campaign and rows with the user first. Waits up to wait_seconds for the push to end and reports how many leads were added, already there, refused or left out.",
+		"Adds a table's rows as leads to a Smartlead, Instantly, Lemlist or Mailshake campaign, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign, an Outreach sequence, a Salesloft cadence, or a Meta, LinkedIn or Google Ads audience (by id or name, from list_campaigns), matched by email (HeyReach: by LinkedIn profile URL; ad audiences: by email hashed with SHA-256): each person is sent once, rows without a usable email (or profile) are left out, and people already in a campaign are left alone by the tool. Lead fields (email, firstName, lastName, company, title, website, linkedin) are filled from columns guessed by name (Email, Work email, First name, Company, Title...) unless fields maps them to columns; custom adds the campaign's own template variables from columns. The campaign then emails these people: confirm the campaign and rows with the user first. Waits up to wait_seconds for the push to end and reports how many leads were added, already there, refused or left out.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		tableProp+`, "tool": {"type": "string", "enum": `+sendingToolEnum()+`, "description": "Default: the first tool with a key"},
 		"campaign": {"type": "string", "description": "The campaign's id or name"},

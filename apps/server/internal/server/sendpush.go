@@ -207,7 +207,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, mailshake, heyreach, apollo, outreach, salesloft, meta, linkedinads or googleads)", tool)
 }
 
 // Campaigns lists a tool's campaigns.

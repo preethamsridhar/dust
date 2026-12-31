@@ -1253,6 +1253,44 @@ const send: Scene = {
   },
 };
 
+const mailshakeScene: Scene = {
+  name: "mailshake",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { mailshake: "demo" } });
+    try {
+      const table = await importTable("Austin founders", [
+        ["First name", "Last name", "Company", "Email", "AI opener"],
+        ["Ada", "Lovelace", "Acme", "ada@acme.example", "Congrats on the new Austin office."],
+        ["Katherine", "Johnson", "Umbrella", "katherine@umbrella.example", "Loved the Umbrella ops playbook you shared."],
+        ["Hedy", "Lamarr", "Globex", "hedy@globex.example", "Globex's new pricing page reads great."],
+        ["Alan", "Turing", "Initech", "alan@initech.example", "Your post on on-call rotations was spot on."],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Austin founders" })).toBeVisible();
+      await caption(page, "Mailshake joins the sending tools: add rows to a campaign with your own API key");
+      await click(page, page.getByRole("button", { name: "Send" }));
+      await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+      const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+      await dialog.getByLabel("Sending tool").selectOption("mailshake");
+      await caption(page, "Your live and paused campaigns; archived ones can't take recipients, so they aren't offered");
+      await moveTo(page, dialog.getByLabel("Campaign"));
+      await pause(page, 1400);
+      await dialog.getByLabel("Campaign").selectOption({ label: "Founders in Austin (active)" });
+      await caption(page, "The AI opener fills one of the campaign's own text fields");
+      await click(page, dialog.getByRole("button", { name: "Add variable" }));
+      await type(page, dialog.getByLabel("Variable name"), "opener");
+      await dialog.getByLabel("Column for opener").selectOption({ label: "AI opener" });
+      await pause(page, 1200);
+      await caption(page, "Dust waits for Mailshake's import: who was already in the campaign, who unsubscribed");
+      await click(page, dialog.getByRole("button", { name: "Add 4 rows" }));
+      await expect(page.getByText(/^Added 2 leads to Mailshake's Founders in Austin campaign/)).toBeVisible();
+      await pause(page, 3600);
+    } finally {
+      await api("PUT", "/settings", { keys: { mailshake: null } });
+    }
+  },
+};
+
 const outreach: Scene = {
   name: "outreach",
   async play(page) {
@@ -1786,6 +1824,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 
