@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
@@ -81,6 +82,14 @@ func (a *app) automationRoutes(api func(string, Handler)) {
 		list, err := a.Automations.List(t.ID)
 		if err != nil {
 			return err
+		}
+		// A webhook URL (a Slack incoming webhook, say) lets whoever has it post: viewers see its host.
+		if p := principalOf(r); p != nil && p.Role == "viewer" {
+			for i := range list {
+				if u, err := url.Parse(list[i].Action.URL); err == nil && list[i].Action.URL != "" {
+					list[i].Action.URL = u.Scheme + "://" + u.Host + "/…"
+				}
+			}
 		}
 		return WriteJSON(w, 200, list)
 	})

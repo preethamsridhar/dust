@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A viewer could read an automation's full webhook URL, such as a Slack incoming webhook that lets whoever has it
+  post to the channel. Viewers now see only its host, as settings already showed the signal webhook.
 - With no sign-in (no users, no `DUST_TOKEN`) anyone who reached Dust was an admin, including another site open in
   the same browser: its page could POST to localhost (text/plain needs no preflight), for example an automation that
   sends every row to its own webhook, or rebind its name to 127.0.0.1 and read the answers. Dust now answers only
