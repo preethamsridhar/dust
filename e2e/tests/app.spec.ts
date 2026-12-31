@@ -1977,6 +1977,39 @@ test("find companies by buying signals with Apollo: the tools they use, the role
   }
 });
 
+test("find companies researching your product on G2, highest buyer intent first, at no credit cost", async ({ page }) => {
+  // G2 here is the providers stand-in (fakes/fakeProviders.ts); fictional companies only.
+  expect((await page.request.put("/api/settings", { data: { keys: { g2: "e2e-g2" } } })).ok()).toBe(true);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    // G2 finds companies only: picking it switches the search over.
+    await dialog.getByLabel("Search with").selectOption("g2");
+    await expect(dialog.getByRole("radio", { name: "Companies" })).toBeChecked();
+    await expect(dialog).toContainText("Part of your G2 Buyer Intent plan: no credits per company.");
+    const intent = dialog.getByRole("group", { name: "Buyer intent on G2" });
+    await expect(dialog.getByLabel("Industry or keywords")).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(dialog).toContainText("Name your product on G2");
+    // A G2 link works as well as the slug.
+    await intent.getByLabel("Your product on G2").fill("https://www.g2.com/products/dust-crm/reviews");
+    await intent.getByLabel("Lowest intent score").fill("70");
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Researching dust-crm on G2, intent 70+" })).toBeVisible();
+    expect(Date.now() - started, "find click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByText("Found 2 companies with G2.")).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Intent score/ })).toBeVisible();
+    await expect(cell(page, 1, 0)).toHaveText("Acme");
+    await expect(cell(page, 1, 2)).toHaveText("92");
+    await expect(cell(page, 2, 0)).toHaveText("Umbrella");
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { g2: null } } });
+  }
+});
+
 test("find who is behind a hashed email: PDL first, then Apollo, and a non-hash costs nothing", async ({ page }) => {
   // PDL and Apollo here are the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { pdl: "e2e-pdl", apollo: "e2e-apollo" } } })).ok()).toBe(true);

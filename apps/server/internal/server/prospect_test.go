@@ -188,6 +188,7 @@ func TestFindProspects(t *testing.T) {
 			map[string]any{"id": "pdl", "name": "People Data Labs", "configured": false},
 			map[string]any{"id": "prospeo", "name": "Prospeo", "configured": false},
 			map[string]any{"id": "ocean", "name": "Ocean.io", "configured": false},
+			map[string]any{"id": "g2", "name": "G2", "configured": false},
 		})
 		if !strings.Contains(path(res.list()[0], "cost", "people").(string), "Searching is free") {
 			t.Fatal(res.text)
@@ -248,6 +249,7 @@ func TestFindLookalikes(t *testing.T) {
 		testutil.Within(t, "describing settings", time.Since(start), testutil.ColdCall)
 		expectMatch(t, "search", path(res.json, "search"), []any{
 			map[string]any{"id": "ocean", "name": "Ocean.io", "keyEnv": "OCEAN_API_KEY", "keySource": "env"},
+			map[string]any{"id": "g2", "name": "G2", "keyEnv": "G2_API_TOKEN", "keySource": nil},
 		})
 		if strings.Contains(res.text, "ocean-key") {
 			t.Fatal("the key reached the browser")
@@ -255,7 +257,7 @@ func TestFindLookalikes(t *testing.T) {
 		if set := e.call("PUT", "/settings", map[string]any{"keys": map[string]any{"ocean": "saved-key"}}); set.status != 200 {
 			t.Fatal(set.status, set.text)
 		}
-		expectMatch(t, "search after save", path(e.call("GET", "/settings", nil).json, "search"), []any{map[string]any{"id": "ocean", "keySource": "settings"}})
+		expectMatch(t, "search after save", path(e.call("GET", "/settings", nil).json, "search"), []any{map[string]any{"id": "ocean", "keySource": "settings"}, map[string]any{"id": "g2"}})
 	})
 
 	t.Run("without a provider, a lookalike search goes to Ocean.io, and a people search skips it", func(t *testing.T) {
@@ -294,6 +296,52 @@ func TestFindIntentFilters(t *testing.T) {
 		t.Fatal(q)
 	}
 	if bad := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{"fundedSince": 2026}}); bad.status != 400 || !strings.Contains(bad.text, "filters.fundedSince must be a date") {
+		t.Fatal(bad.status, bad.text)
+	}
+}
+
+func TestFindG2Intent(t *testing.T) {
+	var got atomic.Value
+	g2 := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer g2-token" {
+			w.WriteHeader(401)
+			fmt.Fprint(w, `{"errors":[{"status":"401","title":"Bad Credentials"}]}`)
+			return
+		}
+		got.Store(r.URL.Path + "?" + r.URL.RawQuery)
+		fmt.Fprint(w, `{"data":[{"id":"a","type":"buyer_intent","attributes":{"company_name":"Acme","company_domain":"acme.example","company_intent_score":88,"total_activity":31,"last_seen_at":"2026-12-29T09:00:00Z"}}],"links":{"next":null}}`)
+	})
+	s := memStore(t)
+	settings := NewSettings(s, map[string]string{"G2_API_TOKEN": "g2-token", "APOLLO_API_KEY": "apollo-key"})
+	bus := NewEventBus()
+	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fakeFetch(map[string]http.Handler{"https://data.g2.com/": g2, "https://api.apollo.io/": &fakeApolloSearch{}})})
+	e := caller{t, NewApp(AppDeps{Store: s, Settings: settings, Runner: runner, Bus: bus})}
+
+	start := time.Now()
+	// No provider picked, Apollo has a key too: a search for your G2 product goes to G2.
+	res := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{"intentProduct": "dust-crm", "minIntent": 70, "activeDays": 14}})
+	testutil.Within(t, "a G2 intent search (stand-in G2)", time.Since(start), testutil.ColdCall)
+	if res.status != 201 {
+		t.Fatal(res.status, res.text)
+	}
+	expectMatch(t, "found", res.json, map[string]any{"provider": "g2", "rows": float64(1), "credits": float64(0),
+		"table": map[string]any{"name": "Researching dust-crm on G2, intent 70+, last 14 days"}})
+	q, _ := got.Load().(string)
+	if !strings.HasPrefix(q, "/api/v2/products/dust-crm/buyer_intent?") || !strings.Contains(q, "company_intent_score_gteq%5D=70") {
+		t.Fatal(q)
+	}
+	id := path(res.json, "table", "id").(string)
+	cols := e.call("GET", "/tables/"+id, nil)
+	if !strings.Contains(cols.text, `"Intent score"`) || !strings.Contains(cols.text, `"Last seen"`) {
+		t.Fatal(cols.text)
+	}
+	// The token is a Find (search only) key in Settings, never sent to the browser.
+	set := e.call("GET", "/settings", nil)
+	expectMatch(t, "search", path(set.json, "search"), []any{map[string]any{"id": "ocean"}, map[string]any{"id": "g2", "keyEnv": "G2_API_TOKEN", "keySource": "env"}})
+	if strings.Contains(set.text, "g2-token") {
+		t.Fatal("the token reached the browser")
+	}
+	if bad := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{"minIntent": "high"}}); bad.status != 400 {
 		t.Fatal(bad.status, bad.text)
 	}
 }

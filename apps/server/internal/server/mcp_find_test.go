@@ -38,6 +38,9 @@ func TestFindProspectsOverMCP(t *testing.T) {
 	expectMatch(t, "intent", intent, map[string]any{"table": "Companies: using Salesforce, hiring SDR, funded since 2026-07-01", "rows": 1})
 	mustMatch(t, "intent elsewhere", e.fail(c, "find_prospects", map[string]any{"kind": "companies", "provider": "pdl", "technologies": []string{"Stripe"}}), `only Apollo filters by technology, hiring or funding`)
 
+	mustMatch(t, "G2 intent elsewhere", e.fail(c, "find_prospects", map[string]any{"kind": "companies", "provider": "apollo", "intent_product": "dust-crm", "min_intent": 70}), `only G2 finds companies by buyer intent`)
+	mustMatch(t, "G2 without a token", e.fail(c, "find_prospects", map[string]any{"kind": "companies", "intent_product": "dust-crm"}), `add a G2 API key in Settings`)
+
 	nothing := newMCPEnv(t, mcpOpts{env: map[string]string{"APOLLO_API_KEY": "apollo-key"}, fetch: fakeFetch(map[string]http.Handler{"https://api.apollo.io/": &fakeApolloSearch{}})})
 	expectMatch(t, "nothing", nothing.call(nothing.connect("", ""), "find_prospects", map[string]any{"kind": "people", "titles": []string{"Astronaut"}}),
 		map[string]any{"table_id": nil, "rows": 0, "summary": "Nothing matched: try fewer or broader filters."})

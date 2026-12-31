@@ -305,7 +305,7 @@ func TestRefusals(t *testing.T) {
 		{"limit", apolloKey, Query{Provider: "apollo", Kind: People, Limit: 1001, Filters: Filters{Titles: []string{"CTO"}}}, "limit must be from 1 to 1,000"},
 		{"headcount", apolloKey, Query{Provider: "apollo", Kind: People, Limit: 10, Filters: Filters{MinEmployees: 500, MaxEmployees: 50}}, "the most employees must be at least the fewest"},
 		{"kind", apolloKey, Query{Provider: "apollo", Kind: "jobs", Limit: 10, Filters: Filters{Titles: []string{"CTO"}}}, "find people or companies"},
-		{"provider", apolloKey, Query{Provider: "hunter", Kind: People, Limit: 10, Filters: Filters{Titles: []string{"CTO"}}}, "hunter can't search; use apollo, pdl, prospeo or ocean"},
+		{"provider", apolloKey, Query{Provider: "hunter", Kind: People, Limit: 10, Filters: Filters{Titles: []string{"CTO"}}}, "hunter can't search; use apollo, pdl, prospeo, ocean or g2"},
 		{"no key", nil, Query{Provider: "apollo", Kind: People, Limit: 10, Filters: Filters{Titles: []string{"CTO"}}}, "add an Apollo API key in Settings to search"},
 	}
 	for _, c := range cases {

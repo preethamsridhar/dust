@@ -30,7 +30,7 @@ func (l *listFlag) Set(v string) error {
 	return nil
 }
 
-const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--similar-to D] [--technology T] [--hiring T] [--funded-since YYYY-MM-DD] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo|ocean] [--name N]"
+const findUsage = "usage: dust find <people|companies> [--title T] [--keyword K] [--location L] [--domain D] [--similar-to D] [--technology T] [--hiring T] [--funded-since YYYY-MM-DD] [--g2-product P] [--min-intent N] [--active-days N] [--min-employees N] [--max-employees N] [--limit N] [--provider apollo|pdl|prospeo|ocean|g2] [--name N]"
 
 // find searches a provider for people or companies into a new table and prints its id.
 func (c *client) find(args []string, out, errOut io.Writer) error {
@@ -44,10 +44,13 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 	fs.Var(&technologies, "technology", "a tool the company uses now, like Salesforce (Apollo)")
 	fs.Var(&hiring, "hiring", "a job title in the company's open postings (companies; Apollo)")
 	fundedSince := fs.String("funded-since", "", "latest funding round on or after this date, YYYY-MM-DD (companies; Apollo)")
+	g2Product := fs.String("g2-product", "", "your product on G2, by slug or id: companies researching it (G2 buyer intent)")
+	minIntent := fs.Int("min-intent", 0, "lowest G2 intent score, 0 to 100")
+	activeDays := fs.Int("active-days", 0, "count G2 activity in the last this many days (default 30)")
 	minEmp := fs.Int("min-employees", 0, "fewest employees")
 	maxEmp := fs.Int("max-employees", 0, "most employees")
 	limit := fs.Int("limit", 100, "most records to find, up to 1,000")
-	provider := fs.String("provider", "", "apollo, pdl, prospeo or ocean (default: the first with a key that can run the search)")
+	provider := fs.String("provider", "", "apollo, pdl, prospeo, ocean or g2 (default: the first with a key that can run the search)")
 	name := fs.String("name", "", "the new table's name")
 	pos, err := flags(fs, args)
 	if err != nil {
@@ -58,6 +61,15 @@ func (c *client) find(args []string, out, errOut io.Writer) error {
 	}
 	kind := prospect.Kind(pos[0])
 	filters := map[string]any{"titles": titles, "keywords": keywords, "locations": locations, "domains": domains, "similarTo": similarTo, "technologies": technologies, "hiring": hiring}
+	if *g2Product != "" {
+		filters["intentProduct"] = *g2Product
+	}
+	if *minIntent != 0 {
+		filters["minIntent"] = *minIntent
+	}
+	if *activeDays != 0 {
+		filters["activeDays"] = *activeDays
+	}
 	if *fundedSince != "" {
 		filters["fundedSince"] = *fundedSince
 	}

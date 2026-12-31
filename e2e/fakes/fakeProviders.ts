@@ -65,6 +65,14 @@ const SIGNALS: Record<string, { tech: string[]; hiring: string[]; funded: string
   "globex.example": { tech: [], hiring: ["SDR"], funded: null },
 };
 
+// G2 buyer intent: fictional companies researching the product dust-crm, highest score first.
+const G2_INTENT = [
+  { company_name: "Acme", company_domain: "acme.example", company_country: "United States", company_industry: "Software Publishers", company_employees: "1001-5000", company_intent_score: 92, total_activity: 41, last_seen_at: `${daysAgo(1)}T09:12:00Z` },
+  { company_name: "Umbrella", company_domain: "umbrella.example", company_country: "United States", company_industry: "Biotechnology", company_employees: "201-500", company_intent_score: 81, total_activity: 17, last_seen_at: `${daysAgo(3)}T14:40:00Z` },
+  { company_name: "Globex", company_domain: "globex.example", company_country: "United States", company_industry: "Logistics", company_employees: "11-50", company_intent_score: 64, total_activity: 6, last_seen_at: `${daysAgo(9)}T08:05:00Z` },
+  { company_name: "Initech", company_domain: "initech.example", company_country: "United States", company_industry: "IT Services", company_employees: "501-1000", company_intent_score: 45, total_activity: 2, last_seen_at: `${daysAgo(20)}T17:30:00Z` },
+];
+
 const COMPANIES = [
   { name: "Acme", primary_domain: "acme.example", industry: "computer software", keywords: ["software", "robotics"], estimated_num_employees: 1200, founded_year: 2009, city: "Austin", state: "Texas", country: "United States" },
   { name: "Initech", primary_domain: "initech.example", industry: "information technology", keywords: ["software", "fintech"], estimated_num_employees: 800, founded_year: 1998, city: "Dallas", state: "Texas", country: "United States" },
@@ -563,6 +571,14 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
         (c) => has([c.industry, ...c.keywords].join(" "), q.getAll("q_organization_keyword_tags[]")) && has(`${c.city}, ${c.state}, ${c.country}`, q.getAll("organization_locations[]")) && inRange(c.estimated_num_employees, q.getAll("organization_num_employees_ranges[]")) && hasSignals(c.primary_domain, q),
       );
       return json(res, 200, { pagination: { total_entries: found.length }, organizations: page(q, found) });
+    }
+    case "/data.g2.com/api/v2/products/dust-crm/buyer_intent": {
+      // G2 buyer intent for the product dust-crm: companies researching it, highest score first.
+      if (!["Bearer e2e-g2", "Bearer demo"].includes(String(req.headers.authorization))) return json(res, 401, { errors: [{ status: "401", title: "Bad Credentials" }] });
+      const min = Number(q.get("dimension_filters[company_intent_score_gteq]") ?? 0);
+      const only = q.get("dimension_filters[company_domain_in]")?.split(",");
+      const data = G2_INTENT.filter((c) => c.company_intent_score >= min && (!only || only.includes(c.company_domain))).map((c, i) => ({ id: `g2-${i}`, type: "buyer_intent", attributes: c }));
+      return json(res, 200, { data, links: { next: null } });
     }
     case "/api.pricing.example/v1/accounts": {
       if (req.headers.authorization !== "Bearer demo-pricing-key") return json(res, 401, { error: "bad key" });

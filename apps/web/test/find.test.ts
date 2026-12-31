@@ -13,6 +13,9 @@ const form = (over: Partial<FindForm> = {}): FindForm => ({
   technologies: "",
   hiring: "",
   fundedWithin: "",
+  intentProduct: "",
+  minIntent: "",
+  activeDays: "",
   minEmployees: "",
   maxEmployees: "",
   limit: "100",
@@ -144,6 +147,24 @@ describe("Lookalike companies (Ocean.io)", () => {
     expect(buildFindRequest(form({ provider: "pdl", kind: "companies", technologies: "Stripe" }), now)).toEqual({
       error: "Only Apollo filters by technology, hiring or funding: pick it under Search with.",
     });
+  });
+
+  it("sends a G2 buyer intent search: your product, a minimum score and a window", async () => {
+    const { value, ms } = await fastest(() =>
+      buildFindRequest(form({ provider: "g2", kind: "companies", intentProduct: " https://www.g2.com/products/dust-crm/reviews ", minIntent: "70", activeDays: "14", domains: "acme.example" })),
+    );
+    expect(value).toEqual({ provider: "g2", kind: "companies", limit: 100, filters: { intentProduct: "dust-crm", minIntent: 70, activeDays: 14, domains: ["acme.example"] } });
+    expect(ms).toBeLessThan(1);
+    // Fields G2 can't filter on are left out, even when filled before switching.
+    expect(buildFindRequest(form({ provider: "g2", kind: "companies", intentProduct: "dust-crm", keywords: "fintech", locations: "Texas" }))).toEqual({
+      provider: "g2",
+      kind: "companies",
+      limit: 100,
+      filters: { intentProduct: "dust-crm" },
+    });
+    expect(buildFindRequest(form({ provider: "g2", kind: "people", intentProduct: "dust-crm" }))).toEqual({ error: "G2 finds companies, not people." });
+    expect(buildFindRequest(form({ provider: "g2", kind: "companies" }))).toEqual({ error: "Name your product on G2: its slug, as in g2.com/products/<slug>." });
+    expect(buildFindRequest(form({ provider: "g2", kind: "companies", intentProduct: "dust-crm", minIntent: "150" }))).toEqual({ error: "The minimum intent score is from 0 to 100." });
   });
 
   it("shows fractional credits as Ocean.io charges them", () => {

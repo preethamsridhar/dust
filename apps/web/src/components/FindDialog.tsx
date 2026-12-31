@@ -31,6 +31,9 @@ export function FindDialog({
     technologies: "",
     hiring: "",
     fundedWithin: "",
+    intentProduct: "",
+    minIntent: "",
+    activeDays: "",
     minEmployees: "",
     maxEmployees: "",
     limit: "100",
@@ -60,6 +63,7 @@ export function FindDialog({
   const provider = providers?.find((p) => p.id === form.provider);
   const people = form.kind === "people";
   const ocean = form.provider === "ocean";
+  const g2 = form.provider === "g2";
   // A provider that can't find this kind (Ocean.io finds only companies).
   const canFind = (p: FindProvider | undefined, k: FindKind) => !p || p.cost[k] !== undefined;
   const pick = (id: string) => {
@@ -147,11 +151,37 @@ export function FindDialog({
           <input className={inputClass} placeholder="VP Sales, Head of Sales" value={form.titles} onChange={(e) => set({ titles: e.target.value })} />
         </Field>
       )}
-      {!people && (
+      {g2 && (
+        <fieldset className="mb-3 rounded-lg border border-stone-200 px-3 pt-2">
+          <legend className="px-1 text-xs font-medium text-stone-700">Buyer intent on G2</legend>
+          <Field label="Your product on G2" hint="Its slug or link, as in g2.com/products/<slug>. Finds companies researching it, its category or its competitors.">
+            <input className={inputClass} placeholder="your-product" value={form.intentProduct} onChange={(e) => set({ intentProduct: e.target.value })} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Lowest intent score" hint="0 to 100, from the last 7 days.">
+              <input className={inputClass} inputMode="numeric" placeholder="70" value={form.minIntent} onChange={(e) => set({ minIntent: e.target.value })} />
+            </Field>
+            <Field label="Active in the last">
+              <Select
+                value={form.activeDays}
+                onChange={(v) => set({ activeDays: v })}
+                options={[
+                  { value: "7", label: "7 days" },
+                  { value: "14", label: "14 days" },
+                  { value: "", label: "30 days" },
+                  { value: "90", label: "90 days" },
+                ]}
+              />
+            </Field>
+          </div>
+        </fieldset>
+      )}
+      {!people && !g2 && (
         <Field label="Similar to (lookalikes)" hint={ocean ? "Companies like these. Separate domains with commas." : "Ocean.io finds lookalikes: pick it under Search with."}>
           <input className={inputClass} placeholder="attio.com, hubspot.com" value={form.similarTo} onChange={(e) => set({ similarTo: e.target.value })} />
         </Field>
       )}
+      {!g2 && (
       <div className="grid grid-cols-2 gap-3">
         {!ocean && (
           <Field label={people ? "Company industry or keywords" : "Industry or keywords"}>
@@ -172,6 +202,7 @@ export function FindDialog({
           <input className={inputClass} inputMode="numeric" placeholder="1,000" value={form.maxEmployees} onChange={(e) => set({ maxEmployees: e.target.value })} />
         </Field>
       </div>
+      )}
       <Field label={people ? "Only at these companies (domains)" : "Only these domains"} hint="Optional. Separate with commas.">
         <input className={inputClass} placeholder="acme.example, globex.example" value={form.domains} onChange={(e) => set({ domains: e.target.value })} />
       </Field>

@@ -49,6 +49,13 @@ type Filters struct {
 	Hiring []string `json:"hiring,omitempty"`
 	// FundedSince is a date, YYYY-MM-DD: the company's latest funding round was on or after it (companies; Apollo only).
 	FundedSince string `json:"fundedSince,omitempty"`
+	// IntentProduct is your product on G2, by id or slug: find companies researching it, its
+	// category or its competitors (G2 only).
+	IntentProduct string `json:"intentProduct,omitempty"`
+	// MinIntent is the lowest G2 intent score, 0 to 100 (G2 only).
+	MinIntent int `json:"minIntent,omitempty"`
+	// ActiveDays counts G2 activity in the last this many days; 0 means 30 (G2 only).
+	ActiveDays int `json:"activeDays,omitempty"`
 }
 
 // Query is one search.
@@ -99,7 +106,7 @@ type searcher interface {
 	search(ctx context.Context, pc *core.ProviderContext, key string, q Query) (Result, error)
 }
 
-var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}, "prospeo": prospeo{}, "ocean": ocean{}}
+var searchers = map[string]searcher{"apollo": apollo{}, "pdl": pdl{}, "prospeo": prospeo{}, "ocean": ocean{}, "g2": g2{}}
 
 // Providers are the providers that can search, in the order the app offers them.
 var Providers = []Info{
@@ -117,6 +124,9 @@ var Providers = []Info{
 	}},
 	{ID: "ocean", Name: "Ocean.io", KeyEnv: "OCEAN_API_KEY", SignupURL: "https://app.ocean.io/docs/getting-started/authentication", Cost: map[Kind]string{
 		Companies: "0.2 Ocean.io credits per company found. The only source that finds lookalikes: companies like the ones you name.",
+	}},
+	{ID: "g2", Name: "G2", KeyEnv: "G2_API_TOKEN", SignupURL: "https://documentation.g2.com/docs/buyer-intent", Cost: map[Kind]string{
+		Companies: "Part of your G2 Buyer Intent plan: no credits per company. Finds companies researching your product, its category or its competitors on G2.",
 	}},
 }
 
@@ -138,7 +148,7 @@ var (
 func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, error) {
 	s, ok := searchers[q.Provider]
 	if !ok {
-		return Result{}, inputErr("%s can't search; use apollo, pdl, prospeo or ocean", q.Provider)
+		return Result{}, inputErr("%s can't search; use apollo, pdl, prospeo, ocean or g2", q.Provider)
 	}
 	if q.Kind != People && q.Kind != Companies {
 		return Result{}, inputErr("find people or companies")
@@ -152,6 +162,9 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 	}
 	if len(f.SimilarTo) > 0 && q.Provider != "ocean" {
 		return Result{}, inputErr("only Ocean.io finds lookalike companies: pick it to use Similar to")
+	}
+	if (f.IntentProduct != "" || f.MinIntent > 0 || f.ActiveDays > 0) && q.Provider != "g2" {
+		return Result{}, inputErr("only G2 finds companies by buyer intent: pick it to use them")
 	}
 	if len(f.Technologies)+len(f.Hiring) > 0 || f.FundedSince != "" {
 		if q.Provider != "apollo" {
@@ -197,9 +210,12 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 		}
 		res.Partial = fmt.Sprintf("%s: %s (stopped after %s %s)", providerName(q.Provider), msg, commas(len(res.Rows)), what)
 	}
-	if q.Kind == People {
+	switch {
+	case res.Header != nil:
+		// The provider's own columns (G2's intent).
+	case q.Kind == People:
 		res.Header = peopleHeader
-	} else {
+	default:
 		res.Header = companyHeader
 	}
 	if res.Rows == nil {
@@ -282,6 +298,13 @@ func clean(kind Kind, f Filters) (Filters, error) {
 	if kind == People && len(f.SimilarTo) > 0 {
 		return f, inputErr("Similar to finds companies, not people")
 	}
+	f.IntentProduct = strings.TrimSpace(f.IntentProduct)
+	if f.MinIntent < 0 || f.MinIntent > 100 {
+		return f, inputErr("the minimum intent score is from 0 to 100")
+	}
+	if f.ActiveDays < 0 || f.ActiveDays > 365 {
+		return f, inputErr("recent activity is from 1 to 365 days")
+	}
 	if f.MinEmployees < 0 || f.MaxEmployees < 0 {
 		return f, inputErr("employee counts can't be negative")
 	}
@@ -291,7 +314,7 @@ func clean(kind Kind, f Filters) (Filters, error) {
 	if kind == Companies && len(f.Titles) > 0 {
 		return f, inputErr("job titles only apply to people")
 	}
-	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains)+len(f.SimilarTo)+len(f.Technologies)+len(f.Hiring) == 0 && f.FundedSince == "" && f.MinEmployees == 0 && f.MaxEmployees == 0 {
+	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains)+len(f.SimilarTo)+len(f.Technologies)+len(f.Hiring) == 0 && f.FundedSince == "" && f.IntentProduct == "" && f.MinEmployees == 0 && f.MaxEmployees == 0 {
 		return f, inputErr("add at least one filter")
 	}
 	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.SimilarTo, f.Technologies, f.Hiring} {

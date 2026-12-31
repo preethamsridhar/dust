@@ -51,15 +51,27 @@ func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, e
 	// A search page is bigger and slower than one enrichment.
 	pc.Timeout = 30 * time.Second
 	if req.Provider == "" {
-		req.Provider = prospect.Providers[0].ID
-		for _, p := range prospect.Providers {
-			// The first with a key that can run this search: one that finds this kind, and
-			// Ocean.io for lookalikes and Apollo for technology, hiring or funding, the only ones
-			// that filter on them.
-			if pc.Keys[p.ID] != "" && p.Cost[req.Kind] != "" && (len(req.Filters.SimilarTo) == 0 || p.ID == "ocean") && (!intent(req.Filters) || p.ID == "apollo") {
-				req.Provider = p.ID
-				break
+		// One that can run this search: one that finds this kind, and Ocean.io for lookalikes,
+		// Apollo for technology, hiring or funding and G2 for buyer intent, the only ones that
+		// filter on them.
+		can := func(p prospect.Info) bool {
+			f := req.Filters
+			return p.Cost[req.Kind] != "" && (len(f.SimilarTo) == 0 || p.ID == "ocean") && (!intent(f) || p.ID == "apollo") && (f.IntentProduct == "") == (p.ID != "g2")
+		}
+		// The first with a key; failing that, the first that could, so the answer is which key to add.
+		pick := func(keyed bool) string {
+			for _, p := range prospect.Providers {
+				if can(p) && (!keyed || pc.Keys[p.ID] != "") {
+					return p.ID
+				}
 			}
+			return ""
+		}
+		if req.Provider = pick(true); req.Provider == "" {
+			req.Provider = pick(false)
+		}
+		if req.Provider == "" {
+			req.Provider = prospect.Providers[0].ID
 		}
 	}
 	res, err := prospect.Search(ctx, &pc, req.Query)
@@ -126,6 +138,18 @@ func findName(q prospect.Query) string {
 	}
 	var name string
 	switch {
+	case f.IntentProduct != "":
+		// A G2 intent search is named after the product: "Researching dust-crm on G2, intent 70+".
+		name = "Researching " + f.IntentProduct + " on G2"
+		if f.MinIntent > 0 {
+			name += ", intent " + strconv.Itoa(f.MinIntent) + "+"
+		}
+		if f.ActiveDays > 0 {
+			name += ", last " + strconv.Itoa(f.ActiveDays) + " days"
+		}
+		if len(parts) > 0 {
+			name += ", " + strings.Join(parts, ", ")
+		}
 	case len(f.SimilarTo) > 0:
 		// A lookalike search is named after its seeds: "Companies like attio.com +1, US".
 		name = "Companies like " + f.SimilarTo[0]
@@ -213,6 +237,19 @@ func readFindRequest(r *http.Request) (FindRequest, error) {
 			return req, httpErr(400, "filters.fundedSince must be a date like 2026-01-31")
 		}
 		q.FundedSince = s
+	}
+	if v, ok := f["intentProduct"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok {
+			return req, httpErr(400, "filters.intentProduct must be your product's G2 slug or id")
+		}
+		q.IntentProduct = s
+	}
+	if q.MinIntent, err = whole("minIntent"); err != nil {
+		return req, err
+	}
+	if q.ActiveDays, err = whole("activeDays"); err != nil {
+		return req, err
 	}
 	if q.MinEmployees, err = whole("minEmployees"); err != nil {
 		return req, err

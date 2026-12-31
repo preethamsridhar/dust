@@ -24,6 +24,12 @@ export interface FindFilters {
   hiring?: string[];
   /** YYYY-MM-DD: the latest funding round was on or after it (companies; Apollo only). */
   fundedSince?: string;
+  /** Your product on G2, by slug or id: companies researching it (G2 only). */
+  intentProduct?: string;
+  /** Lowest G2 intent score, 0 to 100 (G2 only). */
+  minIntent?: number;
+  /** Count G2 activity in the last this many days; the server's default is 30 (G2 only). */
+  activeDays?: number;
   minEmployees?: number;
   maxEmployees?: number;
 }
@@ -61,6 +67,11 @@ export interface FindForm {
   hiring: string;
   /** Months: raised a round in the last this many; "" for any time. */
   fundedWithin: string;
+  /** G2 buyer intent: your product's slug, id or G2 link. */
+  intentProduct: string;
+  minIntent: string;
+  /** Days; "" for the default. */
+  activeDays: string;
   minEmployees: string;
   maxEmployees: string;
   limit: string;
@@ -95,6 +106,7 @@ function whole(text: string): number | undefined {
 /** The search to send, or what to fix first. */
 export function buildFindRequest(f: FindForm, now = Date.now()): FindRequest | { error: string } {
   const people = f.kind === "people";
+  if (f.provider === "g2") return g2Request(f);
   const filters: FindFilters = {};
   const titles = people ? splitList(f.titles) : [];
   const keywords = splitList(f.keywords);
@@ -170,4 +182,33 @@ export function monthsBefore(now: number, months: number): string {
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const day = Math.min(d.getUTCDate(), last);
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** A G2 product from its slug, id or link (g2.com/products/<slug>/reviews gives the slug). */
+export function g2Product(text: string): string {
+  const t = text.trim();
+  const m = /g2\.com\/products\/([^/?#\s]+)/i.exec(t);
+  return m ? m[1]! : t;
+}
+
+/** A G2 buyer intent search: companies researching your product; only the fields G2 filters on. */
+function g2Request(f: FindForm): FindRequest | { error: string } {
+  if (f.kind === "people") return { error: "G2 finds companies, not people." };
+  const intentProduct = g2Product(f.intentProduct);
+  if (!intentProduct) return { error: "Name your product on G2: its slug, as in g2.com/products/<slug>." };
+  const minIntent = whole(f.minIntent);
+  if (Number.isNaN(minIntent) || (minIntent !== undefined && minIntent > 100)) return { error: "The minimum intent score is from 0 to 100." };
+  const activeDays = whole(f.activeDays);
+  if (Number.isNaN(activeDays) || (activeDays !== undefined && (activeDays < 1 || activeDays > 365))) return { error: "Recent activity is from 1 to 365 days." };
+  const domains = splitList(f.domains);
+  if (domains.length > MAX_DOMAINS) return { error: "Up to 1,000 domains." };
+  const filters: FindFilters = { intentProduct };
+  if (minIntent) filters.minIntent = minIntent;
+  if (activeDays) filters.activeDays = activeDays;
+  if (domains.length) filters.domains = domains;
+  const limit = whole(f.limit);
+  if (limit === undefined || Number.isNaN(limit) || limit < 1 || limit > 1000) return { error: "Find from 1 to 1,000 at a time." };
+  const req: FindRequest = { provider: "g2", kind: "companies", limit, filters };
+  if (f.name.trim()) req.name = f.name.trim();
+  return req;
 }

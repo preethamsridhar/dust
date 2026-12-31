@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A Find search that only one source can run (Ocean.io lookalikes, G2 intent) with that source's key missing said to
+  pick it, even though it was the only choice; it now says which key to add.
 - Five provider tests (Enrow, Bouncer, LeadMagic, NeverBounce, RocketReach) timed a single run, so one slow run on a
   busy CI machine failed them; they take the fastest of a few runs, each with its own stand-in.
 - The table header said "1 rows" for a table with one row; it now says "1 row" (and "1 column").
@@ -134,6 +136,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Find with G2 buyer intent: the companies researching your product, its category or its competitors on G2, highest
+  intent score first, with their activity and when they were last seen. No credits (part of a G2 Buyer Intent plan).
+  In the Find dialog, `dust find --g2-product`, and `find_prospects` (`intent_product`, `min_intent`, `active_days`).
 - Find by buying signals with Apollo: the tools a company uses, the job titles it is hiring for, and a funding
   round in the last 3 to 24 months. In the Find dialog, `dust find --technology/--hiring/--funded-since` and
   `find_prospects` (`technologies`, `hiring`, `funded_since`).

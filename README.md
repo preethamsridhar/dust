@@ -255,6 +255,19 @@ SDR --funded-since 2026-06-30`, and `technologies`, `hiring` and `funded_since` 
 <p align="center"><img alt="Find companies in Texas that use Salesforce, are hiring SDRs and raised in the last 6 months: one company, Acme" src="demos/gifs/buying-signals.gif" width="860"></p>
 <p align="center"><sub><a href="demos/videos/buying-signals.webm">Full-quality video</a></sub></p>
 
+**Buyer intent from G2.** With a [G2 Buyer Intent](https://documentation.g2.com/docs/buyer-intent) plan, pick
+**G2** under *Search with* and name your product (its slug, or its g2.com link): Dust finds the companies researching
+it, its category or its competitors on G2, Capterra, GetApp and Software Advice, highest intent score first. Narrow
+by the lowest intent score (0 to 100, from the last 7 days), how recent the activity is (7 to 90 days) and domains.
+Each row has the company, its domain, intent score, activity, when it was last seen, country, industry and size,
+ready for the waterfalls. It spends no credits: it is part of the G2 plan. Add a token with the `buyer_intent.read`
+scope (from [my.g2.com/developers](https://my.g2.com/developers)) under **Settings → Find (search only)** or as
+`G2_API_TOKEN`. Also `dust find companies --g2-product your-product --min-intent 70` and `intent_product`,
+`min_intent` and `active_days` in `find_prospects`.
+
+<p align="center"><img alt="Find with G2: companies researching the product dust-crm with intent 70 or more, Acme at 92 and Umbrella at 81, with their activity and when they were last seen" src="demos/gifs/g2-intent.gif" width="860"></p>
+<p align="center"><sub><a href="demos/videos/g2-intent.webm">Full-quality video</a></sub></p>
+
 Rate limits are retried, but a request that costs credits is never sent twice;
 if a provider fails part-way the rows already paid for are kept, and a search finishes even if you close the tab.
 Dust never resells data: you search with your own account.
@@ -793,7 +806,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `find_duplicates`, `merge_duplicates` | Rows that match on some columns, and merging them (marked destructive) |
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
-| `find_prospects` | Search Apollo, People Data Labs, Prospeo or Ocean.io for people or companies (or lookalikes of companies you name) into a new table (marked as reaching outside services: it spends credits) |
+| `find_prospects` | Search Apollo, People Data Labs, Prospeo, Ocean.io or G2 for people or companies (lookalikes of companies you name, or companies researching your product on G2) into a new table (marked as reaching outside services: it spends credits) |
 | `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist, Mailshake or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta, LinkedIn and Google Ads audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot, Salesforce, Pipedrive or Attio (pull, push or both) |
@@ -826,7 +839,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
-| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `OCEAN_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `OCEAN_API_KEY` · `G2_API_TOKEN` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_URL` | *unset* | Snowflake connection for **Export to Snowflake** (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH&role=ROLE`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_PRIVATE_KEY` | *unset* | The unencrypted RSA private key (PEM, or the path of the key file) Dust signs in to Snowflake with. One saved in Settings takes precedence. |
@@ -969,6 +982,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
 - [x] Find by buying signals: technologies in use, open roles and recent funding (Apollo)
+- [x] Buyer intent from G2: companies researching your product, its category or its competitors
 - [x] Prospeo as a third Find source, and semicolons to separate places that have commas
 - [x] Lookalike companies: find companies like the ones you name (Ocean.io)
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email

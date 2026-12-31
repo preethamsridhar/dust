@@ -70,6 +70,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 44 | [UK company records from Companies House](#44-companies-house) | ✅ Recorded |
 | 45 | [Scheduled tasks: Ask Dust on a schedule](#45-scheduled-tasks) | ✅ Recorded |
 | 46 | [Find by buying signals](#46-find-by-buying-signals) | ✅ Recorded |
+| 47 | [Buyer intent from G2](#47-buyer-intent-from-g2) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -524,3 +525,13 @@ looked for.
 <img alt="The Find dialog with Buying signals filled in (Uses Salesforce, Hiring for SDR, Raised a round in the last 6 months), and the new table with one company, Acme" src="gifs/buying-signals.gif" width="860">
 
 [Full-quality video](videos/buying-signals.webm)
+
+## 47. Buyer intent from G2
+
+*Find people or companies* with **G2** as the source: the product *dust-crm* and a lowest intent score of 70. Acme
+(92) and Umbrella (81) are researching it; Globex and Initech score lower and are left out. The new table is named
+after the search and has each company's intent score, activity and when it was last seen. No credits are spent.
+
+<img alt="The Find dialog with G2 picked, product dust-crm and lowest intent score 70, then a table with Acme at 92 and Umbrella at 81, their activity and last seen dates" src="gifs/g2-intent.gif" width="860">
+
+[Full-quality video](videos/g2-intent.webm)

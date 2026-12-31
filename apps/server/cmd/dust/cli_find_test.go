@@ -159,3 +159,22 @@ func TestCLIFindIntent(t *testing.T) {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 }
+
+func TestCLIFindG2Intent(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/data.g2.com/api/v2/products/dust-crm/buyer_intent" || r.Header.Get("Authorization") != "Bearer demo" || r.URL.Query().Get("dimension_filters[company_intent_score_gteq]") != "80" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":[{"id":"a","attributes":{"company_name":"Northwind","company_domain":"northwind.example","company_intent_score":93,"total_activity":40}}],"links":{"next":null}}`)
+	}))
+	defer fake.Close()
+	env, _ := serveDust(t, map[string]string{"DUST_STANDIN_URL": fake.URL, "G2_API_TOKEN": "demo"})
+	r := dust(env, "", "find", "companies", "--g2-product", "dust-crm", "--min-intent", "80")
+	testutil.Within(t, "dust find --g2-product against a local stand-in", r.took, 500*time.Millisecond)
+	want := "Found 1 company with G2. Table: Researching dust-crm on G2, intent 80+."
+	if r.code != 0 || strings.TrimSpace(r.err) != want {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+}
