@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The server was built with Go 1.26.0, which has 36 known standard-library vulnerabilities its code can reach
+  (crypto/x509, net/url and others); it now needs 1.26.12, and CI runs govulncheck on every push.
 - API request bodies had no size limit (imports and webhooks did): an endless one was read into memory whole. Every
   request body is now capped at the import size, 25 MB, and a bigger one gets 413.
 - Stopping Dust cut off a scheduled agent task that was running, with no record of the run, and could start a new

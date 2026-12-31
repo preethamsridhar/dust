@@ -1,6 +1,6 @@
 module github.com/preethamsridhar/dust/apps/server
 
-go 1.26.0
+go 1.26.12
 
 require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
