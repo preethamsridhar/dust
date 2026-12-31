@@ -868,7 +868,7 @@ export function App() {
       )}
       {importWarehouseOpen && (
         <WarehouseImportDialog
-          where={{ postgres: meta?.postgres?.target ?? null, bigquery: meta?.google?.email ? (meta.google.email.split("@")[1]?.split(".")[0] ?? meta.google.email) : null }}
+          where={{ postgres: meta?.postgres?.target ?? null, bigquery: meta?.google?.email ?? null }}
           onClose={() => setImportWarehouseOpen(false)}
           onSettings={() => {
             setImportWarehouseOpen(false);

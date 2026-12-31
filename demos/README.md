@@ -177,9 +177,10 @@ the other way: a read-only SQL query on that Postgres becomes a new table.
 ## 15. Export to BigQuery
 
 Copy a table into BigQuery with the Google service account Sheets already uses, then change it and export again
-from a script (`dust export-bq`): one MERGE updates the changed row and removes the deleted one.
+from a script (`dust export-bq`): one MERGE updates the changed row and removes the deleted one. Then
+the other way: Import from a warehouse runs a read-only BigQuery query into a new table.
 
-<img alt="Send, Export to BigQuery to sales.scored_leads in the acme-analytics project; the stand-in BigQuery shows five rows keyed by dust_row_id; a terminal runs dust export-bq after a title changes and a row is deleted, and BigQuery then shows four rows with the new title" src="gifs/bigquery.gif" width="860">
+<img alt="Send, Export to BigQuery to sales.scored_leads in the acme-analytics project; the stand-in BigQuery shows five rows keyed by dust_row_id; a terminal runs dust export-bq after a title changes and a row is deleted, and BigQuery then shows four rows with the new title; back in the app, Import from a warehouse with source BigQuery reads the four rows back into a new table" src="gifs/bigquery.gif" width="860">
 
 [Full-quality video](videos/bigquery.webm)
 

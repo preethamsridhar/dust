@@ -824,6 +824,22 @@ const bigquery: Scene = {
     await expect(page.getByText("4 rows")).toBeVisible();
     await caption(page, "Updated in place: the new title is there, and the deleted row is gone");
     await pause(page, 3000);
+
+    // And back: a read-only query in BigQuery becomes a new table.
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "And back: a read-only BigQuery query becomes a new table (checked with a dry run first)");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "Import from a warehouse" }));
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
+    await back.getByLabel("Source").selectOption("bigquery");
+    await pause(page, 800);
+    await type(page, back.getByLabel("Query"), "SELECT * FROM `sales.scored_leads`");
+    await type(page, back.getByLabel("Table name"), "From BigQuery");
+    await click(page, back.getByRole("button", { name: "Import" }));
+    await expect(page.getByText("Imported 4 rows from BigQuery.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "From BigQuery" })).toBeVisible();
+    await pause(page, 2600);
   },
 };
 

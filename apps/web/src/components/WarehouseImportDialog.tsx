@@ -86,8 +86,8 @@ export function WarehouseImportDialog({ where, onClose, onImported, onSettings }
         <>
           <ErrorText>{error}</ErrorText>
           <p className="mb-3 text-sm text-stone-600">
-            Runs one query on <span className="font-mono text-xs">{target}</span>, read-only, and makes a table of its rows: each result column becomes a column. Up to 50,000 rows.
-            {source === "bigquery" && " BigQuery bills the project for the bytes the query scans."}
+            Runs one query {source === "bigquery" ? "as" : "on"} <span className="font-mono text-xs">{target}</span>, read-only, and makes a table of its rows: each result column becomes a column. Up to 50,000 rows.
+            {source === "bigquery" && " BigQuery bills the service account's project for the bytes the query scans."}
           </p>
           <Field label="Query" hint="A SELECT. Ctrl+Enter imports.">
             <textarea
