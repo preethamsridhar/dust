@@ -752,9 +752,9 @@ func testSignals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		start := time.Now()
-		items := feed(e, "?limit=2000")
-		testutil.Within(t, "list 2,000 signals", time.Since(start), 100*time.Millisecond)
+		// The fastest of three, so one busy moment on a shared machine doesn't fail the budget.
+		items, took := testutil.Fastest(3, func() []any { return feed(e, "?limit=2000") })
+		testutil.Within(t, "list 2,000 signals", took, 100*time.Millisecond)
 		if len(items) != 2000 || path(items, 0, "value") != "2000" { // newest first
 			t.Fatal(len(items), path(items, 0, "value"))
 		}
