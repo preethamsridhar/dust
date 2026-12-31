@@ -237,6 +237,9 @@ func TestSendSummary(t *testing.T) {
 			"The push to Lemlist's Agencies campaign failed: Lemlist: API key rejected. 3 leads were added before it stopped."},
 		{func(s *SendState) { s.Status, s.Sent, s.Leads, s.CampaignName = "running", 40, 100, "" },
 			"Still adding leads to Lemlist's cam_1 campaign: 40 of 100 sent so far."},
+		// HeyReach refuses LinkedIn profiles, not emails.
+		{func(s *SendState) { s.Status, s.Tool, s.ToolName, s.Added, s.Refused = "done", "heyreach", "HeyReach", 2, 1 },
+			"Added 2 leads to HeyReach's Agencies campaign. 1 was refused by HeyReach."},
 	} {
 		s := base
 		c.change(&s)

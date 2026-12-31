@@ -713,7 +713,9 @@ func SendSummary(s SendState) string {
 	if s.Already > 0 {
 		out += fmt.Sprintf(" %s already in a %s and left alone.", plural(s.Already, "was", "were"), kind)
 	}
-	if s.Refused > 0 {
+	if s.Refused > 0 && sending.KeyField(s.Tool) == "linkedin" {
+		out += fmt.Sprintf(" %s refused by %s.", plural(s.Refused, "was", "were"), s.ToolName)
+	} else if s.Refused > 0 {
 		out += fmt.Sprintf(" %s refused (an invalid email, or on a block or unsubscribe list).", plural(s.Refused, "was", "were"))
 	}
 	missing, repeated := "an email", "an email"
