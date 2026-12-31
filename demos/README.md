@@ -56,6 +56,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 30 | [Team accounts: viewers, editors and admins](#30-team-accounts) | ✅ Recorded |
 | 31 | [Export a table to Databricks through a SQL warehouse, and import back](#31-export-to-databricks) | ✅ Recorded |
 | 32 | [Push to Pipedrive and import back](#32-pipedrive) | ✅ Recorded |
+| 33 | [Act on a row when it comes to match: add it to a campaign](#33-automations) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -362,3 +363,14 @@ Then Import from CRM reads Pipedrive's people back into a new table, with the cu
 <img alt="Send, Push to Pipedrive: email, first and last name matched, and Job title matched to a custom field; 3 created, with a Pipedrive person ID column filled in; pushing again says 3 updated; Import from CRM with Pipedrive picked and Job title ticked makes a Pipedrive persons table with names, emails and job titles" src="gifs/pipedrive.gif" width="860">
 
 [Full-quality video](videos/pipedrive.webm)
+
+## 33. Automations
+
+An Inbound leads table went to a Smartlead campaign once. An automation named Hot leads to Smartlead says: when Score
+is over 70, add the row to that campaign. Ada already scored 92, so she's left alone. When Katherine's score is edited
+from 48 to 86, the automation adds her to the campaign within a second, and its log says so. It acts on each row
+once, however often the row changes.
+
+<img alt="The Automations dialog: a new automation named Hot leads to Smartlead, when Score is greater than 70, with Add to a campaign picked and the line Add to Smartlead's Q1 VP outreach campaign, with the fields of this table's last send; after Katherine's score is edited to 86, the automation says Acted on 1 row, and its log shows Adding 1 lead to Smartlead's Q1 VP outreach campaign" src="gifs/automations.gif" width="860">
+
+[Full-quality video](videos/automations.webm)

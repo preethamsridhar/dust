@@ -278,6 +278,25 @@ column finds the new one. Each move is added once. Over MCP, `add_column` takes 
 </tr>
 </table>
 
+### ⚡ Automations: act on a row when it comes to match
+
+**Automations** (in a table's header) turn a table into a play: *when Score > 70, add the lead to the Smartlead
+campaign*, *when Stage is Customer, push the company to HubSpot*, *when Funding is not empty, post it to Slack*. Each
+row is acted on once, the first time it matches, whatever changed it: an edit, an enrichment run, an import, a row
+POSTed to the table's webhook or a CRM sync. Rows that already match when you make it are left alone, unless you
+tick *Also act on the rows that match now*.
+
+- **Add to a campaign** keeps adding to the campaign of the table's last *Add to a campaign*, with the same fields
+  and custom variables, in any sending tool Dust supports.
+- **Push to a CRM** uses the field mapping (and write-back) of the table's last push to that HubSpot, Salesforce
+  or Pipedrive object.
+- **Post to a webhook** sends the rows as JSON with a `text` line, so a Slack, Teams, Zapier or n8n webhook works as
+  is. Private and local addresses are refused. A webhook that's down is tried again; after 10 failures in a row the
+  automation turns itself off and says why in its log.
+
+Each automation shows how many rows it acted on and its last run, with a log of the last 50. It reuses the run
+condition rules, so numbers like 1,200 compare as numbers.
+
 ### 📤 Import from and push to HubSpot, Salesforce or Pipedrive
 
 **Import from CRM** in the left menu reads HubSpot contacts or companies, or Salesforce leads, contacts or accounts,
@@ -847,6 +866,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts
 - [x] Push rows to Pipedrive as people or organizations, and import them
+- [x] Automations: add a row to a campaign, push it to a CRM or post it to a webhook when it comes to match
 - [x] MCP server, so Claude and coding agents can read and fill tables
 - [x] AI prompt presets and per-cell run history
 - [x] Credits spent per column and per run

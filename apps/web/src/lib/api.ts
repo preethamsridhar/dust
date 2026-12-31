@@ -10,6 +10,7 @@ import type { HookDeliveryInfo } from "./hook.ts";
 import type { CellRun, Column, ColumnConfig, CrmPushSummary, PromptVersions, Recipe, SavedView, Row, Table, TableCredits, SignalItem } from "@dust/core";
 import type { Audience } from "./audience.ts";
 import type { WarehouseRefresh } from "./refresh.ts";
+import type { Automation, AutomationBody, AutomationRun } from "./automations.ts";
 
 const TOKEN_KEY = "dust.token";
 
@@ -253,6 +254,12 @@ export const api = {
   runWarehouseRefresh: (id: string) => request<WarehouseRefresh>("POST", `/tables/${id}/refresh/run`, {}),
   clearCrmSync: (id: string) => request<void>("DELETE", `/tables/${id}/crm-sync`),
   runCrmSync: (id: string) => request<CrmSyncInfo>("POST", `/tables/${id}/crm-sync/run`, { from: "dialog" }),
+  automations: (id: string) => request<Automation[]>("GET", `/tables/${id}/automations`),
+  createAutomation: (id: string, body: AutomationBody) => request<Automation>("POST", `/tables/${id}/automations`, body),
+  setAutomation: (id: string, automationId: string, body: Partial<AutomationBody> & { enabled?: boolean }) =>
+    request<Automation>("PATCH", `/tables/${id}/automations/${automationId}`, body),
+  deleteAutomation: (id: string, automationId: string) => request<void>("DELETE", `/tables/${id}/automations/${automationId}`),
+  automationLog: (id: string, automationId: string) => request<AutomationRun[]>("GET", `/tables/${id}/automations/${automationId}/log`),
   lastSend: (id: string) => request<SendState | null>("GET", `/tables/${id}/send`),
   send: (id: string, body: SendRequest) => request<SendState>("POST", `/tables/${id}/send`, body),
   find: (body: FindRequest) => request<FindCounts & { table: Table | null }>("POST", "/tables/find", body),

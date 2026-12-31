@@ -48,6 +48,8 @@ type AppDeps struct {
 	Hooks *InboundHooks
 	// CRM pushes rows to HubSpot, Salesforce or Pipedrive; nil turns CRM push off.
 	CRM *CrmPusher
+	// Automations fires each table's automations; nil makes one, started.
+	Automations *Automations
 	// CrmSync runs scheduled CRM syncs; nil makes one when CRM is set (main passes its own, started).
 	CrmSync *CrmSyncer
 	// Audiences keeps audience tables in step with their sources; nil makes one, started.
@@ -199,6 +201,13 @@ func NewApp(d AppDeps) http.Handler {
 	if d.Audiences == nil {
 		d.Audiences = &Audiences{Ops: &Ops{Store: d.Store, Runner: d.Runner, Bus: d.Bus}}
 		d.Audiences.Sync()
+	}
+	if d.Automations == nil {
+		d.Automations = &Automations{Store: d.Store, Bus: d.Bus, Sender: d.Sender, CRM: d.CRM}
+		if d.Runner != nil {
+			d.Automations.Fetch, d.Automations.ResolveHost = d.Runner.o.Fetch, d.Runner.o.ResolveHost
+		}
+		d.Automations.Start()
 	}
 	if d.Refresher == nil {
 		d.Refresher = &WarehouseRefresher{Store: d.Store, Settings: d.Settings, Runner: d.Runner, Bus: d.Bus}
@@ -977,6 +986,7 @@ func NewApp(d AppDeps) http.Handler {
 		a.crmSyncRoutes(api)
 	}
 	a.sendRoutes(api)
+	a.automationRoutes(api)
 	a.savedColumnRoutes(api)
 	a.audienceRoutes(api)
 	a.proposalRoutes(api)

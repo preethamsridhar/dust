@@ -596,11 +596,17 @@ func (a *app) sendRoutes(api func(string, Handler)) {
 }
 
 func readSendRequest(r *http.Request) (SendRequest, error) {
-	var req SendRequest
 	body, err := ReadJSON(r, false)
 	if err != nil {
-		return req, err
+		return SendRequest{}, err
 	}
+	return sendRequestOf(body)
+}
+
+// sendRequestOf reads a send request from JSON.
+func sendRequestOf(body map[string]any) (SendRequest, error) {
+	var req SendRequest
+	var err error
 	text := func(k string) (string, error) {
 		v, ok := body[k]
 		if !ok || v == nil {

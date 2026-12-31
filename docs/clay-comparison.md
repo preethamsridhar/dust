@@ -36,7 +36,7 @@ on **30 December 2026**.
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | ❌ Dust has columns that chain through auto-run, but no canvas |
+| **Workflows** | Visual canvas for multi-step plays | All (Free: 100 runs per workflow) | 🟡 No canvas, but **Automations** act on each row once when it comes to match a condition: add it to a campaign, push it to a CRM or post it to a webhook, after any edit, run, import, webhook or CRM sync. Auto-run columns chain the enrichment before it |
 | **Functions** | Reusable building blocks | Flex+ | ✅ Saved columns: save an enrichment, AI prompt, HTTP call, formula or lookup once and add it to any table, its inputs matched by name or picked (also over the API and MCP). No multi-step functions: one column each |
 | **Webhooks** | Start workflows from incoming webhooks | Growth+ | ✅ A signed webhook URL per table (HMAC with replay protection, or a secret header), upsert on a chosen column, delivery log. Auto-run columns enrich what arrives |
 | **Agent plugin: API, CLI, MCP** | Drive Clay from code and coding agents | All | ✅ REST API, the `dust` command-line tool (import, run, export, formulas, Google Sheets; for scripts and cron) and an MCP server with 32 tools (read, write, add and run columns, duplicates, formulas, Google Sheets, warehouse imports, audiences, approvals) |

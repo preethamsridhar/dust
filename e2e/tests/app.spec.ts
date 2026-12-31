@@ -2062,3 +2062,42 @@ test("verify emails with ZeroBounce, and an address it can't check is left for t
   const meta = await (await page.request.get("/api/meta")).json();
   expect(meta.providers.find((p: { id: string }) => p.id === "zerobounce").keySource).toBeNull();
 });
+
+test("an automation posts a row to a webhook once, when an edit makes it match", async ({ page }) => {
+  // The webhook here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}`;
+  const seen = async () => ((await (await page.request.get(`${providers}/hooks.example/_seen`)).json()) as { text: string }[]).filter((p) => p.text.startsWith("Hot leads to Slack:"));
+  await importCsv(page, "Hot leads", "Email,Name,Score\nada@acme.example,Ada,90\ngrace@globex.example,Grace,40\n");
+  await page.getByRole("button", { name: "Automations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Automations" });
+  await expect(dialog).toContainText("No automations yet.");
+  await dialog.getByRole("button", { name: "New automation" }).click();
+  await dialog.getByLabel("Automation name").fill("Hot leads to Slack");
+  await dialog.getByRole("button", { name: "Add a condition" }).click();
+  await dialog.getByLabel("Rule 1 column").selectOption({ label: "Score" });
+  await dialog.getByLabel("Rule 1 test").selectOption("greater_than");
+  await dialog.getByLabel("Rule 1 value").fill("70");
+  await dialog.getByRole("radio", { name: "Post to a webhook" }).click();
+  await dialog.getByLabel("Webhook URL").fill("https://hooks.example/services/dust");
+  await dialog.getByRole("button", { name: "Create automation" }).click();
+  const item = dialog.getByRole("listitem", { name: "Hot leads to Slack" });
+  await expect(item).toContainText("When Score > 70 → Post to hooks.example");
+  await expect(item).toContainText("Hasn't acted on a row yet.");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  // Ada already matched, so only Grace goes, once she comes to match.
+  await cell(page, 2, 2).dblclick();
+  const edited = Date.now();
+  await page.getByLabel("Edit Score").fill("85");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await seen()).length, { timeout: 3000 }).toBe(1);
+  expect(Date.now() - edited, "edit -> webhook posted").toBeLessThan(1500);
+  expect((await seen())[0]).toMatchObject({ text: "Hot leads to Slack: 1 row of Hot leads (grace@globex.example Grace)", rows: [{ values: { Score: "85" } }] });
+
+  await page.getByRole("button", { name: "Automations" }).click();
+  await expect(item).toContainText("Acted on 1 row. Last: Posted 1 row to hooks.example.");
+  await item.getByRole("button", { name: "Log" }).click();
+  await expect(item.getByRole("list", { name: "Automation log" })).toContainText("Posted 1 row to hooks.example.");
+  await item.getByRole("button", { name: "Turn off" }).click();
+  await expect(item).toContainText("Off");
+});

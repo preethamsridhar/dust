@@ -117,6 +117,7 @@ function idp(req: IncomingMessage, res: ServerResponse, body: string, url: URL):
 }
 
 let salesloftNext = 2000; // Salesloft people the stand-in creates
+const hookPosts: unknown[] = []; // what automations posted to hooks.example
 
 function route(req: IncomingMessage, res: ServerResponse, body: string) {
   const url = new URL(req.url ?? "/", "http://stand-in");
@@ -124,6 +125,12 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   if (idp(req, res, body, url)) return;
   if (databricks(req, res, body, url)) return;
   if (pipedrive(req, res, body, url)) return;
+  // A webhook automations post to (any path on hooks.example); GET /hooks.example/_seen lists what came in.
+  if (url.pathname.startsWith("/hooks.example/")) {
+    if (url.pathname === "/hooks.example/_seen") return json(res, 200, hookPosts);
+    if (req.method === "POST") hookPosts.push(JSON.parse(body || "null"));
+    return json(res, 200, { ok: true });
+  }
   const first = (q.get("first_name") ?? "").toLowerCase();
   const domain = (q.get("domain") ?? "").toLowerCase();
   // Outreach: updating a prospect's custom fields.

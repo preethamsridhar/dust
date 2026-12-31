@@ -1,11 +1,12 @@
 import { isRunnable, type Column, type SavedView, type TableCredits, type TableEvent } from "@dust/core";
-import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, ShieldCheck, Table2, Trash2, Upload, Users, Wand2, Webhook } from "./components/icons.tsx";
+import { Coins, Copy, Database, Download, Loader2, Megaphone, Pencil, Play, Plus, RefreshCw, Send, ShieldCheck, Table2, Trash2, Upload, Users, Wand2, Webhook, Zap } from "./components/icons.tsx";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AgentPanel } from "./components/AgentPanel.tsx";
 import { CellPanel } from "./components/CellPanel.tsx";
 import { ColumnDialog } from "./components/ColumnDialog.tsx";
 import { CrmDialog } from "./components/CrmDialog.tsx";
 import { HookDialog } from "./components/HookDialog.tsx";
+import { AutomationsDialog } from "./components/AutomationsDialog.tsx";
 import { BudgetDialog } from "./components/BudgetDialog.tsx";
 import { PromptHistoryDialog } from "./components/PromptHistoryDialog.tsx";
 import { restoreToast } from "./lib/prompts.ts";
@@ -83,6 +84,7 @@ export function App() {
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [crmOpen, setCrmOpen] = useState<CrmId | null>(null);
   const [hookOpen, setHookOpen] = useState(false);
+  const [automationsOpen, setAutomationsOpen] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
   const [sfOpen, setSfOpen] = useState(false);
@@ -597,6 +599,11 @@ export function App() {
                 </Button>
                   </>
                 )}
+                {edit && (
+                  <Button size="sm" onClick={() => setAutomationsOpen(true)} title="Act on rows when they come to match: add to a campaign, push to a CRM, post to a webhook">
+                    <Zap size={13} /> Automations
+                  </Button>
+                )}
                 <MenuButton
                   label="Send"
                   icon={Send}
@@ -912,6 +919,7 @@ export function App() {
         />
       )}
       {hookOpen && snap && <HookDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setHookOpen(false)} />}
+      {automationsOpen && snap && <AutomationsDialog tableId={snap.table.id} columns={snap.columns} onClose={() => setAutomationsOpen(false)} />}
       {budgetFor && currentId && (
         <BudgetDialog
           column={budgetFor}

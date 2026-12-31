@@ -740,6 +740,56 @@ const crm: Scene = {
   },
 };
 
+const automations: Scene = {
+  name: "automations",
+  async play(page) {
+    const table = await importTable("Inbound leads", [
+      ["First name", "Email", "Company", "Score"],
+      ["Ada", "ada@acme.example", "Acme", "92"],
+      ["Alan", "alan@initech.example", "Initech", "35"],
+      ["Katherine", "katherine@umbrella.example", "Umbrella", "48"],
+    ]);
+    // The table went to a Smartlead campaign once already: an automation keeps adding to it.
+    const ids = await columnIds(table.id);
+    await api("POST", `/tables/${table.id}/send`, { tool: "smartlead", campaign: "42", campaignName: "Q1 VP outreach", fields: { email: ids.Email, firstName: ids["First name"], company: ids.Company }, custom: {} });
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Inbound leads" })).toBeVisible();
+    await caption(page, "Automations: when a row comes to match, Dust acts on it, once");
+    await click(page, page.getByRole("button", { name: "Automations" }));
+    const dialog = page.getByRole("dialog", { name: "Automations" });
+    await click(page, dialog.getByRole("button", { name: "New automation" }));
+    await type(page, dialog.getByLabel("Automation name"), "Hot leads to Smartlead");
+    await click(page, dialog.getByRole("button", { name: "Add a condition" }));
+    await dialog.getByLabel("Rule 1 column").selectOption({ label: "Score" });
+    await dialog.getByLabel("Rule 1 test").selectOption("greater_than");
+    await type(page, dialog.getByLabel("Rule 1 value"), "70");
+    await caption(page, "Add it to a campaign, push it to a CRM, or post it to a webhook (Slack, Zapier, n8n)");
+    await moveTo(page, dialog.getByRole("radio", { name: "Post to a webhook" }));
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("radio", { name: "Add to a campaign" }));
+    await expect(dialog).toContainText("Add to Smartlead's Q1 VP outreach campaign, with the fields of this table's last send.");
+    await pause(page, 1800);
+    await click(page, dialog.getByRole("button", { name: "Create automation" }));
+    await expect(dialog.getByRole("listitem", { name: "Hot leads to Smartlead" })).toContainText("When Score > 70");
+    await caption(page, "Ada already matched, so she's left alone: only rows that come to match from now on");
+    await pause(page, 2400);
+    await click(page, dialog.getByRole("button", { name: "Close" }));
+
+    await caption(page, "Katherine's score goes up (an edit here, or a run, an import, a webhook, a CRM sync)");
+    await cell(page, 3, 3).dblclick();
+    await page.getByLabel("Edit Score").fill("");
+    await type(page, page.getByLabel("Edit Score"), "86");
+    await page.keyboard.press("Enter");
+    await pause(page, 1200);
+    await click(page, page.getByRole("button", { name: "Automations" }));
+    const item = dialog.getByRole("listitem", { name: "Hot leads to Smartlead" });
+    await expect(item).toContainText("Acted on 1 row. Last: Adding 1 lead to Smartlead's Q1 VP outreach campaign.");
+    await caption(page, "She's on her way to the campaign: once, however often her row changes");
+    await click(page, item.getByRole("button", { name: "Log" }));
+    await pause(page, 3200);
+  },
+};
+
 const pipedriveScene: Scene = {
   name: "pipedrive",
   async play(page) {
@@ -1682,6 +1732,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

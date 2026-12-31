@@ -33,6 +33,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Deleting a table forgets its Databricks export.** The saved Databricks export settings were left behind when
+  their table was deleted.
 - **Agents can reach every sending tool.** The MCP tools `list_campaigns` and `send_to_campaign` offered only the
   first seven tools, so an agent couldn't pick a Meta, LinkedIn Ads or Google Ads audience; their choices now come
   from the same list as the app's.
@@ -117,6 +119,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Automations.** A table can act on each row once, when the row comes to match a condition: add it to the campaign
+  of the table's last send, push it to a CRM with the mapping of its last push, or post it to a webhook as JSON (with a
+  line Slack and Teams show as is). Edits, runs, imports, inbound webhooks and CRM syncs all count; rows that matched
+  before are left alone unless you say otherwise. Each has a log; a webhook that's down is tried again, and one
+  that stays down turns its automation off.
 - **Pipedrive.** Send -> Push to Pipedrive writes a table's rows as people (matched by exact email) or organizations
   (by exact name) with a personal API token, writing each person's ID back; Import from CRM reads them into a new
   table, and Keep in sync, `dust sync --crm pipedrive` and the MCP tool `sync_with_crm` work with it too.

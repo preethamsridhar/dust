@@ -224,6 +224,32 @@ CREATE TABLE IF NOT EXISTS user_identities (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   PRIMARY KEY (issuer, subject)
 );
+CREATE TABLE IF NOT EXISTS automations (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  cond TEXT NOT NULL,
+  action TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS automations_by_table ON automations(table_id, created_at);
+CREATE TABLE IF NOT EXISTS automation_rows (
+  automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  row_id TEXT NOT NULL REFERENCES rows(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (automation_id, row_id)
+);
+CREATE INDEX IF NOT EXISTS automation_rows_by_row ON automation_rows(row_id);
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  rows INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS automation_runs_by_automation ON automation_runs(automation_id, id DESC);
 `
 
 // querier is what both a database and a transaction can do.
@@ -440,7 +466,7 @@ func (s *Store) DeleteTable(id string) error {
 			return err
 		}
 		// The table's own settings: one placeholder per key, so a new key can't go unbound.
-		keys := []any{"pg_export:" + id, "bq_export:" + id, "sf_export:" + id, "audience:" + id, "sheets_export:" + id, "crm_sync:" + id, "send:" + id, "crm_fields:" + id, "wh_refresh:" + id}
+		keys := []any{"pg_export:" + id, "bq_export:" + id, "sf_export:" + id, "audience:" + id, "sheets_export:" + id, "crm_sync:" + id, "send:" + id, "crm_fields:" + id, "wh_refresh:" + id, "dbx_export:" + id}
 		args := append([]any{"crm_mapping:" + id + ":%", "crm_writeback:" + id + ":%"}, keys...)
 		_, err := tx.exec("DELETE FROM settings WHERE key LIKE ? OR key LIKE ? OR key IN (?"+strings.Repeat(", ?", len(keys)-1)+")", args...)
 		return err
