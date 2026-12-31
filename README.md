@@ -39,7 +39,7 @@ find data for you.
 You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
 description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
 
-- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, LeadMagic, Enrow, Dropcontact, Lusha, RocketReach, People Data Labs, BuiltWith, ZeroBounce, NeverBounce, Bouncer, and free sources) in a
+- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, LeadMagic, Enrow, Dropcontact, Lusha, RocketReach, People Data Labs, BuiltWith, ZeroBounce, NeverBounce, Bouncer, Companies House, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
 - **HTTP request columns** call any API per row and keep the field you pick.
@@ -62,7 +62,7 @@ leave your infrastructure.
 <td width="50%" valign="top">
 
 ### 🌊 Enrichment waterfalls
-Pick a recipe (*find work email*, *enrich person*, *enrich company*, *verify email*), map its inputs to your
+Pick a recipe (*find work email*, *enrich person*, *enrich company*, *verify email*, *UK company record*...), map its inputs to your
 columns, and order the providers. Reorder, disable, and set a minimum confidence per column.
 
 </td>
@@ -801,7 +801,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
-| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `OCEAN_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
+| `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `OCEAN_API_KEY` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_URL` | *unset* | Snowflake connection for **Export to Snowflake** (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH&role=ROLE`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_PRIVATE_KEY` | *unset* | The unencrypted RSA private key (PEM, or the path of the key file) Dust signs in to Snowflake with. One saved in Settings takes precedence. |
@@ -841,6 +841,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | [Bouncer](https://www.usebouncer.com/) | `BOUNCER_API_KEY` | **email verification**: deliverable, undeliverable, catch-all, disposable, toxic | Tried after NeverBounce. Its score becomes the confidence. Unknown results go to the next verifier. Bouncer's docs don't say which results are charged, so Dust counts 1 credit per answered check |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
 | [BuiltWith](https://api.builtwith.com/) | `BUILTWITH_API_KEY` | **full tech stack** | Every live technology across the whole site. Tried before the free scan when it has a key |
+| [Companies House](https://developer.company-information.service.gov.uk/get-started) | `COMPANIES_HOUSE_API_KEY` | **UK company record**: company number, registered name, status, incorporation date, SIC codes, registered address, directors | Free (600 requests per 5 minutes). Takes a company name, or its company number when you have it. A name must match the register exactly (case, punctuation and Limited / Ltd / PLC / LLP aside): a near match is no result, never a guess. A dissolved company of that name counts only when no active one has it, with lower confidence |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
 | 🔌 Any HTTP API | `DUST_SECRET_*` | anything the API returns | HTTP request column: templated URL, headers and body, extract path |
 
@@ -876,7 +877,7 @@ flowchart LR
     API --> RUN[Runner]
     RUN --> WF[Waterfall]
     WF --> FREE[Free sources]
-    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · LeadMagic · Enrow · Dropcontact · Lusha · RocketReach · PDL · BuiltWith · ZeroBounce · NeverBounce · Bouncer]
+    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · LeadMagic · Enrow · Dropcontact · Lusha · RocketReach · PDL · BuiltWith · ZeroBounce · NeverBounce · Bouncer · Companies House]
     RUN --> AI[Claude + web search]
 ```
 
@@ -907,6 +908,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] LeadMagic: work emails, mobile numbers and email checks in the waterfalls
 - [x] Enrow: verified work emails in the waterfall, after LeadMagic
 - [x] RocketReach: mobile and direct-dial numbers in the phone waterfall, after Lusha
+- [x] Companies House: UK company records (number, status, SIC codes, registered address, directors), free with a key
 - [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
 - [x] Social mentions and topic intent signals (web search with Claude, per company)

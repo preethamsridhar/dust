@@ -77,11 +77,16 @@ export function guessColumn(input: string, columns: { id: string; name: string }
     linkedin_url: ["linkedin", "linkedinurl", "linkedinprofile"],
     // Digits are dropped, so "email_sha256" reads as "emailsha" and "email_md5" as "emailmd".
     email_hash: ["emailhash", "hashedemail", "emailsha", "emailmd", "hash", "hashed"],
+    company_name: ["companyname", "company", "organization", "organisation", "accountname", "account"],
+    company_number: ["companynumber", "companieshousenumber", "registrationnumber", "crn", "companyno", "regno"],
   };
+  // Only "company name" may match inside a longer header: "Company domain" also contains "company".
+  const loose: Record<string, string[]> = { company_name: ["companyname"] };
   const wanted = aliases[input] ?? [norm(input)];
   for (const w of wanted) {
     const hit = columns.find((c) => norm(c.name) === w);
     if (hit) return hit.id;
   }
-  return columns.find((c) => wanted.some((w) => norm(c.name).includes(w)))?.id;
+  const inside = loose[input] ?? wanted;
+  return columns.find((c) => inside.some((w) => norm(c.name).includes(w)))?.id;
 }

@@ -67,6 +67,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 41 | [RocketReach in the phone number waterfall](#41-rocketreach) | ✅ Recorded |
 | 42 | [Attio as a CRM: push, write back, import](#42-attio) | ✅ Recorded |
 | 43 | [Lookalike companies with Ocean.io](#43-lookalike-companies-with-oceanio) | ✅ Recorded |
+| 44 | [UK company records from Companies House](#44-companies-house) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -488,3 +489,14 @@ enrichment waterfalls.
 <img alt="Find people or companies with Ocean.io: Similar to attio.example, hubspot.example; Countries us, gb; Most employees 500; a new table Companies like attio.example +1, us +1 lists Northwind Analytics, Contoso CRM and Fabrikam Cloud with their domains, industries, headcounts and countries" src="gifs/ocean.gif" width="860">
 
 [Full-quality video](videos/ocean.webm)
+
+## 44. Companies House
+
+A table of UK accounts gets a **UK company record** column from Companies House, free with a key. Acme Widgets
+Limited matches the register's ACME WIDGETS LTD. exactly (Ltd and Limited are the same), so its company number
+appears. Acme Holdings has only near matches, so it gets no result rather than a guess. Status, SIC codes and
+directors then go in a column each.
+
+<img alt="A UK accounts table: Company number 07654321 for Acme Widgets Limited and no result for Acme Holdings; then Status Active, SIC codes 62012, 62020 and Directors Ada Augusta Lovelace; Grace O'Neil-Smith columns" src="gifs/companies-house.gif" width="860">
+
+[Full-quality video](videos/companies-house.webm)

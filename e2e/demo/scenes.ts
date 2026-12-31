@@ -461,6 +461,48 @@ const enrowScene: Scene = {
   },
 };
 
+const companiesHouseScene: Scene = {
+  name: "companies-house",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { companieshouse: "demo" } });
+    try {
+      const table = await importTable("UK accounts", [
+        ["Company", "Website"],
+        ["Acme Widgets Limited", "acme.example"],
+        ["Acme Holdings", "acme-holdings.example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "UK accounts" })).toBeVisible();
+      await caption(page, "Companies House: the UK register, free with a key");
+      const add = async (name: string, output: string) => {
+        await click(page, page.getByRole("button", { name: "Add column" }).first());
+        const dialog = page.getByRole("dialog");
+        await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+        await dialog.getByLabel("Column name").fill(name);
+        await dialog.getByLabel("Enrichment", { exact: true }).selectOption("uk_company");
+        await dialog.getByLabel("Show in this column").selectOption(output);
+        return dialog;
+      };
+      const dialog = await add("Company number", "company_number");
+      await moveTo(page, dialog.getByLabel("Use Companies House"));
+      await pause(page, 1400);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 2)).toHaveText("07654321");
+      await caption(page, "Names must match exactly (Ltd and Limited are the same): a near match is no result, never a guess");
+      await expect(cell(page, 2, 2)).toHaveText("no result");
+      await pause(page, 2200);
+      await caption(page, "One field per column: status, SIC codes and directors here; the address and incorporation date too");
+      for (const [name, output] of [["Status", "status"], ["SIC codes", "sic_codes"], ["Directors", "directors"]] as const) {
+        await click(page, (await add(name, output)).getByRole("button", { name: "Add column" }));
+      }
+      await expect(cell(page, 1, 5)).toHaveText("Ada Augusta Lovelace; Grace O'Neil-Smith");
+      await pause(page, 3200);
+    } finally {
+      await api("PUT", "/settings", { keys: { companieshouse: null } });
+    }
+  },
+};
+
 const rocketreachScene: Scene = {
   name: "rocketreach",
   async play(page) {
@@ -2144,6 +2186,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

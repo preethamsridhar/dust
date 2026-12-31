@@ -58,6 +58,11 @@ var RecipeList = []Recipe{
 		Outputs: []RecipeOutput{{"first_name", "First name"}, {"last_name", "Last name"}, {"email", "Work email"}, {"title", "Job title"},
 			{"company_name", "Company name"}, {"company_domain", "Company domain"}, {"linkedin_url", "LinkedIn URL"}},
 		DefaultProviders: []string{"pdl", "apollo"}},
+	{ID: "uk_company", Label: "UK company record", Description: "A UK company's entry in the Companies House register: company number, registered name, status, incorporation date, SIC codes, registered address and directors.",
+		Inputs: []RecipeInput{{"company_name", "Company name", true}, {"company_number", "Company number", false}},
+		Outputs: []RecipeOutput{{"company_number", "Company number"}, {"legal_name", "Registered name"}, {"status", "Status"}, {"incorporated_on", "Incorporated"},
+			{"company_type", "Company type"}, {"sic_codes", "SIC codes"}, {"registered_address", "Registered address"}, {"directors", "Directors"}},
+		DefaultProviders: []string{"companieshouse"}},
 }
 
 // Recipes is RecipeList by id.

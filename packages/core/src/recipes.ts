@@ -132,6 +132,29 @@ export const RECIPES: Record<RecipeId, Recipe> = {
     defaultProviders: ["pdl", "apollo"],
     minConfidence: 0,
   },
+  uk_company: {
+    id: "uk_company",
+    label: "UK company record",
+    description:
+      "A UK company's entry in the Companies House register: company number, registered name, status, incorporation date, SIC codes, registered address and directors.",
+    inputs: [
+      { name: "company_name", label: "Company name", required: true },
+      { name: "company_number", label: "Company number", required: false },
+    ],
+    outputs: [
+      { name: "company_number", label: "Company number" },
+      { name: "legal_name", label: "Registered name" },
+      { name: "status", label: "Status" },
+      { name: "incorporated_on", label: "Incorporated" },
+      { name: "company_type", label: "Company type" },
+      { name: "sic_codes", label: "SIC codes" },
+      { name: "registered_address", label: "Registered address" },
+      { name: "directors", label: "Directors" },
+    ],
+    // Only Companies House answers. The Go server runs it; see apps/server/internal/core/companieshouse.go.
+    defaultProviders: ["companieshouse"],
+    minConfidence: 0,
+  },
 };
 
 export function recipeList(): Recipe[] {

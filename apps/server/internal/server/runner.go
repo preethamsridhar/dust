@@ -213,7 +213,7 @@ func NewRunner(o RunnerOptions) *Runner {
 	if l == nil {
 		// Paid APIs rate-limit per key; keep a few calls in flight per provider. Dropcontact holds a
 		// slot while it polls, and allows 60 requests a second; Lusha plans allow ~40 a minute.
-		l = core.NewLimiter(map[string]int{"hunter": 3, "apollo": 3, "pdl": 5, "website": 8, "ai": 4, "http": 4, "dropcontact": 10, "lusha": 2, "builtwith": 4}, 4)
+		l = core.NewLimiter(map[string]int{"hunter": 3, "apollo": 3, "pdl": 5, "website": 8, "ai": 4, "http": 4, "dropcontact": 10, "lusha": 2, "builtwith": 4, "companieshouse": 2}, 4)
 	}
 	if o.ResolveHost == nil {
 		o.ResolveHost = core.DNSResolveHost

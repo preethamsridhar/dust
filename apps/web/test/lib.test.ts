@@ -79,6 +79,21 @@ describe("guessColumn", () => {
     expect(guessColumn("domain", cols)).toBe("4"); // an exact "Domain" beats "Company Website"
     expect(guessColumn("email", cols)).toBeUndefined();
   });
+  it("finds a company name and a Companies House number, never the company domain", async () => {
+    const { fastest } = await import("../../../packages/core/test/timing.ts");
+    const pick = (input: string, ...names: string[]) => guessColumn(input, names.map((name, i) => ({ id: String(i), name })));
+    const { value, ms } = await fastest(() => [
+      pick("company_name", "Company domain", "Company"),
+      pick("company_name", "Company domain", "Organisation"),
+      pick("company_name", "Company domain"),
+      pick("company_name", "Company Name (legal)"),
+      pick("company_number", "Company", "Companies House number"),
+      pick("company_number", "Company", "CRN"),
+      pick("company_number", "Company", "Registration number"),
+    ]);
+    expect(value).toEqual(["1", "1", undefined, "0", "1", "1", "1"]);
+    expect(ms).toBeLessThan(2);
+  });
   it("finds an email hash column, never the plain email", async () => {
     const { fastest } = await import("../../../packages/core/test/timing.ts");
     const pick = (...names: string[]) => guessColumn("email_hash", names.map((name, i) => ({ id: String(i), name })));

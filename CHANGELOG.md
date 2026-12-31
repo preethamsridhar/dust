@@ -130,6 +130,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Companies House as a free source: a **UK company record** enrichment (company number, registered name, status, incorporation date, SIC codes, registered address, directors) from a company name or number. A name must match the register exactly, never a near match. Key: Settings or `COMPANIES_HOUSE_API_KEY`.
+- The column dialog guesses a "Company" (or "Organisation", "Account") column for a company name, and a "CRN" or "Registration number" column for a company number.
 - Lookalike companies: **Similar to** in Find (and `dust find --similar-to`, MCP `similar_to`) finds companies like the ones you name through Ocean.io, by country and headcount, at 0.2 Ocean.io credits per company. Its key goes under Settings → Find (search only) or `OCEAN_API_KEY`.
 - **Attio as a CRM.** Push rows to Attio as people (matched by email) or companies (matched by domain) through
   Attio's upsert, with write-back of the record IDs; import people or companies into a new table; and keep a table in

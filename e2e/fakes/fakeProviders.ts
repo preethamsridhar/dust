@@ -209,6 +209,30 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       : people.map((p) => ({ company: company(p) }));
     return json(res, 200, { error: false, free: false, results, pagination: { current_page: 1, per_page: 25, total_page: 1, total_count: results.length } });
   }
+  // Companies House (HTTP Basic, the key as the user name): one registered company, Acme Widgets Ltd.
+  if (url.pathname.startsWith("/api.company-information.service.gov.uk/")) {
+    const auth = Buffer.from(String(req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
+    if (auth !== "ch_e2e:" && auth !== "demo:") return json(res, 401, { error: "Invalid Authorization", type: "ch:service" });
+    const path = url.pathname.slice("/api.company-information.service.gov.uk".length);
+    if (path === "/search/companies") {
+      return json(res, 200, { total_results: 2, items: [
+        { company_number: "09999999", title: "ACME WIDGETS HOLDINGS LIMITED", company_status: "active" },
+        { company_number: "07654321", title: "ACME WIDGETS LTD.", company_status: "active" },
+      ] });
+    }
+    if (path === "/company/07654321") {
+      return json(res, 200, { company_name: "ACME WIDGETS LTD.", company_number: "07654321", company_status: "active", date_of_creation: "2011-06-14", type: "ltd", sic_codes: ["62012", "62020"],
+        registered_office_address: { premises: "1", address_line_1: "Example Street", locality: "London", postal_code: "EC1A 1AA", country: "England" } });
+    }
+    if (path === "/company/07654321/officers") {
+      return json(res, 200, { items: [
+        { name: "LOVELACE, Ada Augusta", officer_role: "director" },
+        { name: "BABBAGE, Charles", officer_role: "director", resigned_on: "2019-01-01" },
+        { name: "O'NEIL-SMITH, Grace", officer_role: "director" },
+      ] });
+    }
+    return json(res, 404, { errors: [{ error: "company-profile-not-found", type: "ch:service" }] });
+  }
   // Ocean.io lookalike search (POST JSON, X-Api-Token): countries must be lowercase two-letter codes.
   if (url.pathname === "/api.ocean.io/v3/search/companies") {
     const token = req.headers["x-api-token"];
