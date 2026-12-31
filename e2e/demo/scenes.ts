@@ -1251,6 +1251,55 @@ const snowflake: Scene = {
   },
 };
 
+const databricks: Scene = {
+  name: "databricks",
+  async play(page) {
+    const table = await importTable("Scored leads");
+    await addDomainAndScore(table.id);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scored leads" })).toBeVisible();
+    await caption(page, "Connect Databricks once, in Settings: a SQL warehouse and an access token");
+    await click(page, page.getByRole("button", { name: "Settings" }));
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await type(page, settings.getByLabel("Databricks connection"), "https://dbc-acme.cloud.databricks.example/sql/1.0/warehouses/e2ewarehouse01?catalog=main");
+    await settings.getByLabel("Databricks access token PAT").fill("dapi-e2e-token");
+    await pause(page, 800);
+    await click(page, settings.getByRole("button", { name: "Save" }));
+    await expect(settings).toHaveCount(0);
+
+    await caption(page, "Then Send → Export to Databricks");
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Export to Databricks" }));
+    const dialog = page.getByRole("dialog", { name: "Export to Databricks" });
+    await expect(dialog.getByLabel("Databricks table")).toHaveValue("dust.scored_leads");
+    await pause(page, 1400);
+    await dialog.getByLabel("Databricks table").fill("");
+    await type(page, dialog.getByLabel("Databricks table"), "sales.scored_leads");
+    await click(page, dialog.getByRole("button", { name: "Export" }));
+    await expect(page.getByText(/Exported 5 rows to main.sales.scored_leads in [0-9.]+ s: 5 new./)).toBeVisible();
+    await pause(page, 1800);
+    await page.goto(`${STANDIN}/databricks/view?name=main.sales.scored_leads`);
+    await expect(page.getByRole("cell", { name: "Ada", exact: true })).toBeVisible();
+    await caption(page, "In Databricks (a stand-in here): a Delta table, one column per Dust column, keyed by dust_row_id");
+    await pause(page, 3000);
+
+    await page.goto(`/#/t/${table.id}`);
+    const term = await Terminal.open(page, "Terminal: export again from a script", `/#/t/${table.id}`);
+    await caption(page, "Change the table and export again (from cron too): one MERGE brings it up to date");
+    const snap = await api("GET", `/tables/${table.id}`);
+    const rows = snap.rows as { id: string }[];
+    await api("PATCH", `/tables/${table.id}/rows/${rows[1]!.id}`, { columnId: (await columnIds(table.id)).Title, value: "VP Product" });
+    await api("DELETE", `/tables/${table.id}/rows`, { ids: [rows[4]!.id] });
+    await expect(cell(term.app, 2, 2)).toHaveText("VP Product");
+    await term.dust(["export-databricks", "Scored leads"]);
+    await pause(page, 2400);
+    await page.goto(`${STANDIN}/databricks/view?name=main.sales.scored_leads`);
+    await expect(page.getByText("VP Product")).toBeVisible();
+    await caption(page, "Updated in place: the new title is there, and the deleted row is gone");
+    await pause(page, 3000);
+  },
+};
+
 const audiences: Scene = {
   name: "audiences",
   async play(page) {
@@ -1557,6 +1606,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

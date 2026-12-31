@@ -43,6 +43,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
                                            and key, or Settings); again to the same place by default
   dust import-snowflake <query> [--name N] make a new table from one read-only query, run in Snowflake
                                            as that user; prints its id
+  dust export-databricks <table> [--to schema.table] copy a table into Databricks (DUST_DATABRICKS_URL
+                                           and token, or Settings); again to the same place by default
   dust refresh <table>                     run a warehouse import's query again: new rows added, changed
                                            ones updated, matched on its key column
   dust dedupe <table> --by <column>[,<column>] [--merge]
@@ -76,7 +78,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -128,6 +130,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.exportBigQuery(rest, stdout)
 	case "export-snowflake":
 		err = c.exportSnowflake(rest, stdout)
+	case "export-databricks":
+		err = c.exportWarehouse("export-databricks", "databricks", "catalog", rest, stdout)
 	case "dedupe":
 		err = c.dedupe(rest, stdout)
 	case "formula":
@@ -644,14 +648,19 @@ func (c *client) exportBigQuery(args []string, out io.Writer) error {
 }
 
 func (c *client) exportSnowflake(args []string, out io.Writer) error {
-	fs := flag.NewFlagSet("export-snowflake", flag.ContinueOnError)
-	to := fs.String("to", "", "schema.table or database.schema.table")
+	return c.exportWarehouse("export-snowflake", "snowflake", "database", args, out)
+}
+
+// exportWarehouse is export-snowflake and export-databricks: outer names the level above the schema.
+func (c *client) exportWarehouse(cmd, path, outer string, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	to := fs.String("to", "", "schema.table or "+outer+".schema.table")
 	pos, err := flags(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return usageError{"usage: dust export-snowflake <table> [--to schema.table]"}
+		return usageError{"usage: dust " + cmd + " <table> [--to schema.table]"}
 	}
 	body := map[string]any{}
 	if *to != "" {
@@ -660,9 +669,9 @@ func (c *client) exportSnowflake(args []string, out io.Writer) error {
 		case 2:
 			body["schema"], body["table"] = parts[0], parts[1]
 		case 3:
-			body["database"], body["schema"], body["table"] = parts[0], parts[1], parts[2]
+			body[outer], body["schema"], body["table"] = parts[0], parts[1], parts[2]
 		default:
-			return usageError{"--to is schema.table or database.schema.table"}
+			return usageError{"--to is schema.table or " + outer + ".schema.table"}
 		}
 	}
 	t, err := c.table(pos[0])
@@ -673,7 +682,7 @@ func (c *client) exportSnowflake(args []string, out io.Writer) error {
 		Name                             string
 		Rows, Inserted, Updated, Deleted int
 	}
-	if err := c.postJSON("/tables/"+t.ID+"/export/snowflake", body, &res); err != nil {
+	if err := c.postJSON("/tables/"+t.ID+"/export/"+path, body, &res); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Exported %s to %s (%d new, %d updated, %d removed)\n", rowsWord(res.Rows), res.Name, res.Inserted, res.Updated, res.Deleted)

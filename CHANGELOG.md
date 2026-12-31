@@ -114,6 +114,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Export to Databricks.** Send -> Export to Databricks (and `dust export-databricks`) copies a table into a Delta
+  table through a SQL warehouse's Statement Execution API with an access token: rows are staged and one MERGE inserts,
+  updates and deletes, so exporting again mirrors the table. Set the warehouse and token in Settings or
+  `DUST_DATABRICKS_URL` and `DUST_DATABRICKS_TOKEN`.
 - **Google Ads Customer Match audiences.** Send -> Add to a campaign -> Google Ads adds a table's people to a customer
   list through Google's Data Manager API, signed in as the Google service account Dust uses for Sheets, as SHA-256
   email hashes (Gmail addresses without dots or +tags), up to 10,000 per request. Set the Google Ads account id in

@@ -1217,6 +1217,52 @@ test("exports a table to BigQuery, and a second export mirrors deletions", async
   }
 });
 
+test("connects a Databricks SQL warehouse in Settings, then mirrors a table into it", async ({ page }) => {
+  // Databricks here is a stand-in (fakes/fakeDatabricks.ts, served by the providers stand-in). Fictional people only.
+  const providers = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 2}/databricks`;
+  const name = `Dbx leads ${Date.now()}`;
+  const table = name.toLowerCase().replaceAll(" ", "_");
+  await importCsv(page, name, "Name,Company\nAda Lovelace,Analytical Engines\nGrace Hopper,Compilers Inc\n");
+
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("menuitem", { name: "Export to Databricks" }).click();
+  await expect(page.getByRole("dialog").getByText("Add a Databricks SQL warehouse and an access token in Settings")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Open Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByLabel("Databricks connection").fill("https://dbc-e2e.cloud.databricks.example/sql/1.0/warehouses/e2ewarehouse01?catalog=Main");
+  await settings.getByLabel("Databricks access token PAT").fill("dapi-e2e-token");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toHaveCount(0);
+  try {
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Databricks" }).click();
+    const exp = page.getByRole("dialog", { name: "Export to Databricks" });
+    await expect(exp.getByText("main", { exact: true })).toBeVisible();
+    await expect(exp.getByLabel("Databricks table")).toHaveValue(`dust.${table}`);
+    const sent = Date.now();
+    await exp.getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(new RegExp(`Exported 2 rows to main\\.dust\\.${table} in [0-9.]+ s: 2 new\\.`))).toBeVisible();
+    expect(Date.now() - sent, "export -> confirmed on screen").toBeLessThan(2500);
+    const rows = async () => ((await (await page.request.get(`${providers}/debug/table?name=main.dust.${table}`)).json()) as { cols: string[]; rows: (string | null)[][] });
+    const got = await rows();
+    expect(got.rows.map((r) => r[got.cols.indexOf("company")]).sort()).toEqual(["Analytical Engines", "Compilers Inc"]);
+
+    // Delete a row: the next export, to the remembered table, removes it there too.
+    await page.getByRole("checkbox", { name: "Select row 1" }).check();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Delete 1" }).click();
+    await expect(cell(page, 1, 0)).toHaveText("Grace Hopper");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Export to Databricks" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Databricks table")).toHaveValue(`main.dust.${table}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
+    await expect(page.getByText(/Exported 1 row to .*: 1 removed\./)).toBeVisible();
+    expect((await rows()).rows).toHaveLength(1);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { databricks: null, databricks_token: null } } });
+  }
+});
+
 test("connects Snowflake with a key pair in Settings, then mirrors a table into it", async ({ page }) => {
   const snowflake = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) + 4}`;
   const name = `Snow leads ${Date.now()}`;

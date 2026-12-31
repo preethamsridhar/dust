@@ -38,6 +38,7 @@ import { SavedViews } from "./components/SavedViews.tsx";
 import { PostgresDialog } from "./components/PostgresDialog.tsx";
 import { BigQueryDialog } from "./components/BigQueryDialog.tsx";
 import { SnowflakeDialog } from "./components/SnowflakeDialog.tsx";
+import { DatabricksDialog } from "./components/DatabricksDialog.tsx";
 import { AudienceDialog } from "./components/AudienceDialog.tsx";
 import { audienceSummary } from "./lib/audience.ts";
 import { countProposals, proposalsText } from "./lib/proposals.ts";
@@ -85,6 +86,7 @@ export function App() {
   const [pgOpen, setPgOpen] = useState(false);
   const [bqOpen, setBqOpen] = useState(false);
   const [sfOpen, setSfOpen] = useState(false);
+  const [dbxOpen, setDbxOpen] = useState(false);
   /** "new" to make an audience, "edit" to change the open one. */
   const [audienceOpen, setAudienceOpen] = useState<"new" | "edit" | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -609,6 +611,7 @@ export function App() {
                     { label: "Export to Postgres", icon: Database, onSelect: () => setPgOpen(true) },
                     { label: "Export to BigQuery", icon: Database, onSelect: () => setBqOpen(true) },
                     { label: "Export to Snowflake", icon: Database, onSelect: () => setSfOpen(true) },
+                    { label: "Export to Databricks", icon: Database, onSelect: () => setDbxOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
                         ]
@@ -881,6 +884,17 @@ export function App() {
           onDone={(summary) => toast(summary)}
           onOpenSettings={() => {
             setSfOpen(false);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
+      {dbxOpen && snap && (
+        <DatabricksDialog
+          tableId={snap.table.id}
+          onClose={() => setDbxOpen(false)}
+          onDone={(summary) => toast(summary)}
+          onOpenSettings={() => {
+            setDbxOpen(false);
             setSettingsOpen(true);
           }}
         />

@@ -296,6 +296,29 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
           </div>
         ) : undefined,
       )}
+      {keyRow(
+        "databricks",
+        "Databricks",
+        meta.databricks?.source ?? null,
+        "DUST_DATABRICKS_URL",
+        "https://docs.databricks.com/aws/en/integrations/compute-details",
+        `Send → Export to Databricks copies a table into a Delta table through a SQL warehouse. Paste the warehouse's Server hostname and HTTP path as https://HOST/sql/1.0/warehouses/ID, with ?catalog=NAME for where tables go.${meta.databricks?.target ? ` Now: ${meta.databricks.target}.` : ""}`,
+        "connection",
+        undefined,
+        "find the HTTP path",
+        false,
+      )}
+      {keyRow(
+        "databricks_token",
+        "Databricks access token",
+        meta.databricks?.tokenSource ?? null,
+        "DUST_DATABRICKS_TOKEN",
+        "https://docs.databricks.com/aws/en/dev-tools/auth/pat",
+        "A personal access token (or a service principal's) whose user has CAN USE on the warehouse, USE CATALOG on the catalog and CREATE SCHEMA on it, or CREATE TABLE on the schema.",
+        "PAT",
+        undefined,
+        "make a token",
+      )}
       <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Signals</h3>
       <div className="mb-3 rounded-lg border border-stone-200 p-3">
         <div className="mb-1 flex items-center gap-2">

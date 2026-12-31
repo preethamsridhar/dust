@@ -799,6 +799,8 @@ func NewApp(d AppDeps) http.Handler {
 	api("POST /tables/{id}/export/bigquery", a.bqExport)
 	api("GET /tables/{id}/export/snowflake", a.sfExportInfo)
 	api("POST /tables/{id}/export/snowflake", a.sfExport)
+	api("GET /tables/{id}/export/databricks", a.dbxExportInfo)
+	api("POST /tables/{id}/export/databricks", a.dbxExport)
 
 	// Saved views: named search, filter, sort and hidden-column sets, shared by link.
 	api("GET /tables/{id}/views", a.listViews)

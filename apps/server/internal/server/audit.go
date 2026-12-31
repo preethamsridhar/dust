@@ -56,6 +56,7 @@ var auditNames = map[string]string{
 	"POST /tables/{id}/export/postgres":                           "Exported to Postgres",
 	"POST /tables/{id}/export/bigquery":                           "Exported to BigQuery",
 	"POST /tables/{id}/export/snowflake":                          "Exported to Snowflake",
+	"POST /tables/{id}/export/databricks":                         "Exported to Databricks",
 	"PUT /tables/{id}/refresh":                                    "Changed a refresh schedule",
 	"POST /tables/{id}/refresh/run":                               "Refreshed a table",
 	"POST /tables/{id}/hook":                                      "Turned on a webhook",

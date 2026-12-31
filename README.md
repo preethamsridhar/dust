@@ -449,6 +449,20 @@ clears a cell. Set it to run every hour, day or week, and Dust refreshes on its 
 <p align="center"><img alt="Settings with a Snowflake connection and the ALTER USER statement Dust writes; Send, Export to Snowflake; the stand-in warehouse shows the rows; after a change, dust export-snowflake updates the row in place and removes the deleted one" src="demos/gifs/snowflake.gif" width="860"></p>
 <p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/snowflake.webm">Full-quality video</a></sub></p>
 
+### 🧱 Export to Databricks
+
+**Send → Export to Databricks** copies a table into a Delta table through a SQL warehouse's Statement Execution API,
+with a personal access token (or a service principal's): no driver, no cluster. In Settings, paste the warehouse's
+Server hostname and HTTP path as `https://HOST/sql/1.0/warehouses/ID?catalog=main` (`DUST_DATABRICKS_URL`) and the
+token (`DUST_DATABRICKS_TOKEN`). The token's user needs CAN USE on the warehouse, USE CATALOG on the catalog, and
+CREATE SCHEMA on it (or USE SCHEMA and CREATE TABLE on the schema). Each Dust column becomes a STRING column, keyed by
+`dust_row_id`, with `dust_exported_at`. Exporting again stages the rows and runs one MERGE: changed rows are updated,
+new ones inserted and rows deleted in Dust removed, so a reader never sees half an export; columns you add in
+Databricks are left alone. From scripts: `dust export-databricks "Q3 leads" --to sales.leads`.
+
+<p align="center"><img alt="Settings with a Databricks connection and token; Send, Export to Databricks; the stand-in warehouse shows the rows keyed by dust_row_id; after a change, dust export-databricks updates the row in place and removes the deleted one" src="demos/gifs/databricks.gif" width="860"></p>
+<p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/databricks.webm">Full-quality video</a></sub></p>
+
 ### 🧑‍🤝‍🧑 Team accounts: viewers, editors and admins
 
 Share one Dust with your team. Open **People** in the left menu and add the first account, an admin; from then on
@@ -615,6 +629,7 @@ dust import-pg "SELECT name, domain FROM accounts" --name Accounts  # a query as
 dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from BigQuery
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
+dust export-databricks "Q3 leads" --to sales.leads  # or into Databricks
 dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake query as a new table
 dust refresh "Accounts"                   # run an imported table's query again
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
@@ -709,6 +724,8 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_URL` | *unset* | Snowflake connection for **Export to Snowflake** (`snowflake://USER@ACCOUNT/DATABASE?warehouse=WH&role=ROLE`). One saved in Settings takes precedence. |
 | `DUST_SNOWFLAKE_PRIVATE_KEY` | *unset* | The unencrypted RSA private key (PEM, or the path of the key file) Dust signs in to Snowflake with. One saved in Settings takes precedence. |
+| `DUST_DATABRICKS_URL` | *unset* | Databricks SQL warehouse for **Export to Databricks** (`https://HOST/sql/1.0/warehouses/ID?catalog=CATALOG`). One saved in Settings takes precedence. |
+| `DUST_DATABRICKS_TOKEN` | *unset* | The personal access token Dust runs statements with. One saved in Settings takes precedence. |
 | `DUST_GOOGLE_SERVICE_ACCOUNT` | *unset* | A Google service account's JSON key (the JSON itself, or the path of the key file) for **Export to Google Sheets**, importing private sheets and **Export to BigQuery**. One saved in Settings takes precedence. |
 | `SMARTLEAD_API_KEY` · `INSTANTLY_API_KEY` · `LEMLIST_API_KEY` | *unset* | Sending-tool keys for **Send → Add to a campaign**. Keys saved in Settings take precedence. |
 | `OUTREACH_CLIENT_ID` · `OUTREACH_CLIENT_SECRET` | *unset* | Your Outreach app, for **Connect Outreach** in Settings (values saved there take precedence). |
@@ -818,6 +835,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Export a table to Postgres
 - [x] Export a table to BigQuery
 - [x] Export a table to Snowflake (key-pair sign-in, no driver)
+- [x] Export a table to Databricks (a SQL warehouse and an access token, one MERGE)
+- [ ] Import from Databricks: a read-only query becomes a new table
 - [x] Run conditions: a column runs only on rows that match its condition
 - [x] Lookup columns: pull a value from another table by a matching key
 - [x] Find and merge duplicate rows

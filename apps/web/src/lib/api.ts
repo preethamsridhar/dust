@@ -93,6 +93,8 @@ export interface Meta {
   google?: { source: "settings" | "env" | null; email: string | null };
   /** The Snowflake connection (never the private key): where it comes from, and the public key to set on the user. */
   snowflake?: { source: "settings" | "env" | null; keySource: "settings" | "env" | null; target?: string; fingerprint?: string; publicKey?: string };
+  /** The Databricks connection (never the token): where it and the token come from. */
+  databricks?: { source: "settings" | "env" | null; tokenSource: "settings" | "env" | null; target?: string };
   auth: boolean;
 }
 
@@ -260,6 +262,8 @@ export const api = {
   bqExportInfo: (id: string) => request<BQExportInfo>("GET", `/tables/${id}/export/bigquery`),
   exportToBigQuery: (id: string, target: { project?: string; dataset: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/bigquery`, target),
   sfExportInfo: (id: string) => request<SFExportInfo>("GET", `/tables/${id}/export/snowflake`),
+  dbxExportInfo: (id: string) => request<DBXExportInfo>("GET", `/tables/${id}/export/databricks`),
+  exportToDatabricks: (id: string, target: { catalog?: string; schema: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/databricks`, target),
   exportToSnowflake: (id: string, target: { database?: string; schema: string; table: string }) => request<PgExportResult>("POST", `/tables/${id}/export/snowflake`, target),
   views: (id: string) => request<SavedView[]>("GET", `/tables/${id}/views`),
   createAudience: (body: { name: string; key: string; sources: { tableId: string; viewId?: string }[] }) =>
@@ -349,6 +353,18 @@ export interface PgExportInfo {
 }
 
 /** GET /api/tables/:id/export/bigquery */
+/** GET /api/tables/:id/export/databricks */
+export interface DBXExportInfo {
+  configured: boolean;
+  /** Why the saved connection can't be used, when it can't. */
+  problem?: string;
+  catalog?: string;
+  host?: string;
+  defaultSchema: string;
+  defaultTable: string;
+  last: { catalog: string; schema: string; table: string; rows: number; at: string } | null;
+}
+
 /** GET /api/tables/:id/export/snowflake */
 export interface SFExportInfo {
   configured: boolean;
