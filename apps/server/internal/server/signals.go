@@ -42,7 +42,7 @@ func (h *SignalHub) start() {
 		h.queue = make(chan func(), 10_000)
 		go func() {
 			for fn := range h.queue {
-				fn()
+				safely("signal delivery", fn)
 				h.wg.Done()
 			}
 		}()
@@ -67,9 +67,11 @@ func (h *SignalHub) Record(in SignalInput) {
 		h.wg.Add(1)
 		go func() {
 			defer h.wg.Done()
-			if _, err := h.Champions.Track(in); err != nil {
-				log.Printf("champion tracking: %v", err)
-			}
+			safely("champion tracking", func() {
+				if _, err := h.Champions.Track(in); err != nil {
+					log.Printf("champion tracking: %v", err)
+				}
+			})
 		}()
 	}
 	target := h.Settings.SignalWebhook()

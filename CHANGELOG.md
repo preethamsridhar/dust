@@ -35,6 +35,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A bug in a scheduled agent task, a signal's webhook delivery or champion tracking would have taken the whole server
+  down, since they run in the background where nothing caught it. A task run now ends as an error saying so, and the
+  others are logged.
 - A request that failed at the network level quoted its whole URL in the error a cell, signal or HTTP column showed:
   a key some providers take in the query string (Datagma, NeverBounce), a secret filled into an HTTP column's URL, or a
   signal webhook URL (a Slack one is itself the secret). Errors now name only the host and what went wrong.

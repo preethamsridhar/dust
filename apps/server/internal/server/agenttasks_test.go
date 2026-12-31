@@ -74,6 +74,27 @@ func TestAgentTasks(t *testing.T) {
 		}
 	})
 
+	t.Run("a run that panics is logged as an error, and the server carries on", func(t *testing.T) {
+		e := agentEnv(t)
+		boom := func(AgentRequest) AgentMessage { panic("a bug in a tool") }
+		e.agentModel = &scripted{steps: []func(AgentRequest) AgentMessage{boom, boom}}
+		task := newTask(t, e, map[string]any{"name": "Boom", "instruction": "Do it.", "schedule": map[string]any{"every": "day", "at": "09:00"}})
+		id := task["id"].(string)
+		start := time.Now()
+		res := e.call("POST", "/agent-tasks/"+id+"/run", map[string]any{"wait": true})
+		testutil.Within(t, "a run that panics at once", time.Since(start), testutil.ColdCall)
+		expectMatch(t, "waited", res.json, map[string]any{"status": "error", "summary": "This run hit a bug and stopped. It has been logged."})
+		// In the background, where a panic would take the whole server down.
+		if bg := e.call("POST", "/agent-tasks/"+id+"/run", map[string]any{}); bg.status != 202 {
+			t.Fatal(bg.status, bg.text)
+		}
+		e.tasks.Wait()
+		runs := e.call("GET", "/agent-tasks/"+id+"/runs", nil)
+		if !strings.Contains(runs.text, `"status":"error"`) || strings.Count(runs.text, `"summary":"This run hit a bug`) != 2 {
+			t.Fatal(runs.text)
+		}
+	})
+
 	t.Run("run now: the agent works with no one watching, and the run is logged", func(t *testing.T) {
 		e := agentEnv(t)
 		e.importTable()

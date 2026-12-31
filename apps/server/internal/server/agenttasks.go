@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -165,6 +166,14 @@ func (t *AgentTasks) run(task store.AgentTask) store.AgentTaskRun {
 		steps = append(steps, ev)
 	}
 	func() {
+		// A run goes on with no one watching, often in the background: a bug in it must not take the
+		// server down. It is logged, and the run ends as an error.
+		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("scheduled task %s panicked: %v\n%s", task.ID, p, debug.Stack())
+				emit(map[string]any{"type": "error", "error": "This run hit a bug and stopped. It has been logged."})
+			}
+		}()
 		if t.agent == nil {
 			emit(map[string]any{"type": "error", "error": "the agent isn't set up"})
 			return
