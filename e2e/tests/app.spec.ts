@@ -2104,3 +2104,26 @@ test("an automation posts a row to a webhook once, when an edit makes it match",
   await item.getByRole("button", { name: "Turn off" }).click();
   await expect(item).toContainText("Off");
 });
+
+test("LeadMagic finds the work emails Hunter missed, as the next step of the waterfall", async ({ page }) => {
+  // LeadMagic here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { hunter: "hunter-e2e", leadmagic: "lm_e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "LeadMagic", ["First name,Last name,Domain", "Ada,Lovelace,acme.example", "Katherine,Johnson,umbrella.example", "Hedy,Lamarr,globex.example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Work email");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+    await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+    await expect(dialog.getByLabel("Use LeadMagic")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 2, 3)).toHaveText("katherine.johnson@umbrella.example");
+    expect(Date.now() - started, "save -> LeadMagic's email on screen").toBeLessThan(3000);
+    await expect(cell(page, 1, 3)).toHaveText("ada@acme.example");
+    await cell(page, 2, 3).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("LeadMagic").first()).toBeVisible();
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { hunter: null, leadmagic: null } } });
+  }
+});

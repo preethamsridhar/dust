@@ -121,6 +121,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **LeadMagic.** A new provider for work emails, mobile numbers from a LinkedIn profile and email checks, with
+  your own key (`LEADMAGIC_API_KEY` or Settings). It joins the email waterfall after Findymail, the phone waterfall
+  after Prospeo, and the verification waterfall after ZeroBounce. Misses and unknown checks cost nothing, so the
+  next provider gets a go.
 - **Automations.** A table can act on each row once, when the row comes to match a condition: add it to the campaign
   of the table's last send, push it to a CRM with the mapping of its last push, or post it to a webhook as JSON (with a
   line Slack and Teams show as is). Edits, runs, imports, inbound webhooks and CRM syncs all count; rows that matched

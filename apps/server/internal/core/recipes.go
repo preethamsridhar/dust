@@ -30,7 +30,7 @@ var RecipeList = []Recipe{
 		Inputs:  []RecipeInput{{"first_name", "First name", true}, {"last_name", "Last name", true}, {"domain", "Company domain", true}},
 		Outputs: []RecipeOutput{{"email", "Email"}, {"email_status", "Email status"}},
 		// Pattern guessing is free but a guess, so it goes last as the fallback.
-		DefaultProviders: []string{"hunter", "apollo", "prospeo", "findymail", "dropcontact", "lusha", "pdl", "pattern"}, MinConfidence: 50},
+		DefaultProviders: []string{"hunter", "apollo", "prospeo", "findymail", "leadmagic", "dropcontact", "lusha", "pdl", "pattern"}, MinConfidence: 50},
 	{ID: "person_profile", Label: "Enrich person", Description: "Job title, LinkedIn URL and email for a person at a company.",
 		Inputs:           []RecipeInput{{"first_name", "First name", true}, {"last_name", "Last name", true}, {"domain", "Company domain", true}, {"linkedin_url", "LinkedIn URL", false}},
 		Outputs:          []RecipeOutput{{"title", "Job title"}, {"linkedin_url", "LinkedIn URL"}, {"email", "Email"}, {"company_name", "Company name"}},
@@ -44,11 +44,11 @@ var RecipeList = []Recipe{
 		DefaultProviders: []string{"website", "apollo", "pdl"}},
 	{ID: "verify_email", Label: "Verify email", Description: "Checks whether an email address can receive mail.",
 		Inputs: []RecipeInput{{"email", "Email", true}}, Outputs: []RecipeOutput{{"status", "Status"}, {"score", "Score"}},
-		DefaultProviders: []string{"mx", "zerobounce", "hunter", "findymail", "dropcontact"}, MinConfidence: 50},
+		DefaultProviders: []string{"mx", "zerobounce", "leadmagic", "hunter", "findymail", "dropcontact"}, MinConfidence: 50},
 	{ID: "phone_number", Label: "Find phone number", Description: "Finds a person's mobile or direct number from their LinkedIn profile.",
 		Inputs: []RecipeInput{{"linkedin_url", "LinkedIn URL", true}}, Outputs: []RecipeOutput{{"phone", "Phone"}, {"phone_type", "Line type"}},
 		// Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.
-		DefaultProviders: []string{"findymail", "prospeo", "lusha", "dropcontact"}},
+		DefaultProviders: []string{"findymail", "prospeo", "leadmagic", "lusha", "dropcontact"}},
 	{ID: "tech_stack", Label: "Detect tech stack", Description: "The tools a company's website uses: analytics, CRM, chat, payments, hosting.",
 		Inputs: []RecipeInput{{"domain", "Company domain", true}}, Outputs: []RecipeOutput{{"technologies", "Technologies"}},
 		// The one paid-first waterfall: BuiltWith sees the whole site, the free scan only the homepage.

@@ -125,6 +125,30 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
   if (idp(req, res, body, url)) return;
   if (databricks(req, res, body, url)) return;
   if (pipedrive(req, res, body, url)) return;
+  // LeadMagic (POST JSON, X-API-Key): finds anyone except at globex.example, mobiles for any profile,
+  // and validates acme.example; everything else is unknown (free, no answer).
+  if (url.pathname.startsWith("/api.leadmagic.io/v1/people/")) {
+    const key = String(req.headers["x-api-key"] ?? "");
+    if (key !== "lm_e2e" && key !== "demo") return json(res, 401, { status: 401, code: "invalid_api_key", title: "Invalid API Key" });
+    const b = JSON.parse(body || "{}") as Record<string, string>;
+    switch (url.pathname.slice("/api.leadmagic.io/v1/people/".length)) {
+      case "email-finder": {
+        const d = (b.domain ?? "").toLowerCase();
+        if (!d || d === "globex.example") return json(res, 200, { email: null, status: null, credits_consumed: 0, message: "No email found for this person at this company." });
+        const email = `${(b.first_name ?? "").toLowerCase()}.${(b.last_name ?? "").toLowerCase()}@${d}`;
+        return json(res, 200, { email, status: "valid", credits_consumed: 1, message: "Email was confidently found and verified." });
+      }
+      case "mobile-finder": {
+        const n = String([...(b.profile_url ?? "")].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 10000, 7)).padStart(4, "0");
+        return json(res, 200, { profile_url: b.profile_url, mobile_number: `+1415555${n}`, credits_consumed: 5, message: "Phone number found" });
+      }
+      case "email-validation": {
+        const ok = (b.email ?? "").endsWith("@acme.example");
+        return json(res, 200, { email: b.email, email_status: ok ? "valid" : "unknown", credits_consumed: ok ? 0.25 : 0 });
+      }
+    }
+    return json(res, 404, { status: 404, code: "route_not_found" });
+  }
   // A webhook automations post to (any path on hooks.example); GET /hooks.example/_seen lists what came in.
   if (url.pathname.startsWith("/hooks.example/")) {
     if (url.pathname === "/hooks.example/_seen") return json(res, 200, hookPosts);

@@ -740,6 +740,60 @@ const crm: Scene = {
   },
 };
 
+const leadmagicScene: Scene = {
+  name: "leadmagic",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { hunter: "demo", leadmagic: "demo" } });
+    try {
+      const table = await importTable("Waterfall leads", [
+        ["First name", "Last name", "Domain", "LinkedIn"],
+        ["Ada", "Lovelace", "acme.example", "https://www.linkedin.com/in/ada-example"],
+        ["Katherine", "Johnson", "umbrella.example", "https://www.linkedin.com/in/katherine-example"],
+        ["Alan", "Turing", "initech.example", "https://www.linkedin.com/in/alan-example"],
+        ["Hedy", "Lamarr", "globex.example", "https://www.linkedin.com/in/hedy-example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Waterfall leads" })).toBeVisible();
+      await caption(page, "LeadMagic joins the waterfall: emails, mobile numbers and email checks, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Work email");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("work_email");
+      await dialog.getByLabel("Company domain").selectOption({ label: "Domain" });
+      await dialog.getByLabel("Use Apollo").uncheck();
+      await caption(page, "Hunter goes first; LeadMagic only sees the rows Hunter missed, and its misses are free");
+      await moveTo(page, dialog.getByLabel("Use LeadMagic"));
+      await pause(page, 1800);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 2, 4)).toHaveText("katherine.johnson@umbrella.example");
+      await expect(cell(page, 1, 4)).toHaveText("ada@acme.example");
+      await pause(page, 1000);
+      await caption(page, "Each cell says who found it: Hunter for Ada, LeadMagic for Katherine");
+      await click(page, cell(page, 2, 4));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel.getByText("LeadMagic").first()).toBeVisible();
+      await pause(page, 2800);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+
+      await caption(page, "And mobile numbers from a LinkedIn profile");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const phone = page.getByRole("dialog");
+      await click(page, phone.getByRole("button", { name: /^Enrichment/ }));
+      await phone.getByLabel("Column name").fill("Mobile");
+      await phone.getByLabel("Enrichment", { exact: true }).selectOption("phone_number");
+      await phone.getByLabel("LinkedIn URL").selectOption({ label: "LinkedIn" });
+      await moveTo(page, phone.getByLabel("Use LeadMagic"));
+      await pause(page, 1200);
+      await click(page, phone.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 5)).toHaveText(/^\+1415555/);
+      await pause(page, 2600);
+    } finally {
+      await api("PUT", "/settings", { keys: { hunter: null, leadmagic: null } });
+    }
+  },
+};
+
 const automations: Scene = {
   name: "automations",
   async play(page) {
@@ -1732,6 +1786,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, webhooks, postgres, bigquery, snowflake, databricks, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

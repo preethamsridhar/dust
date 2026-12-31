@@ -235,7 +235,7 @@ func TestEUProviders(t *testing.T) {
 	})
 
 	t.Run("default waterfalls with the new providers > phone numbers try Lusha and Dropcontact for European coverage", func(t *testing.T) {
-		equal(t, Recipes["phone_number"].DefaultProviders, []string{"findymail", "prospeo", "lusha", "dropcontact"})
+		equal(t, Recipes["phone_number"].DefaultProviders, []string{"findymail", "prospeo", "leadmagic", "lusha", "dropcontact"})
 		w := Recipes["work_email"].DefaultProviders
 		if !slices.Contains(w, "dropcontact") || !slices.Contains(w, "lusha") {
 			t.Fatal(w)

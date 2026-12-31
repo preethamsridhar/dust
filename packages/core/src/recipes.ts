@@ -33,7 +33,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "email_status", label: "Email status" },
     ],
     // Pattern guessing is free but a guess, so it goes last as the fallback.
-    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "dropcontact", "lusha", "pdl", "pattern"],
+    defaultProviders: ["hunter", "apollo", "prospeo", "findymail", "leadmagic", "dropcontact", "lusha", "pdl", "pattern"],
     minConfidence: 50,
   },
   person_profile: {
@@ -87,7 +87,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "status", label: "Status" },
       { name: "score", label: "Score" },
     ],
-    defaultProviders: ["mx", "zerobounce", "hunter", "findymail", "dropcontact"],
+    defaultProviders: ["mx", "zerobounce", "leadmagic", "hunter", "findymail", "dropcontact"],
     minConfidence: 50,
   },
   phone_number: {
@@ -100,7 +100,7 @@ export const RECIPES: Record<RecipeId, Recipe> = {
       { name: "phone_type", label: "Line type" },
     ],
     // Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.
-    defaultProviders: ["findymail", "prospeo", "lusha", "dropcontact"],
+    defaultProviders: ["findymail", "prospeo", "leadmagic", "lusha", "dropcontact"],
     minConfidence: 0,
   },
   tech_stack: {

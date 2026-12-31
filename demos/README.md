@@ -57,6 +57,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 31 | [Export a table to Databricks through a SQL warehouse, and import back](#31-export-to-databricks) | ✅ Recorded |
 | 32 | [Push to Pipedrive and import back](#32-pipedrive) | ✅ Recorded |
 | 33 | [Act on a row when it comes to match: add it to a campaign](#33-automations) | ✅ Recorded |
+| 34 | [LeadMagic finds the emails Hunter missed, and mobile numbers](#34-leadmagic) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -375,3 +376,13 @@ fill themselves in, and the automation sends them out.
 <img alt="The Automations dialog: a new automation named Hot leads to Smartlead, when Score is greater than 70, with Add to a campaign picked and the line Add to Smartlead's Q1 VP outreach campaign, with the fields of this table's last send; after Katherine's score is edited to 86, the automation says Acted on 1 row, and its log shows Adding 1 lead to Smartlead's Q1 VP outreach campaign" src="gifs/automations.gif" width="860">
 
 [Full-quality video](videos/automations.webm)
+
+## 34. LeadMagic
+
+A table of four leads gets a Work email column. Hunter goes first and finds Ada and Alan. LeadMagic only sees the
+rows Hunter missed and finds Katherine, and the cell's waterfall says so. Nobody has an email at Globex, so Hedy's
+cell stays empty and costs nothing. Then a Mobile column finds a number for each LinkedIn profile.
+
+<img alt="Add column: Find work email with LeadMagic ticked after Hunter; Ada's and Alan's emails come from Hunter, Katherine's from LeadMagic, as the cell details show (Hunter no match, Prospeo and Findymail skipped with no key, LeadMagic found); Hedy at Globex has no result; then a Mobile column fills a +1 415 555 number for every LinkedIn profile" src="gifs/leadmagic.gif" width="860">
+
+[Full-quality video](videos/leadmagic.webm)
