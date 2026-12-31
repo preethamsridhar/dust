@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/preethamsridhar/dust/apps/server/internal/fivetran"
@@ -57,6 +58,10 @@ func (a *app) fivetranExport(w http.ResponseWriter, r *http.Request) error {
 		target = fivetran.Target{URL: last.URL, Header: last.Header, Secret: a.Store.GetSetting("fivetran_secret:" + t.ID)}
 	}
 	if v, ok := body["url"].(string); ok && v != "" {
+		// A secret belongs to its connection: another URL doesn't get it.
+		if strings.TrimSpace(v) != target.URL {
+			target.Secret = ""
+		}
 		target.URL = v
 	}
 	if v, ok := body["header"].(string); ok {

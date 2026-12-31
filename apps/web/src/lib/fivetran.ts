@@ -7,6 +7,7 @@ export interface FivetranForm {
 
 /** What the server remembers of the last send: never the secret itself. */
 export interface FivetranLast {
+  url: string;
   header: string;
   hasSecret: boolean;
 }
@@ -22,7 +23,7 @@ export function fivetranBody(f: FivetranForm, last?: FivetranLast | null): Fivet
   if (!url) return { error: "Paste the webhook URL from your Fivetran Webhooks connection." };
   if (!HOOK.test(url)) return { error: "A Fivetran webhook URL looks like https://webhooks.fivetran.com/webhooks/<id>." };
   if (!f.secret) {
-    if (header && last?.hasSecret && last.header === header) return { url };
+    if (header && last?.hasSecret && last.header === header && last.url === url) return { url };
     if (header) return { error: `Give the secret for the ${header} header, or leave both empty.` };
     return { url, header: "" };
   }

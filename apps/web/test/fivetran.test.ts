@@ -11,7 +11,11 @@ describe("fivetranBody", () => {
   });
 
   it("keeps the saved secret when the header is unchanged and the secret left blank", () => {
-    expect(fivetranBody({ url: hook, header: "X-Dust-Secret", secret: "" }, { header: "X-Dust-Secret", hasSecret: true })).toEqual({ url: hook });
+    expect(fivetranBody({ url: hook, header: "X-Dust-Secret", secret: "" }, { header: "X-Dust-Secret", hasSecret: true, url: hook })).toEqual({ url: hook });
+    // Another connection doesn't get this one's secret.
+    expect(fivetranBody({ url: hook + "2", header: "X-Dust-Secret", secret: "" }, { header: "X-Dust-Secret", hasSecret: true, url: hook })).toEqual({
+      error: "Give the secret for the X-Dust-Secret header, or leave both empty.",
+    });
   });
 
   it("says what is wrong before anything is sent", () => {

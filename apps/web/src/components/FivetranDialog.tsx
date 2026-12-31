@@ -50,7 +50,7 @@ export function FivetranDialog({ tableId, onDone, onClose }: { tableId: string; 
   };
 
   const enter = (e: { key: string }) => e.key === "Enter" && void submit();
-  const savedSecret = !!last?.hasSecret && last.header === form.header.trim();
+  const savedSecret = !!last?.hasSecret && last.header === form.header.trim() && last.url === form.url.trim();
   return (
     <Dialog
       title="Send to Fivetran"

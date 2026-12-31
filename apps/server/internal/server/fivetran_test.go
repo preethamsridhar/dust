@@ -47,13 +47,19 @@ func TestFivetranExport(t *testing.T) {
 		t.Fatal(n, last)
 	}
 
+	// Another connection doesn't get this one's secret: a new URL with the same header and no secret is refused.
+	moved := e.call("POST", base, map[string]any{"url": "https://webhooks.fivetran.com/webhooks/ft_ok2", "header": "X-Dust-Secret"})
+	if moved.status != 400 || !strings.Contains(moved.text, "give the secret for the X-Dust-Secret header") {
+		t.Fatal(moved.status, moved.text)
+	}
+
 	for _, c := range []struct {
 		body   map[string]any
 		status int
 		want   string
 	}{
 		{map[string]any{"url": "https://example.com/hook"}, 400, "a Fivetran webhook URL looks like"},
-		{map[string]any{"url": "https://webhooks.fivetran.com/webhooks/gone"}, 502, "Fivetran refused the rows (HTTP 404)"},
+		{map[string]any{"url": "https://webhooks.fivetran.com/webhooks/gone", "header": ""}, 502, "Fivetran refused the rows (HTTP 404)"},
 	} {
 		if r := e.call("POST", base, c.body); r.status != c.status || !strings.Contains(r.text, c.want) {
 			t.Errorf("%v: %d %s", c.body, r.status, r.text)
