@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- API request bodies had no size limit (imports and webhooks did): an endless one was read into memory whole. Every
+  request body is now capped at the import size, 25 MB, and a bigger one gets 413.
 - Stopping Dust cut off a scheduled agent task that was running, with no record of the run, and could start a new
   one while shutting down. It now stops the run, logs it as "Stopped: Dust was shut down." and starts no more.
 - A bug in a scheduled agent task, a signal's webhook delivery or champion tracking would have taken the whole server

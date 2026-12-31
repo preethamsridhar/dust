@@ -1041,7 +1041,18 @@ func NewApp(d AppDeps) http.Handler {
 		}
 		_ = WriteJSON(w, 404, map[string]string{"error": "not found"})
 	})
-	return mux
+	return limitBodies(mux)
+}
+
+// limitBodies caps every request body at the size of an import, signed in or not: without it an
+// endless body is read into memory whole. Routes with a smaller limit (webhooks) keep theirs.
+func limitBodies(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, importMaxBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 var fileUnsafe = regexp.MustCompile(`[^\w.-]+`)
