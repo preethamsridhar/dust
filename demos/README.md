@@ -69,6 +69,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 43 | [Lookalike companies with Ocean.io](#43-lookalike-companies-with-oceanio) | ✅ Recorded |
 | 44 | [UK company records from Companies House](#44-companies-house) | ✅ Recorded |
 | 45 | [Scheduled tasks: Ask Dust on a schedule](#45-scheduled-tasks) | ✅ Recorded |
+| 46 | [Find by buying signals](#46-find-by-buying-signals) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -512,3 +513,14 @@ them, with no one there to approve.
 <img alt="The Scheduled tasks dialog: a new task Dedupe Inbound, every weekday at 07:30; its first run shows Merge duplicate rows as not allowed, and after allowing it the next run reports Merged: 1 row removed" src="gifs/scheduled-tasks.gif" width="860">
 
 [Full-quality video](videos/scheduled-tasks.webm)
+
+## 46. Find by buying signals
+
+*Find people or companies*, Companies, in Texas, with Apollo's **Buying signals**: uses Salesforce, hiring SDRs,
+raised a round in the last 6 months. Of the Texas companies only Acme matches all three: Initech uses Salesforce
+but isn't hiring SDRs, and Umbrella is hiring SDRs but doesn't use Salesforce. The new table is named after what it
+looked for.
+
+<img alt="The Find dialog with Buying signals filled in (Uses Salesforce, Hiring for SDR, Raised a round in the last 6 months), and the new table with one company, Acme" src="gifs/buying-signals.gif" width="860">
+
+[Full-quality video](videos/buying-signals.webm)

@@ -112,7 +112,7 @@ func (m *mcpTools) findProspects(ctx context.Context, a args, _ *core.JNode) (an
 		limit = int(a.num("limit"))
 	}
 	req := FindRequest{Name: a.str("name"), Query: prospect.Query{Provider: provider, Kind: prospect.Kind(a.str("kind")), Limit: limit, Filters: prospect.Filters{
-		Titles: a.strs("titles"), Keywords: a.strs("keywords"), Locations: a.strs("locations"), Domains: a.strs("domains"), SimilarTo: a.strs("similar_to"),
+		Titles: a.strs("titles"), Keywords: a.strs("keywords"), Locations: a.strs("locations"), Domains: a.strs("domains"), SimilarTo: a.strs("similar_to"), Technologies: a.strs("technologies"), Hiring: a.strs("hiring"), FundedSince: a.str("funded_since"),
 		MinEmployees: int(a.num("min_employees")), MaxEmployees: int(a.num("max_employees")),
 	}}}
 	res, err := m.ops.FindProspects(ctx, req)

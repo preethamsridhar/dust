@@ -18,6 +18,12 @@ export interface FindFilters {
   domains?: string[];
   /** Seed domains: find companies like these (lookalikes; Ocean.io only). */
   similarTo?: string[];
+  /** Tools the company uses now, like Salesforce (Apollo only). */
+  technologies?: string[];
+  /** Job titles in the company's open postings (companies; Apollo only). */
+  hiring?: string[];
+  /** YYYY-MM-DD: the latest funding round was on or after it (companies; Apollo only). */
+  fundedSince?: string;
   minEmployees?: number;
   maxEmployees?: number;
 }
@@ -51,6 +57,10 @@ export interface FindForm {
   domains: string;
   /** Seed domains for a lookalike search (companies only). */
   similarTo: string;
+  technologies: string;
+  hiring: string;
+  /** Months: raised a round in the last this many; "" for any time. */
+  fundedWithin: string;
   minEmployees: string;
   maxEmployees: string;
   limit: string;
@@ -83,7 +93,7 @@ function whole(text: string): number | undefined {
 }
 
 /** The search to send, or what to fix first. */
-export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
+export function buildFindRequest(f: FindForm, now = Date.now()): FindRequest | { error: string } {
   const people = f.kind === "people";
   const filters: FindFilters = {};
   const titles = people ? splitList(f.titles) : [];
@@ -91,13 +101,19 @@ export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
   const locations = splitList(f.locations);
   const domains = splitList(f.domains);
   const similarTo = people ? [] : splitList(f.similarTo);
+  const technologies = splitList(f.technologies);
+  const hiring = people ? [] : splitList(f.hiring);
+  const fundedSince = people || !f.fundedWithin ? "" : monthsBefore(now, Number(f.fundedWithin));
+  if ((technologies.length || hiring.length || fundedSince) && f.provider !== "apollo") {
+    return { error: "Only Apollo filters by technology, hiring or funding: pick it under Search with." };
+  }
   if (f.provider === "ocean") {
     if (people) return { error: "Ocean.io finds companies, not people." };
     if (locations.some((l) => !/^[A-Za-z]{2}$/.test(l))) return { error: "Ocean.io takes countries as two-letter codes, like us, de or gb." };
   } else if (similarTo.length) {
     return { error: "Only Ocean.io finds lookalike companies: pick it under Search with." };
   }
-  if ([titles, keywords, locations, similarTo].some((l) => l.length > MAX_VALUES)) return { error: `Up to ${MAX_VALUES} values per filter.` };
+  if ([titles, keywords, locations, similarTo, technologies, hiring].some((l) => l.length > MAX_VALUES)) return { error: `Up to ${MAX_VALUES} values per filter.` };
   if (domains.length > MAX_DOMAINS) return { error: "Up to 1,000 domains." };
   const min = whole(f.minEmployees);
   const max = whole(f.maxEmployees);
@@ -108,6 +124,9 @@ export function buildFindRequest(f: FindForm): FindRequest | { error: string } {
   if (locations.length) filters.locations = locations;
   if (domains.length) filters.domains = domains;
   if (similarTo.length) filters.similarTo = similarTo;
+  if (technologies.length) filters.technologies = technologies;
+  if (hiring.length) filters.hiring = hiring;
+  if (fundedSince) filters.fundedSince = fundedSince;
   if (min) filters.minEmployees = min;
   if (max) filters.maxEmployees = max;
   if (Object.keys(filters).length === 0) {
@@ -140,4 +159,15 @@ export function findToast(r: FindCounts, kind: FindKind, provider: string): stri
   s += ".";
   if (r.partial) s += ` Stopped early: ${r.partial}.`;
   return s;
+}
+
+/** The date, YYYY-MM-DD in UTC, this many months before now; a day the month lacks is its last day. */
+export function monthsBefore(now: number, months: number): string {
+  const d = new Date(now);
+  const total = d.getUTCFullYear() * 12 + d.getUTCMonth() - months;
+  const year = Math.floor(total / 12);
+  const month = total - year * 12;
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const day = Math.min(d.getUTCDate(), last);
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }

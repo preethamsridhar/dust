@@ -471,3 +471,53 @@ func TestNoRows(t *testing.T) {
 		}
 	}
 }
+
+func TestIntentFilters(t *testing.T) {
+	t.Run("Apollo finds companies by the tools they use, the jobs they post and recent funding", func(t *testing.T) {
+		f := &fake{routes: map[string]func(c call) (int, string){
+			apolloCompanies: func(c call) (int, string) {
+				return 200, `{"pagination":{"page":1,"per_page":100,"total_entries":1,"total_pages":1},"organizations":[{"id":"o1","name":"Acme","primary_domain":"acme.example"}]}`
+			},
+		}}
+		res := search(t, f, apolloKey, Query{Provider: "apollo", Kind: Companies, Limit: 10, Filters: Filters{
+			Technologies: []string{"Salesforce", "Google Analytics", " wordpress.org "}, Hiring: []string{"Sales Manager", "sales manager"}, FundedSince: "2026-06-30",
+		}})
+		equal(t, len(res.Rows), 1)
+		q := f.to(apolloCompanies)[0].url.Query()
+		// Apollo names technologies in lower case, with underscores for spaces and dots.
+		equal(t, q["currently_using_any_of_technology_uids[]"], []string{"salesforce", "google_analytics", "wordpress_org"})
+		equal(t, q["q_organization_job_titles[]"], []string{"Sales Manager"})
+		equal(t, q.Get("latest_funding_date_range[min]"), "2026-06-30")
+	})
+
+	t.Run("Apollo finds people at companies using a technology", func(t *testing.T) {
+		f := apolloPeopleFake(1)
+		search(t, f, apolloKey, Query{Provider: "apollo", Kind: People, Limit: 5, Filters: Filters{Titles: []string{"CTO"}, Technologies: []string{"HubSpot"}}})
+		equal(t, f.to(apolloPeople)[0].url.Query()["currently_using_any_of_technology_uids[]"], []string{"hubspot"})
+	})
+
+	f := &fake{}
+	for _, c := range []struct {
+		name string
+		q    Query
+		want string
+	}{
+		{"hiring on people", Query{Provider: "apollo", Kind: People, Limit: 10, Filters: Filters{Hiring: []string{"SDR"}}}, "Hiring and Funded since find companies: search companies to use them"},
+		{"funding on people", Query{Provider: "apollo", Kind: People, Limit: 10, Filters: Filters{FundedSince: "2026-01-01"}}, "Hiring and Funded since find companies: search companies to use them"},
+		{"bad date", Query{Provider: "apollo", Kind: Companies, Limit: 10, Filters: Filters{FundedSince: "last year"}}, "Funded since is a date like 2026-01-31"},
+		{"other provider", Query{Provider: "pdl", Kind: Companies, Limit: 10, Filters: Filters{Technologies: []string{"Stripe"}}}, "only Apollo filters by technology, hiring or funding: pick it to use them"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			start := time.Now()
+			_, err := Search(context.Background(), f.pc(map[string]string{"apollo": "ak", "pdl": "pk"}), c.q)
+			testutil.Within(t, "refusing a search", time.Since(start), 5*time.Millisecond)
+			var in *InputError
+			if !errors.As(err, &in) || err.Error() != c.want {
+				t.Fatalf("got %v, want input error %q", err, c.want)
+			}
+		})
+	}
+	if len(f.calls) != 0 {
+		t.Fatal("refused searches still called out")
+	}
+}

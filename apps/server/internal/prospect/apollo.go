@@ -42,6 +42,15 @@ func (apollo) params(q Query, keyword string, page, per int) url.Values {
 		v["q_organization_keyword_tags[]"] = f.Keywords
 	}
 	v["q_organization_domains_list[]"] = f.Domains
+	for _, t := range f.Technologies {
+		v.Add("currently_using_any_of_technology_uids[]", apolloTech(t))
+	}
+	if q.Kind == Companies {
+		v["q_organization_job_titles[]"] = f.Hiring
+		if f.FundedSince != "" {
+			v.Set("latest_funding_date_range[min]", f.FundedSince)
+		}
+	}
 	if f.MinEmployees > 0 || f.MaxEmployees > 0 {
 		hi := f.MaxEmployees
 		if hi == 0 {
@@ -261,4 +270,10 @@ func numText(v any) string {
 		}
 	}
 	return ""
+}
+
+// apolloTech is a technology as Apollo names it: lower case, with underscores for spaces and dots
+// ("Google Analytics" is google_analytics, "wordpress.org" is wordpress_org).
+func apolloTech(t string) string {
+	return strings.NewReplacer(" ", "_", ".", "_").Replace(strings.ToLower(strings.TrimSpace(t)))
 }

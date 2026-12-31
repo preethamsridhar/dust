@@ -125,3 +125,37 @@ func TestCLIFindLookalikes(t *testing.T) {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 }
+
+func TestCLIFindIntent(t *testing.T) {
+	var mu sync.Mutex
+	var query string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api.apollo.io/api/v1/mixed_companies/search" {
+			w.WriteHeader(404)
+			return
+		}
+		mu.Lock()
+		query = r.URL.RawQuery
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"pagination":{"total_entries":40,"total_pages":1},"organizations":[{"id":"o1","name":"Northwind","primary_domain":"northwind.example"}]}`)
+	}))
+	defer fake.Close()
+	env, _ := serveDust(t, map[string]string{"DUST_STANDIN_URL": fake.URL, "APOLLO_API_KEY": "demo"})
+	r := dust(env, "", "find", "companies", "--technology", "Salesforce", "--hiring", "SDR", "--funded-since", "2026-07-01", "--limit", "1")
+	testutil.Within(t, "dust find with intent filters against a local stand-in", r.took, 500*time.Millisecond)
+	want := "Found 1 company with Apollo (of 40 matches) · 1 credit. Table: Companies: using Salesforce, hiring SDR, funded since 2026-07-01."
+	if r.code != 0 || strings.TrimSpace(r.err) != want {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, p := range []string{"currently_using_any_of_technology_uids%5B%5D=salesforce", "q_organization_job_titles%5B%5D=SDR", "latest_funding_date_range%5Bmin%5D=2026-07-01"} {
+		if !strings.Contains(query, p) {
+			t.Fatal(query)
+		}
+	}
+	if r := dust(env, "", "find", "people", "--hiring", "SDR"); r.code == 0 || !strings.Contains(r.err, "Hiring and Funded since find companies") {
+		t.Fatalf("%d %q", r.code, r.err)
+	}
+}

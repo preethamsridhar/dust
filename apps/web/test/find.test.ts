@@ -10,6 +10,9 @@ const form = (over: Partial<FindForm> = {}): FindForm => ({
   locations: "",
   domains: "",
   similarTo: "",
+  technologies: "",
+  hiring: "",
+  fundedWithin: "",
   minEmployees: "",
   maxEmployees: "",
   limit: "100",
@@ -117,6 +120,30 @@ describe("Lookalike companies (Ocean.io)", () => {
     });
     // People searches ignore the field, even when it was filled before switching.
     expect(buildFindRequest(form({ provider: "apollo", kind: "people", titles: "CEO", similarTo: "attio.com" }))).toMatchObject({ filters: { titles: ["CEO"] } });
+  });
+
+  it("sends intent filters to Apollo: the tools a company uses, the jobs it posts, and how recently it raised", async () => {
+    const now = Date.parse("2026-12-31T12:00:00Z");
+    const { value, ms } = await fastest(() =>
+      buildFindRequest(form({ kind: "companies", technologies: "Salesforce, HubSpot", hiring: "SDR\nAccount Executive", fundedWithin: "6" }), now),
+    );
+    expect(value).toEqual({
+      provider: "apollo",
+      kind: "companies",
+      limit: 100,
+      filters: { technologies: ["Salesforce", "HubSpot"], hiring: ["SDR", "Account Executive"], fundedSince: "2026-06-30" },
+    });
+    expect(ms).toBeLessThan(1);
+    // People can be found by their company's tools; hiring and funding describe companies, so a people search drops them.
+    expect(buildFindRequest(form({ titles: "CTO", technologies: "Snowflake", hiring: "SDR", fundedWithin: "12" }), now)).toEqual({
+      provider: "apollo",
+      kind: "people",
+      limit: 100,
+      filters: { titles: ["CTO"], technologies: ["Snowflake"] },
+    });
+    expect(buildFindRequest(form({ provider: "pdl", kind: "companies", technologies: "Stripe" }), now)).toEqual({
+      error: "Only Apollo filters by technology, hiring or funding: pick it under Search with.",
+    });
   });
 
   it("shows fractional credits as Ocean.io charges them", () => {

@@ -35,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The table header said "1 rows" for a table with one row; it now says "1 row" (and "1 column").
 - Attio: a company pushed from a website like https://www.acme.com was stored as www.acme.com, so it could not match an existing acme.com company and became a duplicate. Domains now drop www. as everywhere else in Dust.
 - A search's summary dropped fractional credits ("0.4 credits" showed as nothing), and a table found by pasted links was named after the raw URL instead of its domain.
 - A database-open speed test failed CI on a busy runner (259 ms against 250 ms); it now times the fastest of three opens.
@@ -131,6 +132,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Find by buying signals with Apollo: the tools a company uses, the job titles it is hiring for, and a funding
+  round in the last 3 to 24 months. In the Find dialog, `dust find --technology/--hiring/--funded-since` and
+  `find_prospects` (`technologies`, `hiring`, `funded_since`).
 - Scheduled tasks: Ask Dust carries out an instruction on its own every hour, day, weekday or week. Steps that
   would wait for a yes are refused unless the task allows them; every run is logged with its steps and report.
   Admin-only, at `/api/agent-tasks`.

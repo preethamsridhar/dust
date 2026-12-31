@@ -569,7 +569,7 @@ export function App() {
                 </h1>
               )}
               <span className="text-xs text-stone-500 tabular-nums">
-                {snap.rows.length} rows · {snap.columns.length} columns
+                {snap.rows.length === 1 ? "1 row" : `${snap.rows.length} rows`} · {snap.columns.length === 1 ? "1 column" : `${snap.columns.length} columns`}
               </span>
               {snap.columns.some((c) => isRunnable(c.type)) && (
                 <button

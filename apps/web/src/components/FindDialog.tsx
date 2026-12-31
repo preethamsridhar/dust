@@ -28,6 +28,9 @@ export function FindDialog({
     locations: "",
     domains: "",
     similarTo: "",
+    technologies: "",
+    hiring: "",
+    fundedWithin: "",
     minEmployees: "",
     maxEmployees: "",
     limit: "100",
@@ -172,6 +175,36 @@ export function FindDialog({
       <Field label={people ? "Only at these companies (domains)" : "Only these domains"} hint="Optional. Separate with commas.">
         <input className={inputClass} placeholder="acme.example, globex.example" value={form.domains} onChange={(e) => set({ domains: e.target.value })} />
       </Field>
+      {form.provider === "apollo" && (
+        <fieldset className="mb-3 rounded-lg border border-stone-200 px-3 pt-2">
+          <legend className="px-1 text-xs font-medium text-stone-700">Buying signals</legend>
+          <div className={people ? "" : "grid grid-cols-2 gap-3"}>
+            <Field label={people ? "Their company uses" : "Uses"} hint="Tools in use now. Separate with commas.">
+              <input className={inputClass} placeholder="Salesforce, HubSpot" value={form.technologies} onChange={(e) => set({ technologies: e.target.value })} />
+            </Field>
+            {!people && (
+              <Field label="Hiring for" hint="Job titles in open postings.">
+                <input className={inputClass} placeholder="SDR, Account Executive" value={form.hiring} onChange={(e) => set({ hiring: e.target.value })} />
+              </Field>
+            )}
+          </div>
+          {!people && (
+            <Field label="Raised a round">
+              <Select
+                value={form.fundedWithin}
+                onChange={(v) => set({ fundedWithin: v })}
+                options={[
+                  { value: "", label: "Any time, or never" },
+                  { value: "3", label: "In the last 3 months" },
+                  { value: "6", label: "In the last 6 months" },
+                  { value: "12", label: "In the last year" },
+                  { value: "24", label: "In the last 2 years" },
+                ]}
+              />
+            </Field>
+          )}
+        </fieldset>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Table name" hint="Named after the filters when left blank.">
           <input className={inputClass} value={form.name} onChange={(e) => set({ name: e.target.value })} />

@@ -56,6 +56,15 @@ const PROSPECTS: Prospect[] = [
   { id: "ap5", first: "Taylor", last: "Brooks", title: "VP of Sales", company: "Hooli", domain: "hooli.example", city: "Austin", state: "Texas", employees: 2500 },
   { id: "ap6", first: "Casey", last: "", title: "VP Sales", company: "Vandelay", domain: "vandelay.example", city: "El Paso", state: "Texas", employees: 90 },
 ];
+// Buying signals: tools in use, open roles, and the latest round, days ago (so "in the last 6 months" stays true).
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const SIGNALS: Record<string, { tech: string[]; hiring: string[]; funded: string | null }> = {
+  "acme.example": { tech: ["salesforce", "hubspot"], hiring: ["SDR", "Account Executive"], funded: daysAgo(108) },
+  "initech.example": { tech: ["salesforce"], hiring: ["Data Engineer"], funded: daysAgo(1000) },
+  "umbrella.example": { tech: ["hubspot"], hiring: ["SDR"], funded: daysAgo(60) },
+  "globex.example": { tech: [], hiring: ["SDR"], funded: null },
+};
+
 const COMPANIES = [
   { name: "Acme", primary_domain: "acme.example", industry: "computer software", keywords: ["software", "robotics"], estimated_num_employees: 1200, founded_year: 2009, city: "Austin", state: "Texas", country: "United States" },
   { name: "Initech", primary_domain: "initech.example", industry: "information technology", keywords: ["software", "fintech"], estimated_num_employees: 800, founded_year: 1998, city: "Dallas", state: "Texas", country: "United States" },
@@ -66,6 +75,13 @@ const COMPANIES = [
 // Like Apollo, a value matches when all its words appear: "VP Sales" matches "VP of Sales".
 const has = (text: string, wanted: string[]) =>
   wanted.length === 0 || wanted.some((w) => w.toLowerCase().split(/\s+/).every((word) => text.toLowerCase().includes(word)));
+// Apollo's buying-signal filters: any of the technologies, any of the open roles, a round since the date.
+function hasSignals(domain: string, q: URLSearchParams) {
+  const s = SIGNALS[domain]!;
+  const tech = q.getAll("currently_using_any_of_technology_uids[]");
+  const since = q.get("latest_funding_date_range[min]");
+  return (tech.length === 0 || tech.some((t) => s.tech.includes(t))) && has(s.hiring.join(" | "), q.getAll("q_organization_job_titles[]")) && (!since || (s.funded !== null && s.funded >= since));
+}
 function inRange(n: number, ranges: string[]) {
   return ranges.length === 0 || ranges.some((r) => {
     const [lo, hi] = r.split(",").map(Number);
@@ -544,7 +560,7 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
     case "/api.apollo.io/api/v1/mixed_companies/search": {
       if (!req.headers["x-api-key"]) return json(res, 401, { error: "no key" });
       const found = COMPANIES.filter(
-        (c) => has([c.industry, ...c.keywords].join(" "), q.getAll("q_organization_keyword_tags[]")) && has(`${c.city}, ${c.state}, ${c.country}`, q.getAll("organization_locations[]")) && inRange(c.estimated_num_employees, q.getAll("organization_num_employees_ranges[]")),
+        (c) => has([c.industry, ...c.keywords].join(" "), q.getAll("q_organization_keyword_tags[]")) && has(`${c.city}, ${c.state}, ${c.country}`, q.getAll("organization_locations[]")) && inRange(c.estimated_num_employees, q.getAll("organization_num_employees_ranges[]")) && hasSignals(c.primary_domain, q),
       );
       return json(res, 200, { pagination: { total_entries: found.length }, organizations: page(q, found) });
     }

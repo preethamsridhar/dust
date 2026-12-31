@@ -245,6 +245,16 @@ the only source here that finds lookalikes: a search with *Similar to* and no so
 under **Settings → Find (search only)** or as `OCEAN_API_KEY`. Also `dust find companies --similar-to attio.com
 --location us` and `similar_to` in the MCP tool `find_prospects`.
 
+**Buying signals.** With Apollo, the dialog adds **Buying signals**: the tools a company uses now (*Uses*:
+Salesforce, HubSpot), the job titles in its open postings (*Hiring for*: SDR), and whether it **raised a round**
+in the last 3, 6, 12 or 24 months. A people search can use the first (people whose company uses Salesforce).
+Values within one are alternatives; every one you fill must match. A search with any of them and no source picked
+goes to Apollo, the only one here that filters on them. Also `dust find companies --technology Salesforce --hiring
+SDR --funded-since 2026-06-30`, and `technologies`, `hiring` and `funded_since` in `find_prospects`.
+
+<p align="center"><img alt="Find companies in Texas that use Salesforce, are hiring SDRs and raised in the last 6 months: one company, Acme" src="demos/gifs/buying-signals.gif" width="860"></p>
+<p align="center"><sub><a href="demos/videos/buying-signals.webm">Full-quality video</a></sub></p>
+
 Rate limits are retried, but a request that costs credits is never sent twice;
 if a provider fails part-way the rows already paid for are kept, and a search finishes even if you close the tab.
 Dust never resells data: you search with your own account.
@@ -958,6 +968,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] AI formula helper: describe a formula in plain words and check it before saving
 - [x] Google Sheets import and export
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
+- [x] Find by buying signals: technologies in use, open roles and recent funding (Apollo)
 - [x] Prospeo as a third Find source, and semicolons to separate places that have commas
 - [x] Lookalike companies: find companies like the ones you name (Ocean.io)
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, Mailshake, HeyReach for LinkedIn, Apollo sequences, Salesloft cadences, and Outreach connected by signing in), matched by email

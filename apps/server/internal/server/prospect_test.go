@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -22,6 +23,8 @@ type fakeApolloSearch struct {
 	// hidden: Apollo can't reveal anyone it found.
 	hidden bool
 	calls  atomic.Int32
+	// query is the last company search's query.
+	query atomic.Value
 }
 
 func (f *fakeApolloSearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +59,9 @@ func (f *fakeApolloSearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"organization":{"name":"Acme","primary_domain":"acme.example"}}`, i, i))
 		}
 		fmt.Fprintf(w, `{"matches":[%s]}`, strings.Join(out, ","))
+	case "/api/v1/mixed_companies/search":
+		f.query.Store(r.URL.Query())
+		fmt.Fprint(w, `{"pagination":{"total_entries":1,"total_pages":1},"organizations":[{"id":"o1","name":"Acme","primary_domain":"acme.example"}]}`)
 	default:
 		w.WriteHeader(404)
 	}
@@ -268,4 +274,26 @@ func TestFindLookalikes(t *testing.T) {
 			t.Fatal(res.status, res.text)
 		}
 	})
+}
+
+func TestFindIntentFilters(t *testing.T) {
+	apollo := &fakeApolloSearch{}
+	e := newProspectEnv(t, map[string]string{"APOLLO_API_KEY": "apollo-key", "PDL_API_KEY": "pdl-key"}, apollo)
+	start := time.Now()
+	res := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{
+		"technologies": []string{"Salesforce", "HubSpot"}, "hiring": []string{"SDR"}, "fundedSince": "2026-07-01", "locations": []string{"Germany"},
+	}})
+	testutil.Within(t, "an intent search (stand-in Apollo)", time.Since(start), testutil.ColdCall)
+	if res.status != 201 {
+		t.Fatal(res.status, res.text)
+	}
+	// Named for what it looked for.
+	expectMatch(t, "table", res.json, map[string]any{"table": map[string]any{"name": "Companies: Germany, using Salesforce +1, hiring SDR, funded since 2026-07-01"}})
+	q, _ := apollo.query.Load().(url.Values)
+	if q.Get("latest_funding_date_range[min]") != "2026-07-01" || len(q["currently_using_any_of_technology_uids[]"]) != 2 || q.Get("q_organization_job_titles[]") != "SDR" {
+		t.Fatal(q)
+	}
+	if bad := e.call("POST", "/tables/find", map[string]any{"kind": "companies", "filters": map[string]any{"fundedSince": 2026}}); bad.status != 400 || !strings.Contains(bad.text, "filters.fundedSince must be a date") {
+		t.Fatal(bad.status, bad.text)
+	}
 }

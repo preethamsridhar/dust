@@ -43,6 +43,12 @@ type Filters struct {
 	MaxEmployees int `json:"maxEmployees,omitempty"`
 	// SimilarTo are seed domains: find companies like these (lookalikes; Ocean.io only).
 	SimilarTo []string `json:"similarTo,omitempty"`
+	// Technologies are tools the company uses now, like Salesforce (Apollo only).
+	Technologies []string `json:"technologies,omitempty"`
+	// Hiring are job titles in the company's open job postings (companies; Apollo only).
+	Hiring []string `json:"hiring,omitempty"`
+	// FundedSince is a date, YYYY-MM-DD: the company's latest funding round was on or after it (companies; Apollo only).
+	FundedSince string `json:"fundedSince,omitempty"`
 }
 
 // Query is one search.
@@ -146,6 +152,11 @@ func Search(ctx context.Context, pc *core.ProviderContext, q Query) (Result, err
 	}
 	if len(f.SimilarTo) > 0 && q.Provider != "ocean" {
 		return Result{}, inputErr("only Ocean.io finds lookalike companies: pick it to use Similar to")
+	}
+	if len(f.Technologies)+len(f.Hiring) > 0 || f.FundedSince != "" {
+		if q.Provider != "apollo" {
+			return Result{}, inputErr("only Apollo filters by technology, hiring or funding: pick it to use them")
+		}
 	}
 	q.Filters = f
 	key := pc.Keys[q.Provider]
@@ -258,6 +269,16 @@ func clean(kind Kind, f Filters) (Filters, error) {
 	}
 	f.Titles, f.Keywords, f.Locations, f.Domains = list(f.Titles, false), list(f.Keywords, false), list(f.Locations, false), list(f.Domains, true)
 	f.SimilarTo = list(f.SimilarTo, true)
+	f.Technologies, f.Hiring = list(f.Technologies, false), list(f.Hiring, false)
+	f.FundedSince = strings.TrimSpace(f.FundedSince)
+	if kind == People && (len(f.Hiring) > 0 || f.FundedSince != "") {
+		return f, inputErr("Hiring and Funded since find companies: search companies to use them")
+	}
+	if f.FundedSince != "" {
+		if _, err := time.Parse("2006-01-02", f.FundedSince); err != nil {
+			return f, inputErr("Funded since is a date like 2026-01-31")
+		}
+	}
 	if kind == People && len(f.SimilarTo) > 0 {
 		return f, inputErr("Similar to finds companies, not people")
 	}
@@ -270,10 +291,10 @@ func clean(kind Kind, f Filters) (Filters, error) {
 	if kind == Companies && len(f.Titles) > 0 {
 		return f, inputErr("job titles only apply to people")
 	}
-	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains)+len(f.SimilarTo) == 0 && f.MinEmployees == 0 && f.MaxEmployees == 0 {
+	if len(f.Titles)+len(f.Keywords)+len(f.Locations)+len(f.Domains)+len(f.SimilarTo)+len(f.Technologies)+len(f.Hiring) == 0 && f.FundedSince == "" && f.MinEmployees == 0 && f.MaxEmployees == 0 {
 		return f, inputErr("add at least one filter")
 	}
-	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.SimilarTo} {
+	for _, l := range [][]string{f.Titles, f.Keywords, f.Locations, f.SimilarTo, f.Technologies, f.Hiring} {
 		if len(l) > 50 {
 			return f, inputErr("up to 50 values per filter")
 		}

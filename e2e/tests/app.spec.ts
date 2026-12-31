@@ -1946,6 +1946,37 @@ test("an AI column that asks first: new answers wait for review, and a re-run th
   }
 });
 
+test("find companies by buying signals with Apollo: the tools they use, the roles they're hiring, a recent round", async ({ page }) => {
+  expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    const dialog = page.getByRole("dialog", { name: "Find people or companies" });
+    await dialog.getByRole("radio", { name: "Companies" }).click();
+    const signals = dialog.getByRole("group", { name: "Buying signals" });
+    await signals.getByLabel("Uses", { exact: true }).fill("Salesforce");
+    await signals.getByLabel("Hiring for").fill("SDR");
+    await signals.getByLabel("Raised a round").selectOption({ label: "In the last 6 months" });
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Find companies" }).click();
+    // Acme uses Salesforce, is hiring SDRs and raised 3 months ago. Initech uses Salesforce but isn't hiring SDRs,
+    // and Umbrella is hiring SDRs but doesn't use Salesforce.
+    await expect(page.getByRole("heading", { level: 1, name: /^Companies: using Salesforce, hiring SDR, funded since \d{4}-\d\d-\d\d$/ })).toBeVisible();
+    expect(Date.now() - started, "find click -> new table on screen").toBeLessThan(2000);
+    await expect(page.getByText("Found 1 company with Apollo · 1 credit.")).toBeVisible();
+    await expect(page.getByText("1 row · 7 columns", { exact: true })).toBeVisible();
+    await expect(cell(page, 1, 0)).toHaveText("Acme");
+
+    // Only Apollo filters on these: picking another provider hides them.
+    await page.getByRole("button", { name: "Find people or companies" }).click();
+    await expect(dialog.getByRole("group", { name: "Buying signals" })).toBeVisible();
+    await dialog.getByLabel("Search with").selectOption("pdl");
+    await expect(dialog.getByRole("group", { name: "Buying signals" })).toHaveCount(0);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { apollo: null } } });
+  }
+});
+
 test("find who is behind a hashed email: PDL first, then Apollo, and a non-hash costs nothing", async ({ page }) => {
   // PDL and Apollo here are the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { pdl: "e2e-pdl", apollo: "e2e-apollo" } } })).ok()).toBe(true);

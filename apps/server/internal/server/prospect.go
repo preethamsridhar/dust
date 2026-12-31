@@ -54,8 +54,9 @@ func (d *Ops) FindProspects(ctx context.Context, req FindRequest) (FindResult, e
 		req.Provider = prospect.Providers[0].ID
 		for _, p := range prospect.Providers {
 			// The first with a key that can run this search: one that finds this kind, and
-			// Ocean.io for lookalikes, the only one that finds them.
-			if pc.Keys[p.ID] != "" && p.Cost[req.Kind] != "" && (len(req.Filters.SimilarTo) == 0 || p.ID == "ocean") {
+			// Ocean.io for lookalikes and Apollo for technology, hiring or funding, the only ones
+			// that filter on them.
+			if pc.Keys[p.ID] != "" && p.Cost[req.Kind] != "" && (len(req.Filters.SimilarTo) == 0 || p.ID == "ocean") && (!intent(req.Filters) || p.ID == "apollo") {
 				req.Provider = p.ID
 				break
 			}
@@ -108,6 +109,16 @@ func findName(q prospect.Query) string {
 			}
 			parts = append(parts, p)
 		}
+	}
+	// What it looked for beyond the firmographics: "using Salesforce +1", "hiring SDR", "funded since 2026-07-01".
+	if l := f.Technologies; len(l) > 0 {
+		parts = append(parts, "using "+more(l))
+	}
+	if l := f.Hiring; len(l) > 0 {
+		parts = append(parts, "hiring "+more(l))
+	}
+	if f.FundedSince != "" {
+		parts = append(parts, "funded since "+f.FundedSince)
 	}
 	label := "People"
 	if q.Kind == prospect.Companies {
@@ -191,10 +202,17 @@ func readFindRequest(r *http.Request) (FindRequest, error) {
 		return int(n), nil
 	}
 	q := &req.Filters
-	for key, dst := range map[string]*[]string{"titles": &q.Titles, "keywords": &q.Keywords, "locations": &q.Locations, "domains": &q.Domains, "similarTo": &q.SimilarTo} {
+	for key, dst := range map[string]*[]string{"titles": &q.Titles, "keywords": &q.Keywords, "locations": &q.Locations, "domains": &q.Domains, "similarTo": &q.SimilarTo, "technologies": &q.Technologies, "hiring": &q.Hiring} {
 		if *dst, err = list(key); err != nil {
 			return req, err
 		}
+	}
+	if v, ok := f["fundedSince"]; ok && v != nil {
+		s, ok := v.(string)
+		if !ok {
+			return req, httpErr(400, "filters.fundedSince must be a date like 2026-01-31")
+		}
+		q.FundedSince = s
 	}
 	if q.MinEmployees, err = whole("minEmployees"); err != nil {
 		return req, err
@@ -229,4 +247,17 @@ func (a *app) findProviders(w http.ResponseWriter, r *http.Request) error {
 		out[i] = map[string]any{"id": p.ID, "name": p.Name, "configured": keys[p.ID] != "", "cost": p.Cost}
 	}
 	return WriteJSON(w, 200, out)
+}
+
+// intent is whether a search uses the filters only Apollo has: technology, hiring or funding.
+func intent(f prospect.Filters) bool {
+	return len(f.Technologies)+len(f.Hiring) > 0 || f.FundedSince != ""
+}
+
+// more is a list's first value and how many more: "Salesforce +1".
+func more(l []string) string {
+	if len(l) > 1 {
+		return l[0] + " +" + strconv.Itoa(len(l)-1)
+	}
+	return l[0]
 }
