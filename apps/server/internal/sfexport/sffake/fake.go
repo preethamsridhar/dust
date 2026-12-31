@@ -53,6 +53,11 @@ type Snowflake struct {
 	Unavailable int
 	// Queries is the query string of every statement request, in order.
 	Queries []string
+	// Results are what a query returns, by its text; PartitionSize splits them into partitions
+	// (0: one).
+	Results       map[string]*QueryResult
+	PartitionSize int
+	partitions    map[string][][][]*string
 
 	key     *rsa.PrivateKey
 	results map[string]result
@@ -115,6 +120,16 @@ func (f *Snowflake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/v2/statements/"):
 		h := strings.TrimPrefix(r.URL.Path, "/api/v2/statements/")
 		delete(f.pending, h) // done by the first time it is asked about
+		if p := r.URL.Query().Get("partition"); p != "" && p != "0" {
+			n, _ := strconv.Atoi(p)
+			parts := f.partitions[h]
+			if n < 1 || n >= len(parts) {
+				reply(422, f.fail("partition out of range"))
+				return
+			}
+			reply(200, map[string]any{"data": parts[n]})
+			return
+		}
 		res, ok := f.results[h]
 		if !ok {
 			reply(404, map[string]any{"code": "000709", "message": "Statement not found"})
@@ -301,6 +316,9 @@ func names(list string) []string {
 
 func (f *Snowflake) exec(sql string, binds []string, warehouse string) result {
 	f.Statements = append(f.Statements, sql)
+	if res, ok := f.query(sql); ok {
+		return res
+	}
 	if reBare.MatchString(sql) {
 		return result{422, f.fail("SQL compilation error: syntax error: unexpected reserved word")}
 	}
@@ -467,4 +485,63 @@ func (f *Snowflake) multi(stmts []string) result {
 		f.results[handles[i]] = r
 	}
 	return ok(map[string]any{"statementHandles": handles})
+}
+
+// Column is a query result's column: its name and Snowflake type (text, fixed, boolean, date,
+// timestamp_ntz, ...).
+type Column struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// QueryResult is what a query returns.
+type QueryResult struct {
+	Columns []Column
+	Rows    [][]*string
+}
+
+var reExplain = regexp.MustCompile(`(?s)^EXPLAIN SELECT \* FROM \((.*)\)$`)
+
+// query answers EXPLAIN SELECT * FROM (q), which compiles only when q is a query, and a query in
+// Results, its first partition with the metadata of all of them.
+func (f *Snowflake) query(sql string) (result, bool) {
+	if m := reExplain.FindStringSubmatch(sql); m != nil {
+		q := strings.TrimSpace(m[1])
+		word := strings.ToUpper(strings.Fields(q + " x")[0])
+		switch {
+		case len(splitStatements(q)) > 1:
+			return result{422, f.fail("SQL compilation error: syntax error line 1 at position 30 unexpected ';'.")}, true
+		case word != "SELECT" && word != "WITH":
+			return result{422, f.fail("SQL compilation error: syntax error line 1 at position 22 unexpected '" + word + "'.")}, true
+		case f.Results[q] == nil:
+			return result{422, f.fail("SQL compilation error: error line 1 at position 7 invalid identifier 'NOPE'")}, true
+		}
+		return ok(map[string]any{"data": [][]string{{"GlobalStats", "", "", "1", "1", "1024"}}}), true
+	}
+	res := f.Results[sql]
+	if res == nil {
+		return result{}, false
+	}
+	size := f.PartitionSize
+	if size <= 0 {
+		size = max(len(res.Rows), 1)
+	}
+	var parts [][][]*string
+	var info []map[string]any
+	for start := 0; start < len(res.Rows) || start == 0; start += size {
+		part := res.Rows[start:min(start+size, len(res.Rows))]
+		parts = append(parts, part)
+		info = append(info, map[string]any{"rowCount": len(part)})
+		if len(res.Rows) == 0 {
+			break
+		}
+	}
+	if f.partitions == nil {
+		f.partitions = map[string][][][]*string{}
+	}
+	f.partitions[fmt.Sprintf("01b2c3d4-0000-0000-0000-%012d", f.n+1)] = parts // the handle this statement gets
+	return ok(map[string]any{
+		"resultSetMetaData": map[string]any{"numRows": len(res.Rows), "format": "jsonv2", "rowType": res.Columns, "partitionInfo": info},
+		"data":              parts[0],
+	}), true
 }

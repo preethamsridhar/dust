@@ -155,3 +155,11 @@ func (m *mcpTools) importFromBigQuery(ctx context.Context, a args, _ *core.JNode
 	}
 	return m.importedTable(t)
 }
+
+func (m *mcpTools) importFromSnowflake(ctx context.Context, a args, _ *core.JNode) (any, error) {
+	t, err := m.ops.ImportSnowflake(ctx, m.settings, a.str("query"), a.str("name"))
+	if err != nil {
+		return nil, err
+	}
+	return m.importedTable(t)
+}

@@ -55,8 +55,27 @@ const ok = (extra: Record<string, unknown> = {}) => ({ status: 200, body: { code
 const fail = (message: string) => ({ status: 422, body: { code: "002003", sqlState: "02000", message } });
 const stats = (i: number, u: number, d: number) => ({ stats: { numRowsInserted: i, numRowsUpdated: u, numRowsDeleted: d } });
 
+// Imports: EXPLAIN SELECT * FROM (q) compiles only a query, and SELECT * FROM DB.SCHEMA.TABLE reads a table an
+// export made.
+const selectAll = /^SELECT \* FROM ([A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+)$/i;
+function explain(q: string) {
+  if (split(q).length > 1) return fail("SQL compilation error: syntax error line 1 at position 30 unexpected ';'.");
+  const word = (q.split(/\s+/)[0] ?? "").toUpperCase();
+  if (word !== "SELECT" && word !== "WITH") return fail(`SQL compilation error: syntax error line 1 at position 22 unexpected '${word}'.`);
+  const m = q.match(selectAll);
+  if (!m || !tables.has(m[1]!.toUpperCase())) return fail(`SQL compilation error: Object '${m?.[1] ?? q}' does not exist or not authorized.`);
+  return ok({ data: [] });
+}
+
 function exec(sql: string, binds: string[]) {
   let m: RegExpMatchArray | null;
+  if ((m = sql.match(/^EXPLAIN SELECT \* FROM \(([\s\S]*)\)$/))) return explain(m[1]!.trim());
+  if ((m = sql.match(selectAll))) {
+    const t = tables.get(m[1]!.toUpperCase());
+    if (!t) return fail(`SQL compilation error: Object '${m[1]}' does not exist or not authorized.`);
+    const data = [...t.rows.values()].map((r) => t.columns.map((c) => r[c] ?? null));
+    return ok({ resultSetMetaData: { numRows: data.length, format: "jsonv2", rowType: t.columns.map((name) => ({ name, type: "text" })), partitionInfo: [{ rowCount: data.length }] }, data });
+  }
   if ((m = sql.match(new RegExp(`^CREATE SCHEMA IF NOT EXISTS (${id})\\.(${id})$`)))) {
     schemas.add(`${unquote(m[1]!)}.${unquote(m[2]!)}`);
     return ok();

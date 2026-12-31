@@ -1,7 +1,8 @@
 package server
 
 // Import from a warehouse: one read-only query, run against Postgres (the connection in Settings or
-// DUST_POSTGRES_URL) or BigQuery (the Google service account), becomes a new table.
+// DUST_POSTGRES_URL), BigQuery (the Google service account) or Snowflake (its connection and key),
+// becomes a new table.
 
 import (
 	"context"
@@ -40,6 +41,22 @@ func (d *Ops) ImportBigQuery(ctx context.Context, settings *Settings, query, nam
 	defer cancel()
 	res, err := c.Query(ctx, "", query, MaxRows)
 	return d.tableFromQuery(res, err, name, "BigQuery import")
+}
+
+// ImportSnowflake runs a query as the Snowflake connection's user and makes a table of its rows, named name
+// or "Snowflake import".
+func (d *Ops) ImportSnowflake(ctx context.Context, settings *Settings, query, name string) (core.Table, error) {
+	c, err := settings.Snowflake()
+	if err != nil {
+		return core.Table{}, httpErr(400, "%s", err.Error())
+	}
+	if c == nil {
+		return core.Table{}, httpErr(400, "%s", NoSnowflakeMessage)
+	}
+	ctx, cancel := context.WithTimeout(ctx, pgexport.QueryTimeout+30*time.Second)
+	defer cancel()
+	res, err := c.Query(ctx, query, MaxRows)
+	return d.tableFromQuery(res, err, name, "Snowflake import")
 }
 
 // tableFromQuery makes the table, or says what went wrong: a query to fix is a 400, a warehouse

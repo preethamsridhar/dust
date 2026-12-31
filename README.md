@@ -392,6 +392,12 @@ staging table, then one transaction merges in new and changed rows (unchanged on
 the ones gone from Dust. The role needs USAGE on the warehouse and database and CREATE SCHEMA (or CREATE TABLE on the
 schema). From scripts: `dust export-snowflake "Q3 leads" --to SALES.LEADS`.
 
+**Import from a warehouse** with source Snowflake goes the other way: one query, run as the connection's user on its
+warehouse, becomes a new table. Dust first compiles it as `SELECT * FROM (your query)` with `EXPLAIN`, which runs
+nothing and which only a query can be, so a statement that would change anything never runs. Dates and timestamps
+come back in RFC 3339. From scripts: `dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"`; for agents,
+the MCP tool `import_from_snowflake`.
+
 <p align="center"><img alt="Settings with a Snowflake connection and the ALTER USER statement Dust writes; Send, Export to Snowflake; the stand-in warehouse shows the rows; after a change, dust export-snowflake updates the row in place and removes the deleted one" src="demos/gifs/snowflake.gif" width="860"></p>
 <p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/snowflake.webm">Full-quality video</a></sub></p>
 
@@ -513,6 +519,7 @@ dust import-pg "SELECT name, domain FROM accounts" --name Accounts  # a query as
 dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from BigQuery
 dust export-bq "Q3 leads" --to sales.leads     # or into BigQuery
 dust export-snowflake "Q3 leads" --to SALES.LEADS  # or into Snowflake
+dust import-snowflake "SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"  # a Snowflake query as a new table
 dust import-crm hubspot contacts --fields email,jobtitle --limit 500
 dust find people --title "VP Sales" --location Texas --limit 200   # with your Apollo key
 dust send Leads --campaign "Q1 VP outreach" --custom opener="AI opener"   # to Smartlead, Instantly or Lemlist
@@ -707,6 +714,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Person from hashed email: who is behind an MD5 or SHA-256 email hash (People Data Labs, Apollo)
 - [x] Import from Postgres: a read-only query becomes a new table
 - [x] Import from BigQuery: a read-only query becomes a new table
+- [x] Import from Snowflake: a read-only query becomes a new table
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

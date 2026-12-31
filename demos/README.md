@@ -39,7 +39,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
 | 14 | [Export to and import from Postgres](#14-export-to-postgres) | ✅ Recorded |
 | 15 | [Export a table to BigQuery, again from a script, and import back](#15-export-to-bigquery) | ✅ Recorded |
-| 16 | [Export a table to Snowflake, signed in with a key pair](#16-export-to-snowflake) | ✅ Recorded |
+| 16 | [Export a table to Snowflake, signed in with a key pair, and import back](#16-export-to-snowflake) | ✅ Recorded |
 | 17 | [Script it from the command line](#17-the-command-line) | ✅ Recorded |
 | 18 | [Let an agent work in your tables over MCP](#18-agents-over-mcp) | ✅ Recorded |
 | 19 | [Settings: bring your own keys, and a dark theme](#19-settings-and-theme) | ✅ Recorded |
@@ -188,9 +188,10 @@ the other way: Import from a warehouse runs a read-only BigQuery query into a ne
 
 Connect Snowflake in Settings with a connection and a private key (Settings writes the `ALTER USER` statement that
 lets the key in), copy a table into it, then change the table and export again from a script
-(`dust export-snowflake`): one transaction updates the changed row and removes the deleted one.
+(`dust export-snowflake`): one transaction updates the changed row and removes the deleted one. Then
+the other way: Import from a warehouse runs a read-only Snowflake query into a new table.
 
-<img alt="Settings with a Snowflake connection typed in and the ALTER USER statement Dust writes; Send, Export to Snowflake to SALES.SCORED_LEADS; the stand-in warehouse shows the rows keyed by DUST_ROW_ID; a terminal runs dust export-snowflake after a title changes and a row is deleted, and the warehouse then shows four rows with the new title" src="gifs/snowflake.gif" width="860">
+<img alt="Settings with a Snowflake connection typed in and the ALTER USER statement Dust writes; Send, Export to Snowflake to SALES.SCORED_LEADS; the stand-in warehouse shows the rows keyed by DUST_ROW_ID; a terminal runs dust export-snowflake after a title changes and a row is deleted, and the warehouse then shows four rows with the new title; back in the app, Import from a warehouse with source Snowflake reads the four rows into a new table" src="gifs/snowflake.gif" width="860">
 
 [Full-quality video](videos/snowflake.webm)
 

@@ -50,7 +50,7 @@ Typical flow: list_tables -> describe_table -> read_rows. To fill a table, use w
 match_on). To enrich, list_enrichments shows what can run and which providers have keys, add_column
 creates the column, run_column runs it and waits for the result. suggest_formula writes a formula
 from a plain-words description for add_column. import_google_sheet and export_to_google_sheet move
-tables in and out of Google Sheets; import_from_postgres and import_from_bigquery make a table from a read-only SQL query. find_prospects builds a new table of people or companies from
+tables in and out of Google Sheets; import_from_postgres, import_from_bigquery and import_from_snowflake make a table from a read-only SQL query. find_prospects builds a new table of people or companies from
 scratch by searching a data provider. list_campaigns and send_to_campaign add a table's rows as leads
 to a Smartlead, Instantly or Lemlist campaign, matched by email. sync_with_crm keeps a table and a
 HubSpot or Salesforce object in step on a schedule.
@@ -332,6 +332,11 @@ func newMCPServer(ops *Ops, settings *Settings) *mcp.Server {
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
 		`"query": {"type": "string", "minLength": 1, "description": "One SELECT, e.g. SELECT name, domain FROM sales.accounts"},
 		"name": {"type": "string", "description": "The new table's name; default: BigQuery import"}`, m.importFromBigQuery)
+	addCtx("import_from_snowflake", "Import from Snowflake",
+		"Makes a new table from one SQL query run in Snowflake as the user of the connection in Dust's Settings (or DUST_SNOWFLAKE_URL), on its warehouse: each result column becomes a column, each row a row. The query is first compiled as SELECT * FROM (query), which runs nothing and which only a query can be, so only a query ever runs. Warehouse time is billed to the account. At most 50,000 rows and 60 seconds. Returns the new table's id and name, its rows and columns.",
+		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},
+		`"query": {"type": "string", "minLength": 1, "description": "One SELECT, e.g. SELECT NAME, DOMAIN FROM SALES.ACCOUNTS"},
+		"name": {"type": "string", "description": "The new table's name; default: Snowflake import"}`, m.importFromSnowflake)
 	addCtx("find_prospects", "Find people or companies",
 		"Builds a list from scratch: searches a data provider (Apollo or People Data Labs, with the user's own key) for people or companies matching the filters, and puts what it finds in a new table. People rows have first and last name, title, company, company domain, email, LinkedIn URL and location, ready for enrichment columns; company rows have name, domain, industry, employees, location, founded year and LinkedIn URL. Give at least one filter; values within a filter are alternatives, and every filter given must match. This spends provider credits (Apollo: 1 per person revealed or per 100 companies; People Data Labs: 1 per record): confirm the search and its limit with the user first. Returns the new table, its columns, how many rows, the total that matched and the credits spent.",
 		&mcp.ToolAnnotations{DestructiveHint: ptrBool(false), OpenWorldHint: ptrBool(true)},

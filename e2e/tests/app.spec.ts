@@ -1250,6 +1250,23 @@ test("connects Snowflake with a key pair in Settings, then mirrors a table into 
     await page.getByRole("dialog").getByRole("button", { name: "Export" }).click();
     await expect(page.getByText(/Exported 1 row to .*: 1 removed\./)).toBeVisible();
     expect((await rows()).map((r) => r.NAME)).toEqual(["Grace Hopper"]);
+
+    // And back: a query in Snowflake becomes a new table; a write is refused and never runs.
+    await page.getByRole("button", { name: "Import from a warehouse" }).click();
+    const back = page.getByRole("dialog", { name: "Import from a warehouse" });
+    await back.getByLabel("Source").selectOption("snowflake");
+    await back.getByLabel("Query").fill(`DELETE FROM ANALYTICS.DUST.${table}`);
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(back.getByText("an import only reads")).toBeVisible();
+    expect((await rows()).map((r) => r.NAME)).toEqual(["Grace Hopper"]);
+    await back.getByLabel("Query").fill(`SELECT * FROM ANALYTICS.DUST.${table}`);
+    await back.getByLabel("Table name").fill("Back from Snowflake");
+    const importing = Date.now();
+    await back.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByText("Imported 1 row from Snowflake.")).toBeVisible();
+    expect(Date.now() - importing, "import -> confirmed on screen").toBeLessThan(2500);
+    await expect(page.getByRole("heading", { level: 1, name: "Back from Snowflake" })).toBeVisible();
+    await expect(page.getByRole("gridcell", { name: "Grace Hopper" })).toBeVisible();
   } finally {
     await page.request.put("/api/settings", { data: { keys: { snowflake: null, snowflake_key: null } } });
   }

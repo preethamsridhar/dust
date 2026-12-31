@@ -110,6 +110,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Import from Snowflake**: Snowflake joins Postgres and BigQuery in **Import from a warehouse**. The query is compiled
+  first as `EXPLAIN SELECT * FROM (query)`, which runs nothing and only a query passes, then run as the connection's
+  user; every result partition is read, and dates and timestamps come back in RFC 3339
+  (`POST /api/tables/import/snowflake {query, name?}`, `dust import-snowflake <query>`, MCP tool
+  `import_from_snowflake`, 30 tools).
+
 - **Import from BigQuery**: the sidebar's import button is now **Import from a warehouse**, with Postgres or BigQuery as
   the source. A BigQuery import runs one GoogleSQL query with the Google service account after a dry run confirms it
   is a `SELECT` (`POST /api/tables/import/bigquery {query, name?}`, `dust import-bq <query>`, MCP tool

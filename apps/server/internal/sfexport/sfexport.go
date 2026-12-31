@@ -170,6 +170,23 @@ type resultSet struct {
 
 // request sends one request and reads its result set; a 202 is returned as is, to be waited on.
 func (c *Client) request(ctx context.Context, method, path string, body any) (int, *resultSet, error) {
+	status, raw, err := c.send(ctx, method, path, body)
+	if err != nil {
+		return status, nil, err
+	}
+	var rs resultSet
+	_ = json.Unmarshal(raw, &rs)
+	return status, &rs, nil
+}
+
+// raw GETs path and returns the answer as it came.
+func (c *Client) raw(ctx context.Context, path string) ([]byte, int, error) {
+	status, raw, err := c.send(ctx, "GET", path, nil)
+	return raw, status, err
+}
+
+// send sends one request; an answer other than 200 or 202 is an apiErr.
+func (c *Client) send(ctx context.Context, method, path string, body any) (int, []byte, error) {
 	tok, err := c.token()
 	if err != nil {
 		return 0, nil, err
@@ -217,7 +234,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any) (in
 		}
 		return res.StatusCode, nil, &apiErr{status: res.StatusCode, code: rs.Code, msg: msg}
 	}
-	return res.StatusCode, &rs, nil
+	return res.StatusCode, raw, nil
 }
 
 // run runs a statement (or count of them, separated by ;) with TEXT bind variables, waiting while

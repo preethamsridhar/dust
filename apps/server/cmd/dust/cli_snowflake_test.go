@@ -37,4 +37,23 @@ func TestCLISnowflake(t *testing.T) {
 			t.Fatalf("%d %q %q", r.code, r.out, r.err)
 		}
 	})
+
+	t.Run("import-snowflake makes a table from a read-only query", func(t *testing.T) {
+		f := sffake.New(t)
+		s := func(v string) *string { return &v }
+		q := "SELECT NAME FROM SALES.ACCOUNTS"
+		f.Results = map[string]*sffake.QueryResult{q: {Columns: []sffake.Column{{Name: "NAME", Type: "text"}}, Rows: [][]*string{{s("Acme")}, {s("Globex")}}}}
+		env, _ := serveDust(t, map[string]string{"DUST_SNOWFLAKE_API_URL": f.URL(), "DUST_SNOWFLAKE_URL": f.ConnURL(), "DUST_SNOWFLAKE_PRIVATE_KEY": f.KeyPEM()})
+		r := dust(env, "", "import-snowflake", q, "--name", "Accounts")
+		testutil.Within(t, "dust import-snowflake of 2 rows from a local fake", r.took, time.Second)
+		if r.code != 0 || !strings.HasPrefix(r.out, "tbl_") || strings.TrimSpace(r.err) != "Imported 2 rows into Accounts." {
+			t.Fatalf("%d %q %q", r.code, r.out, r.err)
+		}
+		if r := dust(env, "", "import-snowflake", "DELETE FROM SALES.ACCOUNTS"); r.code != 1 || !strings.Contains(r.err, "an import only reads") {
+			t.Fatal(r.code, r.err)
+		}
+		if r := dust(env, "", "import-snowflake"); r.code != 2 || !strings.Contains(r.err, "usage: dust import-snowflake <query>") {
+			t.Fatal(r.code, r.err)
+		}
+	})
 }
