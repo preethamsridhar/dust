@@ -25,7 +25,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | # | Scenario | Demo |
 | --- | --- | --- |
 | 1 | [Your first table: import a CSV, sort, filter, search and save a view](#1-your-first-table) | ✅ Recorded |
-| 2 | [Find work emails with an enrichment waterfall, and see where each came from](#2-enrichment-waterfall) | ✅ Recorded |
+| 2 | [Find work emails with an enrichment waterfall, see where each came from, and verify them](#2-enrichment-waterfall) | ✅ Recorded |
 | 3 | [AI research columns: presets, web search, the model's reasoning and earlier prompts](#3-ai-research-columns) | ✅ Recorded |
 | 4 | [Call any API with an HTTP column](#4-call-any-api) | ✅ Recorded |
 | 5 | [Keep data fresh: scheduled re-runs and signals when something changes](#5-schedules-and-signals) | ✅ Recorded |
@@ -67,7 +67,7 @@ Import a CSV of leads, sort and filter it, search it, and save the view so its l
 Add a *Find work email* column that asks Hunter first, then Apollo for the people Hunter missed; open a cell to
 see which provider found it, how confident it is, and what the run cost.
 
-<img alt="A Work email enrichment column added with Hunter then Apollo; cells fill live, and a cell's details show Hunter found no match and Apollo found it, with its confidence and credit" src="gifs/waterfall.gif" width="860">
+<img alt="A Work email enrichment column added with Hunter then Apollo; cells fill live, and a cell's details show Hunter found no match and Apollo found it, with its confidence and credit; then an Email check column verifies the found emails with ZeroBounce" src="gifs/waterfall.gif" width="860">
 
 [Full-quality video](videos/waterfall.webm)
 

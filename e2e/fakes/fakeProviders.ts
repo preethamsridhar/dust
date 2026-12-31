@@ -210,6 +210,13 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       return HUNTER[first]
         ? json(res, 200, { data: { email: `${first}@${domain}`, score: HUNTER[first], verification: { status: "valid" } } })
         : json(res, 200, { data: { email: null, score: null } });
+    // ZeroBounce: acme is deliverable, globex accepts everything, initech can't be checked (free, no answer).
+    case "/api.zerobounce.net/v2/validate": {
+      const email = q.get("email") ?? "";
+      if (q.get("api_key") !== "zb-test-key" && q.get("api_key") !== "demo") return json(res, 200, { error: "Invalid API key or your account ran out of credits" });
+      const status = email.endsWith("@acme.example") ? "valid" : email.endsWith("@globex.example") ? "catch-all" : "unknown";
+      return json(res, 200, { address: email, status, sub_status: status === "unknown" ? "greylisted" : "" });
+    }
     case "/api.hunter.io/v2/email-verifier": {
       const email = q.get("email") ?? "";
       return json(res, 200, { data: { status: email.includes("globex") ? "invalid" : "valid", score: email.includes("globex") ? 10 : 92 } });

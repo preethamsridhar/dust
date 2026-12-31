@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REFRESH_EVERY, SIGNAL_PRESETS, buildSignal, championChoice, isDue, tracksChampions, mergeRefresh, nextRefreshAt, refreshMs, signalFires } from "../src/refresh.ts";
+import { REFRESH_EVERY, SIGNAL_PRESETS, isDue, mergeRefresh, nextRefreshAt, refreshMs, signalFires } from "../src/refresh.ts";
 import { PROVIDERS } from "../src/providers/index.ts";
 import { RECIPES } from "../src/recipes.ts";
 import { fastest } from "./timing.ts";
@@ -126,45 +126,3 @@ describe("signal presets", () => {
   });
 });
 
-describe("champion tracking", () => {
-  it("is offered only on a job-change column", async () => {
-    const { value, ms } = await fastest(() => [
-      tracksChampions({ kind: "enrich", recipe: "person_profile", output: "company_name" }),
-      tracksChampions({ kind: "enrich", recipe: "person_profile", output: "title" }),
-      tracksChampions({ kind: "ai" }),
-    ]);
-    expect(ms).toBeLessThan(2);
-    expect(value).toEqual([true, false, false]);
-  });
-
-  it("shows a deleted target table as this table, where the server then adds them", async () => {
-    const { value, ms } = await fastest(() => [
-      championChoice(undefined, "t1", ["t1", "t2"]),
-      championChoice({}, "t1", ["t1", "t2"]),
-      championChoice({ table: "t2" }, "t1", ["t1", "t2"]),
-      championChoice({ table: "gone" }, "t1", ["t1", "t2"]),
-      championChoice({ table: "t1" }, "t1", ["t1"]),
-    ]);
-    expect(ms).toBeLessThan(2);
-    expect(value).toEqual(["", "same", "t2", "same", "same"]);
-  });
-
-  it("builds the signal rule with the champion target, or without it", async () => {
-    const { value, ms } = await fastest(() => [
-      buildSignal({ when: "changed", pct: "", champions: "same" }),
-      buildSignal({ when: "changed", pct: "", champions: "tbl_2" }),
-      buildSignal({ when: "changed", pct: "", champions: "" }),
-      buildSignal({ when: "increased", pct: "10", champions: "same" }),
-      buildSignal({ when: "", pct: "", champions: "same" }),
-    ]);
-    expect(ms).toBeLessThan(2);
-    expect(value).toEqual([
-      { when: "changed", champions: {} },
-      { when: "changed", champions: { table: "tbl_2" } },
-      { when: "changed" },
-      // A number going up is not a move: no champions.
-      { when: "increased", minChangePct: 10 },
-      undefined,
-    ]);
-  });
-});

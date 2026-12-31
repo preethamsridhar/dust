@@ -39,7 +39,7 @@ find data for you.
 You import a list of people or companies. Then you add columns like *Work email*, *Job title*, *Company
 description* or *"Are they hiring for sales?"*, and Dust fills them in, row by row, live:
 
-- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, Dropcontact, Lusha, People Data Labs, BuiltWith, and free sources) in a
+- **Enrichment columns** ask data providers (Hunter, Apollo, Prospeo, Findymail, Dropcontact, Lusha, People Data Labs, BuiltWith, ZeroBounce, and free sources) in a
   **waterfall**: cheapest first, and a paid provider only sees the rows everything before it missed.
 - **AI research columns** send a prompt per row to Claude with web search, and return an answer with its sources.
 - **HTTP request columns** call any API per row and keep the field you pick.
@@ -654,6 +654,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | [Findymail](https://www.findymail.com/) | `FINDYMAIL_API_KEY` | verified work email, **phone** (from LinkedIn, US only), verification | |
 | [Dropcontact](https://www.dropcontact.com/) | `DROPCONTACT_API_KEY` | work email, title, LinkedIn, **mobile number** (from LinkedIn), verification | Strongest in Europe. Pay on success: a credit only when it finds an email. Answers take a few seconds to a minute |
 | [Lusha](https://www.lusha.com/) | `LUSHA_API_KEY` | **mobile and direct numbers** (from LinkedIn), work email | Good European coverage. Numbers marked do-not-call are skipped |
+| [ZeroBounce](https://www.zerobounce.net/) | `ZEROBOUNCE_API_KEY` | **email verification**: valid, invalid, catch-all, disposable, do-not-mail | Tried right after the free MX check. An address it can't check (`unknown`) is free and left for the next verifier |
 | [People Data Labs](https://www.peopledatalabs.com/) | `PDL_API_KEY` | person and company profiles | |
 | [BuiltWith](https://api.builtwith.com/) | `BUILTWITH_API_KEY` | **full tech stack** | Every live technology across the whole site. Tried before the free scan when it has a key |
 | [Anthropic](https://platform.claude.com/) | `ANTHROPIC_API_KEY` | AI research columns | Web search, effort control, citations |
@@ -691,7 +692,7 @@ flowchart LR
     API --> RUN[Runner]
     RUN --> WF[Waterfall]
     WF --> FREE[Free sources]
-    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · Dropcontact · Lusha · PDL · BuiltWith]
+    WF --> PAID[Hunter · Apollo · Prospeo · Findymail · Dropcontact · Lusha · PDL · BuiltWith · ZeroBounce]
     RUN --> AI[Claude + web search]
 ```
 
@@ -722,6 +723,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] More providers: phone numbers, firmographics and funding, tech stack (Prospeo, Findymail, Apollo, free scan)
 - [x] Ready-made signals (job change, headcount, funding, tech, news), a signals feed and a webhook
 - [x] More providers: Dropcontact, Lusha (European phones) and BuiltWith (full tech stacks)
+- [x] ZeroBounce email verification, first in the Verify email waterfall after the free MX check
 - [x] Push rows to HubSpot as contacts or companies
 - [x] A signed inbound webhook per table
 - [x] Push rows to Salesforce as leads, contacts or accounts

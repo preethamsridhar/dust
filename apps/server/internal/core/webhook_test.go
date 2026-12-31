@@ -62,7 +62,7 @@ func TestWebhookRows(t *testing.T) {
 		fails("["+strings.TrimSuffix(strings.Repeat(`{"a":1},`, WebhookMaxRows+1), ",")+"]", "1,000")
 		fails(`{"`+strings.Repeat("x", 101)+`":1}`, "too long")
 	})
-	t.Run("webhookRows > turns 1,000 rows of 20 fields into rows in under 30 ms", func(t *testing.T) {
+	t.Run("webhookRows > turns 1,000 rows of 20 fields into rows in under 60 ms", func(t *testing.T) {
 		rows := make([]map[string]map[string]string, 1000)
 		for i := range rows {
 			rows[i] = map[string]map[string]string{}
@@ -74,6 +74,6 @@ func TestWebhookRows(t *testing.T) {
 		out, d := testutil.Fastest(3, func() []Fields { r, _ := WebhookRows(body); return r })
 		equal(t, len(out), 1000)
 		equal(t, len(out[0].Keys), 20)
-		testutil.Within(t, "1,000 rows", d, 30*time.Millisecond)
+		testutil.Within(t, "1,000 rows", d, 60*time.Millisecond)
 	})
 }

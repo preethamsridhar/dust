@@ -1827,3 +1827,40 @@ test("Ask Dust works through Dust's tools and asks before merging; a declined st
     await page.request.put("/api/settings", { data: { keys: { anthropic: null } } });
   }
 });
+
+test("verify emails with ZeroBounce, and an address it can't check is left for the next verifier", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByLabel("ZeroBounce API key").fill("zb-test-key");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  await importCsv(page, "ZeroBounce", ["First name,Email", "Ada,ada@acme.example", "Hedy,hedy@globex.example", "Alan,alan@initech.example"].join("\n"));
+  const dialog = await addColumn(page, "Enrichment", "Email check");
+  await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+  await dialog.getByLabel("Show in this column").selectOption("status");
+  await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+  // ZeroBounce is the first paid verifier, right after the free MX check; .example has no mail server, so skip MX here.
+  await dialog.getByLabel("Use MX check").uncheck();
+  await expect(dialog.getByLabel("Use ZeroBounce")).toBeChecked();
+  const started = Date.now();
+  await dialog.getByRole("button", { name: "Add column" }).click();
+
+  await expect(cell(page, 1, 2)).toHaveText("valid");
+  expect(Date.now() - started, "save -> first verified cell on screen").toBeLessThan(3000);
+  await expect(cell(page, 2, 2)).toHaveText("accept_all");
+  await cell(page, 3, 2).click();
+  const panel = page.getByRole("complementary", { name: "Cell details" });
+  await expect(panel.getByText("ZeroBounce").first()).toBeVisible();
+  await panel.getByRole("button", { name: "Close details" }).click();
+
+  // Clean up so other tests see no key.
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const again = page.getByRole("dialog", { name: "Settings" });
+  await again.locator("div").filter({ has: page.getByLabel("ZeroBounce API key") }).last().getByRole("button", { name: "Remove" }).click();
+  await again.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  const meta = await (await page.request.get("/api/meta")).json();
+  expect(meta.providers.find((p: { id: string }) => p.id === "zerobounce").keySource).toBeNull();
+});

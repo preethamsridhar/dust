@@ -33,6 +33,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Go port's test ledger (`docs/go-port/ts-tests.json`) had fallen behind: its script crashed now that the server
+  has no TypeScript tests, and 8 newer core tests had never been logged. The script keeps a package's logged tests
+  once its TypeScript is gone, Go subtests now carry the logged names, and the champion-tracking editor helpers moved
+  from `@dust/core` to the web app, the only place they run. All 286 logged tests pass in Go.
 - A short Postgres password no longer cuts letters out of error messages (an "exists" read "e***ists"): the
   password is now hidden only where it stands alone.
 - demos/README.md's title line had stray table cells since the BigQuery demo was added.
@@ -110,6 +114,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **ZeroBounce email verification**: a new provider for *Verify email*, tried right after the free MX check. Its
+  statuses map onto the ones the other verifiers use (valid, invalid, accept_all, disposable, do_not_contact), and an
+  address it can't check is free and left for the next verifier. Set `ZEROBOUNCE_API_KEY` or save it in Settings.
 - **Apollo sequences**: *Send → Add to a campaign* adds rows to an Apollo sequence with the Apollo key Dust already
   uses to find people (Settings shows that key once, for both). Leads are found or created as contacts by email
   (`contacts/bulk_create` with dedupe, never overwriting), then enrolled from one of your Apollo mailboxes; people in

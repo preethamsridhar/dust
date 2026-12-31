@@ -311,6 +311,23 @@ const waterfall: Scene = {
     await pause(page, 2000);
     await click(page, panel.getByRole("button", { name: "Close details" }));
 
+    await caption(page, "Then check them before sending: ZeroBounce, right after the free MX check");
+    await click(page, page.getByRole("button", { name: "Add column" }).first());
+    const verify = page.getByRole("dialog");
+    await click(page, verify.getByRole("button", { name: /^Enrichment/ }));
+    await verify.getByLabel("Column name").fill("Email check");
+    await verify.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+    await verify.getByLabel("Show in this column").selectOption("status");
+    await verify.getByLabel("Email", { exact: true }).selectOption({ label: "Work email" });
+    // .example domains have no mail server, so the demo leaves the MX check out.
+    await verify.getByLabel("Use MX check").uncheck();
+    await moveTo(page, verify.getByLabel("Use ZeroBounce"));
+    await pause(page, 1200);
+    await click(page, verify.getByRole("button", { name: "Add column" }));
+    await expect(verify).toBeHidden();
+    await expect(cell(page, 1, 7)).toHaveText("valid");
+    await pause(page, 2000);
+
     await caption(page, "And what every run cost, provider by provider");
     await click(page, page.getByRole("button", { name: /credits used/ }));
     await expect(page.getByRole("dialog", { name: "Provider credits" })).toBeVisible();

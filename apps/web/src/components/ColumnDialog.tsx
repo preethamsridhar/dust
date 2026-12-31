@@ -1,4 +1,5 @@
-import { AI_PRESETS, buildSignal, championChoice, fillAiPreset, isRunnable, REFRESH_EVERY, tracksChampions, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
+import { AI_PRESETS, fillAiPreset, isRunnable, REFRESH_EVERY, SIGNAL_PRESETS, SIGNAL_WHEN, type AiPreset, type SignalPreset, type SignalRule, type Column, type ColumnConfig, type FormulaConfig, type RecipeId, type Table } from "@dust/core";
+import { buildSignal, championChoice, tracksChampions } from "../lib/signals.ts";
 import { ArrowDown, ArrowUp, Bell, Bookmark, Calculator, Globe, History, Lightbulb, ShieldCheck, LinkIcon, RefreshCw, Sparkles, Type, Wand2, Webhook, Zap } from "./icons.tsx";
 import { EMPTY_LOOKUP, LookupFields, type LookupDraft } from "./LookupFields.tsx";
 import { useMemo, useRef, useState } from "react";

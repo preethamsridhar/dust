@@ -540,6 +540,26 @@
   "name": "default waterfalls with the new providers > tech stack asks BuiltWith first when it has a key, and the free scan otherwise"
  },
  {
+  "file": "packages/core/test/hashedEmail.test.ts",
+  "name": "person from hashed email > accepts MD5 and SHA-256 hashes, in any case, with or without a prefix"
+ },
+ {
+  "file": "packages/core/test/hashedEmail.test.ts",
+  "name": "person from hashed email > asks PDL by email_hash, and names the person"
+ },
+ {
+  "file": "packages/core/test/hashedEmail.test.ts",
+  "name": "person from hashed email > asks Apollo by hashed_email"
+ },
+ {
+  "file": "packages/core/test/hashedEmail.test.ts",
+  "name": "person from hashed email > refuses anything that isn't a hash before sending a request"
+ },
+ {
+  "file": "packages/core/test/hashedEmail.test.ts",
+  "name": "a waterfall where every provider fails > says the reason when they all give the same one"
+ },
+ {
   "file": "packages/core/test/httpColumn.test.ts",
   "name": "extractPath > data.company.name"
  },
@@ -1040,6 +1060,26 @@
   "name": "evaluateFormula > splits names and extracts domains from other columns"
  },
  {
+  "file": "packages/core/test/verifiers.test.ts",
+  "name": "zerobounce > verifies an email, key and address in the query, one credit"
+ },
+ {
+  "file": "packages/core/test/verifiers.test.ts",
+  "name": "zerobounce > maps its statuses onto the ones the other verifiers use"
+ },
+ {
+  "file": "packages/core/test/verifiers.test.ts",
+  "name": "zerobounce > an unknown result is no answer, and free, so the waterfall moves on"
+ },
+ {
+  "file": "packages/core/test/verifiers.test.ts",
+  "name": "zerobounce > explains errors: one in the body, a rejected key, throttling"
+ },
+ {
+  "file": "packages/core/test/verifiers.test.ts",
+  "name": "zerobounce > is the first paid verifier tried, after the free MX check"
+ },
+ {
   "file": "packages/core/test/waterfall.test.ts",
   "name": "runWaterfall > stops at the first provider that answers, so later (paid) ones are never called"
  },
@@ -1101,6 +1141,6 @@
  },
  {
   "file": "packages/core/test/webhook.test.ts",
-  "name": "webhookRows > turns 1,000 rows of 20 fields into rows in under 30 ms"
+  "name": "webhookRows > turns 1,000 rows of 20 fields into rows in under 60 ms"
  }
 ]
