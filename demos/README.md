@@ -38,7 +38,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 12 | [Import from and push to HubSpot and Salesforce](#12-hubspot-and-salesforce) | ✅ Recorded |
 | 13 | [Feed rows in from anywhere with an inbound webhook](#13-inbound-webhooks) | ✅ Recorded |
 | 14 | [Export to and import from Postgres](#14-export-to-postgres) | ✅ Recorded |
-| 15 | [Export a table to BigQuery, and again from a script](#15-export-to-bigquery) | ✅ Recorded |
+| 15 | [Export a table to BigQuery, again from a script, and import back](#15-export-to-bigquery) | ✅ Recorded |
 | 16 | [Export a table to Snowflake, signed in with a key pair](#16-export-to-snowflake) | ✅ Recorded |
 | 17 | [Script it from the command line](#17-the-command-line) | ✅ Recorded |
 | 18 | [Let an agent work in your tables over MCP](#18-agents-over-mcp) | ✅ Recorded |
