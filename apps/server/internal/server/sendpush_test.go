@@ -62,10 +62,16 @@ type sendEnv struct {
 
 func newSendEnv(t *testing.T, env map[string]string, smartlead http.Handler) sendEnv {
 	t.Helper()
+	return newSendEnvWith(t, env, map[string]http.Handler{"https://server.smartlead.ai/": smartlead})
+}
+
+// newSendEnvWith is newSendEnv with stand-ins for any tools, by URL prefix.
+func newSendEnvWith(t *testing.T, env map[string]string, tools map[string]http.Handler) sendEnv {
+	t.Helper()
 	s := memStore(t)
 	settings := NewSettings(s, env)
 	bus := NewEventBus()
-	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fakeFetch(map[string]http.Handler{"https://server.smartlead.ai/": smartlead})})
+	runner := NewRunner(RunnerOptions{Store: s, Settings: settings, Bus: bus, Fetch: fakeFetch(tools)})
 	sender := &SendPusher{Store: s, Settings: settings, Bus: bus, Runner: runner}
 	ops := &Ops{Store: s, Runner: runner, Bus: bus}
 	table, err := ops.TableFromRows("Leads", []string{"Email", "First name", "Company", "Opener"}, [][]string{
@@ -112,6 +118,7 @@ func TestSendToSendingTools(t *testing.T) {
 			map[string]any{"id": "outreach", "name": "Outreach", "configured": false, "oauth": true},
 			map[string]any{"id": "meta", "name": "Meta", "configured": false},
 			map[string]any{"id": "linkedinads", "name": "LinkedIn Ads", "configured": false},
+			map[string]any{"id": "googleads", "name": "Google Ads", "configured": false},
 		})
 		start := time.Now()
 		cs := e.call("GET", "/sending/smartlead/campaigns", nil)
@@ -201,7 +208,7 @@ func TestSendToSendingTools(t *testing.T) {
 			{map[string]any{"fields": map[string]any{"email": "col_nope"}}, 400, "Unknown column: col_nope"},
 			{map[string]any{"fields": map[string]any{"email": e.cols["Email"], "fax": e.cols["Company"]}}, 400, "Unknown lead field: fax"},
 			{map[string]any{"custom": map[string]any{"bad name!": e.cols["Opener"]}}, 400, "Custom variable names are letters, digits and underscores: bad name!"},
-			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)"},
+			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads)"},
 			{map[string]any{"tool": "outreach"}, 400, "Connect Outreach in Settings first."},
 			{map[string]any{"campaign": ""}, 400, "pick a campaign"},
 			{map[string]any{"tool": "lemlist", "campaign": "cam_1"}, 400, "Add a Lemlist API key in Settings first."},

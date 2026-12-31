@@ -30,8 +30,9 @@ const Email = "dust@proj.iam.gserviceaccount.example"
 // Scope must match gsheets.Scope (not imported, so gsheets' own tests can use this package);
 // BigQueryScope is what a BigQuery export asks for.
 const (
-	Scope         = "https://www.googleapis.com/auth/spreadsheets"
-	BigQueryScope = "https://www.googleapis.com/auth/bigquery"
+	Scope            = "https://www.googleapis.com/auth/spreadsheets"
+	BigQueryScope    = "https://www.googleapis.com/auth/bigquery"
+	DataManagerScope = "https://www.googleapis.com/auth/datamanager"
 )
 
 // Project is the fake key's Google Cloud project.
@@ -279,7 +280,7 @@ func (f *Google) validJWT(token string) bool {
 	raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
 	var claims map[string]any
 	_ = json.Unmarshal(raw, &claims)
-	return claims["iss"] == Email && (claims["scope"] == Scope || claims["scope"] == BigQueryScope) && claims["aud"] == f.URL+"/token"
+	return claims["iss"] == Email && (claims["scope"] == Scope || claims["scope"] == BigQueryScope || claims["scope"] == DataManagerScope) && claims["aud"] == f.URL+"/token"
 }
 
 // overlay writes values over a tab from A1, keeping whatever lies outside them, as Google does.

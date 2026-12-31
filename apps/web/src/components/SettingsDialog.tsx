@@ -197,6 +197,8 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
           <p key={t.id} className="mb-3 text-xs text-stone-500">
             <span className="font-medium text-stone-700">{t.name}</span>: {t.description} Uses the {t.name} key above.
           </p>
+        ) : t.id === "googleads" ? (
+          keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description}${meta.google?.email ? ` The service account: ${meta.google.email}.` : ""} Send → Add to a campaign.`, "account id", undefined, "set it up", false)
         ) : !t.oauth
           ? keyRow(t.id, t.name, t.keySource, t.keyEnv, t.signupUrl, `${t.description} Send → Add to a campaign.`)
           : keyRow(

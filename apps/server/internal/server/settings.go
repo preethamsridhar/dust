@@ -3,17 +3,20 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/preethamsridhar/dust/apps/server/internal/bqexport"
 	"github.com/preethamsridhar/dust/apps/server/internal/sfexport"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/preethamsridhar/dust/apps/server/internal/core"
@@ -39,6 +42,11 @@ type Settings struct {
 	bqKey     string
 	sf        *sfexport.Client
 	sfKey     string
+
+	// The service account's Data Manager token for Google Ads, kept until a minute before it expires.
+	gadsKey   string
+	gadsToken string
+	gadsUntil time.Time
 }
 
 // EnvMap is the process environment as a map.
@@ -99,6 +107,9 @@ func (s *Settings) SendingKey(id string) string {
 func (s *Settings) SendingReady(id string) bool {
 	if id == "outreach" {
 		return s.store.GetSetting(outreachTokensKey) != ""
+	}
+	if id == "googleads" && s.googleKey() == "" {
+		return false
 	}
 	return s.SendingKey(id) != ""
 }
@@ -272,6 +283,7 @@ func (s *Settings) describeSending() []map[string]any {
 		"outreach":    "Add rows to an Outreach sequence, sent from one of your mailboxes.",
 		"meta":        "Add rows to a Meta (Facebook and Instagram) customer-list audience, matched by hashed email and name. Use a system user's access token with ads_management.",
 		"linkedinads": "Add rows to a LinkedIn Matched Audience contact list, matched by hashed email. Needs a token with rw_dmp_segments and r_ads, which LinkedIn grants to apps it has approved for Matched Audiences.",
+		"googleads":   "Add rows to a Google Ads Customer Match audience, matched by hashed email, through Google's Data Manager API. Dust uploads with the Google service account below: add its email as a user of the Google Ads account and turn on the Data Manager API in its Cloud project. Enter the Google Ads account id (or several, separated by commas).",
 	}
 	out := []map[string]any{}
 	for _, t := range sending.Tools {
@@ -473,4 +485,30 @@ func (s *Settings) GoogleSheets() (*gsheets.Client, error) {
 	}
 	s.sheets, s.sheetsKey = c, raw
 	return c, nil
+}
+
+// errNoGoogleAdsKey says Google Ads has no service account to upload with.
+var errNoGoogleAdsKey = httpErr(400, "Add a Google service account key in Settings first: Google Ads uploads with it, as a user of the Google Ads account.")
+
+// GoogleAdsToken is a current Data Manager access token for the Google service account key.
+func (s *Settings) GoogleAdsToken(ctx context.Context) (string, error) {
+	raw := s.googleKey()
+	if raw == "" {
+		return "", errNoGoogleAdsKey
+	}
+	s.sheetsMu.Lock()
+	defer s.sheetsMu.Unlock()
+	if s.gadsKey == raw && s.gadsToken != "" && time.Now().Before(s.gadsUntil) {
+		return s.gadsToken, nil
+	}
+	key, err := gsheets.ParseKey(raw)
+	if err != nil {
+		return "", httpErr(400, "the Google service account key: %v", err)
+	}
+	token, until, err := key.AccessToken(ctx, &http.Client{Timeout: 30 * time.Second}, sending.GoogleAdsScope)
+	if err != nil {
+		return "", httpErr(502, "%v", err)
+	}
+	s.gadsKey, s.gadsToken, s.gadsUntil = raw, token, until
+	return token, nil
 }

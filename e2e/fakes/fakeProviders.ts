@@ -189,6 +189,17 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       if (rows.some((r) => !/^[0-9a-f]{64}$/.test(r[0]))) return json(res, 400, { error: { message: "Invalid parameter", code: 100 } });
       return json(res, 200, { audience_id: "901", num_received: rows.length, num_invalid_entries: 0 });
     }
+    // Google Ads through Data Manager: one customer list and one website list (which takes no uploads).
+    case "/datamanager.googleapis.com/v1/accountTypes/GOOGLE_ADS/accounts/1234567890/userLists":
+      if (req.headers.authorization !== "Bearer ya29.fake") return json(res, 401, { error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } });
+      return json(res, 200, { userLists: [ { id: "555", displayName: "Q1 VPs", membershipStatus: "OPEN", ingestedUserListInfo: { uploadKeyTypes: ["CONTACT_ID"] } }, { id: "556", displayName: "Website visitors", membershipStatus: "OPEN" } ] });
+    case "/datamanager.googleapis.com/v1/audienceMembers:ingest": {
+      const b = JSON.parse(body || "{}") as { audienceMembers?: { userData: { userIdentifiers: { emailAddress: string }[] } }[]; encoding?: string };
+      // Every email must arrive hashed: 64 hex characters, never an address.
+      const bad = (b.audienceMembers ?? []).findIndex((m) => !/^[0-9a-f]{64}$/.test(m.userData?.userIdentifiers?.[0]?.emailAddress ?? ""));
+      if (b.encoding !== "HEX" || bad >= 0) return json(res, 400, { error: { code: 400, message: `audience_members[${bad}]: INVALID_HEX_ENCODING`, status: "INVALID_ARGUMENT" } });
+      return json(res, 200, { requestId: "req-1" });
+    }
     // LinkedIn Ads: one ad account with a contact list (and a company list, which takes no people).
     case "/api.linkedin.com/rest/adAccounts":
       if (!req.headers.authorization?.startsWith("Bearer ")) return json(res, 401, { status: 401, message: "no token" });

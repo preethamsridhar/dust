@@ -158,7 +158,7 @@ export function SendDialog({
     >
       <ErrorText>{error}</ErrorText>
       {tools && !configured && (
-        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key or a Meta access token, or connect Outreach, in Settings, then pick one of your campaigns or ad audiences here.</p>
+        <p className="text-sm text-stone-600">Add a Smartlead, Instantly, Lemlist, Reply.io or HeyReach API key, a Meta or LinkedIn access token or a Google Ads account, or connect Outreach, in Settings, then pick one of your campaigns or ad audiences here.</p>
       )}
       {tools && configured && (
         <>
@@ -221,7 +221,9 @@ export function SendDialog({
             <p className="mt-2 text-xs text-stone-500">
               {form.tool === "meta"
                 ? "Meta matches people by email, first and last name, each hashed with SHA-256 before it leaves Dust. The audience takes up to 24 hours to update, and Meta only says roughly how many rows it couldn't use."
-                : "LinkedIn matches people by email, hashed with SHA-256 before it leaves Dust, helped by their name, title and company. It answers for each person, so refusals are named."}
+                : form.tool === "linkedinads"
+                  ? "LinkedIn matches people by email, hashed with SHA-256 before it leaves Dust, helped by their name, title and company. It answers for each person, so refusals are named."
+                  : "Google matches people by email, hashed with SHA-256 before it leaves Dust, and can take up to a day; it doesn't say who matched. Sending accepts Google's Customer Match terms for this upload."}
             </p>
           ) : (
           <>

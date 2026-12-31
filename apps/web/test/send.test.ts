@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { buildSendRequest, campaignWord, isAds, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
+import { TOOL_NAMES, buildSendRequest, campaignWord, isAds, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
 
 const form = (over: Partial<SendForm> = {}): SendForm => ({
   tool: "smartlead",
@@ -96,6 +96,16 @@ describe("Add rows to a campaign", () => {
     expect(value).toEqual([
       { ok: true, request: { tool: "linkedinads", campaign: "7001", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {} } },
       ["audience", null, true, false],
+    ]);
+  });
+
+  it("Google Ads: an ad audience whose id names the account too", async () => {
+    const g = { tool: "googleads" as const, campaign: "1234567890/555" };
+    const { value, ms } = await fastest(() => [buildSendRequest(form(g)), [campaignWord("googleads"), isAds("googleads"), TOOL_NAMES.googleads]]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: true, request: { tool: "googleads", campaign: "1234567890/555", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {} } },
+      ["audience", true, "Google Ads"],
     ]);
   });
 

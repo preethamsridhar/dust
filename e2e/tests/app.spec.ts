@@ -1529,6 +1529,31 @@ test("add a table's people to a LinkedIn Matched Audience, as hashed emails", as
   }
 });
 
+test("add a table's people to a Google Ads audience with the Google service account", async ({ page }) => {
+  // Google here is two stand-ins: fakes/fakeGoogle.ts signs the service account in, fakes/fakeProviders.ts is Data Manager,
+  // which refuses anything not hashed. Fictional people only.
+  const google = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8799) - 7}`;
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({ type: "service_account", client_email: "dust-e2e@proj.iam.gserviceaccount.example", private_key: privateKey.export({ type: "pkcs8", format: "pem" }), token_uri: `${google}/token` });
+  expect((await page.request.put("/api/settings", { data: { keys: { google: key, googleads: "123-456-7890" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Google audience", "First name,Email\nAda,Ada.Lovelace+ads@gmail.example\nGrace,grace@globex.example\nNobody,\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("googleads");
+    await expect(dialog.getByLabel("Campaign").locator("option")).toHaveText(["Pick an audience", "Q1 VPs (123-456-7890)"]);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (123-456-7890)" });
+    await expect(dialog).toContainText("Customer Match terms");
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(page.getByText("Sent 2 people to the Q1 VPs (123-456-7890) audience in Google Ads (Google can take up to a day to match them). 1 row without an email was left out.")).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { google: null, googleads: null } } });
+  }
+});
+
 test("add a table's rows to an Apollo sequence with the Apollo key Find people uses", async ({ page }) => {
   // Apollo here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
   expect((await page.request.put("/api/settings", { data: { keys: { apollo: "e2e-apollo" } } })).ok()).toBe(true);

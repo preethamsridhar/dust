@@ -177,7 +177,17 @@ func (p *SendPusher) key(ctx context.Context, tool string) (string, error) {
 		return p.Outreach().Token(ctx)
 	}
 	k := p.Settings.SendingKey(tool)
+	if tool == "googleads" && k != "" {
+		token, err := p.Settings.GoogleAdsToken(ctx)
+		if err != nil {
+			return "", err
+		}
+		return sending.GoogleAdsKey(k, token), nil
+	}
 	if k == "" {
+		if tool == "googleads" {
+			return "", httpErr(400, "Add your Google Ads account id in Settings first, like 123-456-7890.")
+		}
 		if sending.IsAds(tool) {
 			return "", httpErr(400, "Add a %s access token in Settings first.", sending.Name(tool))
 		}
@@ -197,7 +207,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -713,8 +723,12 @@ func SendSummary(s SendState) string {
 	default:
 		if sending.IsAds(s.Tool) {
 			out = fmt.Sprintf("Added %s to the %s %s in %s.", plural(s.Added, "person", "people"), campaign, kind, s.ToolName)
-			if s.Tool == "meta" {
+			switch s.Tool {
+			case "meta":
 				out = strings.TrimSuffix(out, ".") + " (it takes up to 24 hours to update)."
+			case "googleads":
+				// Google doesn't say who it matched, only that it took the upload.
+				out = fmt.Sprintf("Sent %s to the %s %s in %s (Google can take up to a day to match them).", plural(s.Added, "person", "people"), campaign, kind, s.ToolName)
 			}
 		} else {
 			out = fmt.Sprintf("Added %s to %s's %s %s.", plural(s.Added, "lead", "leads"), s.ToolName, campaign, kind)

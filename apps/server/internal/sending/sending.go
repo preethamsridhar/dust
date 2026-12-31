@@ -76,6 +76,7 @@ var Tools = []Info{
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 	{ID: "meta", Name: "Meta", KeyEnv: "META_ACCESS_TOKEN", SignupURL: "https://business.facebook.com/settings/system-users"},
 	{ID: "linkedinads", Name: "LinkedIn Ads", KeyEnv: "LINKEDIN_ADS_TOKEN", SignupURL: "https://learn.microsoft.com/en-us/linkedin/marketing/matched-audiences/matched-audiences"},
+	{ID: "googleads", Name: "Google Ads", KeyEnv: "GOOGLE_ADS_ACCOUNT_ID", SignupURL: "https://developers.google.com/data-manager/api/devguides/audiences/google-ads/customer-match"},
 }
 
 const (
@@ -112,7 +113,7 @@ func Sender(tool string) string {
 }
 
 // IsAds says whether a tool is an ad platform's audience (people to advertise to), not a campaign.
-func IsAds(id string) bool { return id == "meta" || id == "linkedinads" }
+func IsAds(id string) bool { return id == "meta" || id == "linkedinads" || id == "googleads" }
 
 // KeyField is the lead field a tool matches leads by: HeyReach works on LinkedIn, the rest by email.
 func KeyField(id string) string {
@@ -124,7 +125,7 @@ func KeyField(id string) string {
 
 // CampaignWord is what the tool calls a campaign: Outreach and Reply.io run sequences.
 func CampaignWord(id string) string {
-	if id == "meta" || id == "linkedinads" {
+	if IsAds(id) {
 		return "audience"
 	}
 	if id == "outreach" || id == "replyio" || id == "apollo" {
@@ -149,7 +150,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta, linkedinads or googleads)", id)
 }
 
 var (
@@ -183,6 +184,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = metaCampaigns(ctx, pc, key)
 	case "linkedinads":
 		out, err = linkedinCampaigns(ctx, pc, key)
+	case "googleads":
+		out, err = googleadsCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -201,6 +204,9 @@ func CheckCampaign(tool, campaign string) error {
 		return err
 	}
 	id := plainID
+	if tool == "googleads" {
+		id = gadsCampaign
+	}
 	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "heyreach" || tool == "meta" || tool == "linkedinads" {
 		id = numericID
 	}
@@ -235,7 +241,7 @@ func CheckFrom(tool, from string) error {
 // CheckCustom refuses a template variable the tool can't fill: Outreach fills only its own
 // custom fields, custom1 to custom150.
 func CheckCustom(tool, name string) error {
-	if tool == "meta" || tool == "linkedinads" {
+	if IsAds(tool) {
 		return inputErr("an ad audience only matches people, so nothing fills %s: remove the variable", name)
 	}
 	if tool == "apollo" {
@@ -274,6 +280,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = metaPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	case "linkedinads":
 		err = linkedinPush(ctx, pc, key, campaign, leads, &res, onProgress)
+	case "googleads":
+		err = googleadsPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	default:
 		err = lemlistPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	}

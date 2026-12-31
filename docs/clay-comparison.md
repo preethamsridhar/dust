@@ -45,7 +45,7 @@ on **30 December 2026**.
 
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
-| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ✅ Audiences: a table that follows the rows of other tables (CRM imports, signals, enriched lists, Sheets), each narrowed by a saved view, merged on Email or Domain and refreshed on its own when a source changes. It can be pushed to a CRM, a campaign or a warehouse like any table. No ad-platform audience sync |
+| **Audiences** | Live segments that combine CRM, warehouse, signals and enrichments | Growth+ for syncs | ✅ Audiences: a table that follows the rows of other tables (CRM imports, signals, enriched lists, Sheets), each narrowed by a saved view, merged on Email or Domain and refreshed on its own when a source changes. It can be pushed to a CRM, a campaign, an ad audience (Meta, LinkedIn, Google Ads) or a warehouse like any table. Ad audiences are sent when you push, not kept in sync on their own |
 | **CRM sync** (Salesforce, HubSpot, ...) | Enrich and write back to the CRM | Growth+ | 🟡 Import contacts and companies from HubSpot and Salesforce with the fields you pick, then push back to HubSpot (contacts, companies) and Salesforce (leads, contacts, accounts), matched by record ID, email or domain. On demand, or on a schedule with *Keep in sync*: pull new and changed records in, push the table out, or both |
 | **Data warehouse sync** (Snowflake, BigQuery, Postgres, Databricks, Fivetran) | Two-way warehouse sync | Enterprise | 🟡 Export to Postgres, BigQuery and Snowflake (re-exporting updates rows in place), import from all three with a read-only SQL query, and Google Sheets in and out, on demand or from cron. An imported table refreshes when asked or hourly, daily or weekly. No Databricks or Fivetran |
 
@@ -61,7 +61,7 @@ on **30 December 2026**.
 | Clay product | What it does | Clay plans | Dust |
 | --- | --- | --- | --- |
 | **Clay Sequencer** | Cold email sequences, inbox and domain buying, AI copy, reply routing | Flex (1,000 leads) and up | ⛔ Dust stops at clean data. Export to your sending tool |
-| **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | 🟡 Send rows to a Meta (Facebook and Instagram) customer-list audience or a LinkedIn Matched Audience, hashed with SHA-256, with your own token. No Google Ads yet |
+| **Ads** | Sync audiences to LinkedIn, Meta (and Google, per the homepage) | Growth+ | ✅ Send rows to a Meta (Facebook and Instagram) customer-list audience, a LinkedIn Matched Audience or a Google Ads Customer Match list, hashed with SHA-256, with your own credentials |
 | **Email campaign integrations** | Push leads to 9 campaign tools | Launch+ | 🟡 Send → Add to a campaign pushes rows to Smartlead, Instantly, Lemlist, a Reply.io or Apollo sequence, a HeyReach LinkedIn campaign (matched by profile URL) or an Outreach sequence (connected by signing in, sent from a mailbox you pick), matched by email, with AI-written copy as custom variables. The other tools take a CSV export or an HTTP column |
 
 ## Platform

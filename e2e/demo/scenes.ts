@@ -1063,6 +1063,18 @@ const send: Scene = {
     await expect(page.getByText(/Added 4 people to the Q1 VPs \(Acme US\) audience in LinkedIn Ads/)).toBeVisible();
     await pause(page, 2600);
 
+    // And Google Ads, with the Google service account Dust already has.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Or Google Ads, with the service account Dust already has");
+    await dialog.getByLabel("Sending tool").selectOption("googleads");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (123-456-7890)" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Sent 4 people to the Q1 VPs \(123-456-7890\) audience in Google Ads/)).toBeVisible();
+    await pause(page, 2600);
+
     // And an Apollo sequence, with the same Apollo key that finds people.
     await click(page, page.getByRole("button", { name: "Send" }));
     await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));

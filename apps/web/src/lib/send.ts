@@ -1,7 +1,7 @@
 /** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist, Reply.io),
  * or to an Outreach sequence. */
 
-export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "apollo" | "outreach" | "meta" | "linkedinads";
+export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "apollo" | "outreach" | "meta" | "linkedinads" | "googleads";
 
 export interface SendTool {
   id: SendToolId;
@@ -84,14 +84,14 @@ export interface SendState {
   summary: string;
 }
 
-const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", apollo: "Apollo", outreach: "Outreach", meta: "Meta", linkedinads: "LinkedIn Ads" };
+export const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", apollo: "Apollo", outreach: "Outreach", meta: "Meta", linkedinads: "LinkedIn Ads", googleads: "Google Ads" };
 const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
 /** Outreach templates read only its own custom fields. */
 export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
 
 /** What the tool calls a campaign: Outreach, Reply.io and Apollo run sequences. */
 /** Ad platforms' audiences (people to advertise to): matched by hashed email, no sender, no variables. */
-export const isAds = (tool: SendToolId | ""): boolean => tool === "meta" || tool === "linkedinads";
+export const isAds = (tool: SendToolId | ""): boolean => tool === "meta" || tool === "linkedinads" || tool === "googleads";
 
 export const campaignWord = (tool: SendToolId | "") =>
   isAds(tool) ? "audience" : tool === "outreach" || tool === "replyio" || tool === "apollo" ? "sequence" : "campaign";

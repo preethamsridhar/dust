@@ -114,6 +114,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Google Ads Customer Match audiences.** Send -> Add to a campaign -> Google Ads adds a table's people to a customer
+  list through Google's Data Manager API, signed in as the Google service account Dust uses for Sheets, as SHA-256
+  email hashes (Gmail addresses without dots or +tags), up to 10,000 per request. Set the Google Ads account id in
+  Settings (`GOOGLE_ADS_ACCOUNT_ID`). Also in the CLI (`dust send --tool googleads`) and MCP.
 - **LinkedIn Matched Audiences.** Send -> Add to a campaign -> LinkedIn Ads adds a table's people to a contact-list
   audience in any ad account the token reaches, as SHA-256 email hashes with name, title and company, up to 5,000 per
   request, with LinkedIn's answer for each person. Needs a token with `rw_dmp_segments`, which LinkedIn grants to apps
