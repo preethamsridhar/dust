@@ -61,6 +61,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 35 | [Add rows to a Mailshake campaign](#35-mailshake) | ✅ Recorded |
 | 36 | [Find people with Prospeo, then find their emails](#36-find-people-with-prospeo) | ✅ Recorded |
 | 37 | [Social mentions and topic intent signals](#37-social-mentions-and-topic-intent) | ✅ Recorded |
+| 38 | [NeverBounce in the email verification waterfall](#38-neverbounce) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -421,3 +422,13 @@ Then a *Social mentions* signal finds the most notable recent post about each co
 <img alt="Add column, Signal, Topic intent: a Topic field set to warehouse automation, the prompt updated to match; the column fills with Hiring a Head of Warehouse Automation for Acme and Initech and no result for Globex; then a Social mentions column fills with a Reddit thread for Acme and Initech" src="gifs/intent-signals.gif" width="860">
 
 [Full-quality video](videos/intent-signals.webm)
+
+## 38. NeverBounce
+
+Three addresses get an Email check column with NeverBounce as the verifier. Acme's address is valid and Globex's is
+a catch-all, which the cell details credit to NeverBounce. NeverBounce can't check the Initech address, so the next
+verifier in the waterfall answers for it.
+
+<img alt="Add an Email check column with Use NeverBounce ticked; the column fills: valid for ada@acme.example, accept_all for hedy@globex.example (the cell details name NeverBounce), and valid for alan@initech.example from the next verifier" src="gifs/neverbounce.gif" width="860">
+
+[Full-quality video](videos/neverbounce.webm)

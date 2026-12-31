@@ -123,6 +123,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **NeverBounce.** Email verification with your own key (`NEVERBOUNCE_API_KEY` or Settings), right after ZeroBounce
+  in the Verify email waterfall: valid, invalid, catch-all or disposable. An address it can't check goes to the next
+  verifier, and each cell records the credits NeverBounce says the check used.
 - **Social mentions and topic intent signals.** Two more ready-made signals, both a web search with Claude per
   company: *Social mentions* (daily) finds the most notable recent post about it on LinkedIn, X, Reddit, Hacker News
   or a forum; *Topic intent* (weekly) asks you for a topic and looks for signs the company is working on it, such

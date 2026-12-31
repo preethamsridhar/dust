@@ -2206,3 +2206,28 @@ test("topic intent asks for the topic, and the prompt follows what you type", as
   await expect(prompt).toHaveValue(/^Search LinkedIn, X \(Twitter\), Reddit, Hacker News/);
   await expect(dialog.getByLabel("Re-run on a schedule")).toHaveValue("daily");
 });
+
+test("verify emails with NeverBounce after ZeroBounce; what it can't check is left for the next verifier", async ({ page }) => {
+  // NeverBounce here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { neverbounce: "nb-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "NeverBounce", ["First name,Email", "Ada,ada@acme.example", "Hedy,hedy@globex.example", "Alan,alan@initech.example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Email check");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("verify_email");
+    await dialog.getByLabel("Show in this column").selectOption("status");
+    await dialog.getByLabel("Email", { exact: true }).selectOption({ label: "Email" });
+    await dialog.getByLabel("Use MX check").uncheck();
+    await expect(dialog.getByLabel("Use NeverBounce")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 2)).toHaveText("valid");
+    expect(Date.now() - started, "save -> first verified cell on screen").toBeLessThan(3000);
+    await expect(cell(page, 2, 2)).toHaveText("accept_all");
+    await cell(page, 1, 2).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("NeverBounce").first()).toBeVisible();
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { neverbounce: null } } });
+  }
+});

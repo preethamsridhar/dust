@@ -391,6 +391,14 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const status = email.endsWith("@acme.example") ? "valid" : email.endsWith("@globex.example") ? "catch-all" : "unknown";
       return json(res, 200, { address: email, status, sub_status: status === "unknown" ? "greylisted" : "" });
     }
+    // NeverBounce: errors come back as HTTP 200 with a status. acme is valid, globex a catch-all, initech can't
+    // be checked (unknown, no answer); a credit for each address it could answer for.
+    case "/api.neverbounce.com/v4.2/single/check": {
+      if (q.get("key") !== "nb-e2e" && q.get("key") !== "demo") return json(res, 200, { status: "auth_failure", message: "Invalid API key", execution_time: 2 });
+      const email = q.get("email") ?? "";
+      const result = email.endsWith("@acme.example") ? "valid" : email.endsWith("@globex.example") ? "catchall" : "unknown";
+      return json(res, 200, { status: "success", result, flags: ["has_dns"], suggested_correction: "", execution_time: 120, credits_info: { paid_credits_used: result === "unknown" ? 0 : 1, free_credits_used: 0 } });
+    }
     case "/api.hunter.io/v2/email-verifier": {
       const email = q.get("email") ?? "";
       return json(res, 200, { data: { status: email.includes("globex") ? "invalid" : "valid", score: email.includes("globex") ? 10 : 92 } });

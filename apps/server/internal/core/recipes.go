@@ -44,7 +44,7 @@ var RecipeList = []Recipe{
 		DefaultProviders: []string{"website", "apollo", "pdl"}},
 	{ID: "verify_email", Label: "Verify email", Description: "Checks whether an email address can receive mail.",
 		Inputs: []RecipeInput{{"email", "Email", true}}, Outputs: []RecipeOutput{{"status", "Status"}, {"score", "Score"}},
-		DefaultProviders: []string{"mx", "zerobounce", "leadmagic", "hunter", "findymail", "dropcontact"}, MinConfidence: 50},
+		DefaultProviders: []string{"mx", "zerobounce", "neverbounce", "leadmagic", "hunter", "findymail", "dropcontact"}, MinConfidence: 50},
 	{ID: "phone_number", Label: "Find phone number", Description: "Finds a person's mobile or direct number from their LinkedIn profile.",
 		Inputs: []RecipeInput{{"linkedin_url", "LinkedIn URL", true}}, Outputs: []RecipeOutput{{"phone", "Phone"}, {"phone_type", "Line type"}},
 		// Findymail and Prospeo are strongest in the US; Lusha and Dropcontact cover Europe.

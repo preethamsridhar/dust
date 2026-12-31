@@ -3,7 +3,7 @@ package core
 // ProviderList is every built-in provider, in the order Settings shows them.
 var ProviderList = []Provider{
 	websiteProvider{}, patternProvider{}, mxProvider{}, hunterProvider{}, apolloProvider{}, prospeoProvider{},
-	findymailProvider{}, leadmagicProvider{}, dropcontactProvider{}, lushaProvider{}, pdlProvider{}, builtwithProvider{}, zerobounceProvider{},
+	findymailProvider{}, leadmagicProvider{}, dropcontactProvider{}, lushaProvider{}, pdlProvider{}, builtwithProvider{}, zerobounceProvider{}, neverbounceProvider{},
 }
 
 // Providers is ProviderList by id.

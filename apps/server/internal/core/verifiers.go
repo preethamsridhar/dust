@@ -57,3 +57,63 @@ func (zerobounceProvider) Run(ctx context.Context, _ string, in map[string]strin
 	}
 	return ProviderResult{Fields: fields("status", st), Confidence: fp64(confidence), Credits: 1}, nil
 }
+
+// ---------------------------------------------------------------- NeverBounce
+
+// NeverBounce verifies emails. Docs: developers.neverbounce.com (single check, error handling).
+// Errors come back as HTTP 200 with a status other than "success". Its docs don't say which
+// results are charged, so Dust asks (credits_info) and reports what it says it used.
+type neverbounceProvider struct{}
+
+func (neverbounceProvider) Info() ProviderInfo {
+	return ProviderInfo{ID: "neverbounce", Name: "NeverBounce", Description: "Email verification: valid, invalid, catch-all and disposable. Unknown results are left for the next verifier.",
+		KeyEnv: "NEVERBOUNCE_API_KEY", SignupURL: "https://app.neverbounce.com/apps", Recipes: []string{"verify_email"}}
+}
+
+func neverbounceResult(result string) (string, float64) {
+	switch result {
+	case "valid":
+		return "valid", 95
+	case "invalid":
+		return "invalid", 95
+	case "catchall":
+		return "accept_all", 45
+	case "disposable":
+		return "disposable", 90
+	}
+	return "", 0
+}
+
+func (neverbounceProvider) Run(ctx context.Context, _ string, in map[string]string, pc *ProviderContext) (ProviderResult, error) {
+	key, err := RequireKey(pc, "neverbounce")
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	// timeout: how long NeverBounce keeps trying the mail server, in seconds; slower is unknown.
+	q := url.Values{"key": {key}, "email": {in["email"]}, "credits_info": {"1"}, "timeout": {"10"}}
+	r, err := GetJSON(ctx, pc, Request{URL: "https://api.neverbounce.com/v4.2/single/check?" + q.Encode()})
+	if err != nil {
+		return ProviderResult{}, err
+	}
+	msg := strings.TrimSpace(jstr(r.Body.Get("message")))
+	switch st := jstr(r.Body.Get("status")); st {
+	case "success":
+	case "auth_failure":
+		return ProviderResult{}, &ProviderError{Message: "API key rejected"}
+	case "throttle_triggered":
+		return ProviderResult{}, &ProviderError{Message: "rate limited", Retryable: true}
+	case "temp_unavail":
+		return ProviderResult{}, &ProviderError{Message: "NeverBounce: " + firstNonEmpty(msg, "temporarily unavailable"), Retryable: true}
+	default:
+		return ProviderResult{}, &ProviderError{Message: "NeverBounce: " + firstNonEmpty(msg, st, "unexpected answer")}
+	}
+	credits := 0.0
+	if c := jfloat(jget(r.Body, "credits_info", "paid_credits_used")); c != nil {
+		credits = *c
+	}
+	st, confidence := neverbounceResult(strings.ToLower(jstr(r.Body.Get("result"))))
+	if st == "" {
+		return ProviderResult{Fields: map[string]string{}, Credits: credits}, nil
+	}
+	return ProviderResult{Fields: fields("status", st), Confidence: fp64(confidence), Credits: credits}, nil
+}
