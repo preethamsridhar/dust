@@ -2519,6 +2519,30 @@ test("RocketReach finds a mobile from a LinkedIn profile, polling until its look
   }
 });
 
+test("Datagma finds a mobile from a LinkedIn profile, mobile before work line, and a miss is free", async ({ page }) => {
+  // Datagma here is the providers stand-in (fakes/fakeProviders.ts); fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { datagma: "dg-e2e" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "Datagma", ["First name,LinkedIn", "Ada,https://www.linkedin.com/in/ada-example", "Hedy,https://www.linkedin.com/in/hedy-example"].join("\n"));
+    const dialog = await addColumn(page, "Enrichment", "Mobile");
+    await dialog.getByLabel("Enrichment", { exact: true }).selectOption("phone_number");
+    await dialog.getByLabel("LinkedIn URL").selectOption({ label: "LinkedIn" });
+    await expect(dialog.getByLabel("Use Datagma")).toBeChecked();
+    const started = Date.now();
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    await expect(cell(page, 1, 2)).toHaveText("+44 7700 900123");
+    expect(Date.now() - started, "save -> Datagma's mobile on screen").toBeLessThan(3000);
+    await expect(cell(page, 2, 2)).toHaveText("no result");
+    await cell(page, 1, 2).click();
+    const panel = page.getByRole("complementary", { name: "Cell details" });
+    await expect(panel.getByText("Datagma").first()).toBeVisible();
+    await expect(panel).toContainText("30 credits");
+    await panel.getByRole("button", { name: "Close details" }).click();
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { datagma: null } } });
+  }
+});
+
 test("Companies House finds a UK company's record by its exact name, never a near match", async ({ page }) => {
   // Companies House here is the providers stand-in (fakes/fakeProviders.ts); fictional companies only.
   expect((await page.request.put("/api/settings", { data: { keys: { companieshouse: "ch_e2e" } } })).ok()).toBe(true);

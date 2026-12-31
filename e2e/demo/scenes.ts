@@ -545,6 +545,43 @@ const companiesHouseScene: Scene = {
   },
 };
 
+const datagmaScene: Scene = {
+  name: "datagma",
+  async play(page) {
+    await api("PUT", "/settings", { keys: { datagma: "demo" } });
+    try {
+      const table = await importTable("Datagma leads", [
+        ["First name", "LinkedIn"],
+        ["Ada", "https://www.linkedin.com/in/ada-example"],
+        ["Hedy", "https://www.linkedin.com/in/hedy-example"],
+      ]);
+      await page.goto(`/#/t/${table.id}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Datagma leads" })).toBeVisible();
+      await caption(page, "Datagma joins the phone number waterfall, with your own key");
+      await click(page, page.getByRole("button", { name: "Add column" }).first());
+      const dialog = page.getByRole("dialog");
+      await click(page, dialog.getByRole("button", { name: /^Enrichment/ }));
+      await dialog.getByLabel("Column name").fill("Mobile");
+      await dialog.getByLabel("Enrichment", { exact: true }).selectOption("phone_number");
+      await dialog.getByLabel("LinkedIn URL").selectOption({ label: "LinkedIn" });
+      await moveTo(page, dialog.getByLabel("Use Datagma"));
+      await pause(page, 1600);
+      await click(page, dialog.getByRole("button", { name: "Add column" }));
+      await expect(cell(page, 1, 2)).toHaveText("+44 7700 900123");
+      await expect(cell(page, 2, 2)).toHaveText("no result");
+      await caption(page, "Ada's mobile, picked over her work line; no number for Hedy, and that costs nothing");
+      await click(page, cell(page, 1, 2));
+      const panel = page.getByRole("complementary", { name: "Cell details" });
+      await expect(panel.getByText("Datagma").first()).toBeVisible();
+      await pause(page, 3200);
+      await click(page, panel.getByRole("button", { name: "Close details" }));
+      await pause(page, 800);
+    } finally {
+      await api("PUT", "/settings", { keys: { datagma: null } });
+    }
+  },
+};
+
 const rocketreachScene: Scene = {
   name: "rocketreach",
   async play(page) {
@@ -2353,6 +2390,6 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, kickboxScene, enrowScene, rocketreachScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, kickboxScene, enrowScene, rocketreachScene, datagmaScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
 
 

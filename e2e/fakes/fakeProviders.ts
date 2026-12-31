@@ -527,6 +527,24 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       const [status, reason] = email.endsWith("@acme.example") ? ["deliverable", "accepted_email"] : email.endsWith("@globex.example") ? ["risky", "low_deliverability"] : ["unknown", "timeout"];
       return json(res, 200, { email, status, reason, domain: { name: email.split("@")[1], acceptAll: email.endsWith("@globex.example") ? "yes" : "no", disposable: "no", free: "no" }, score: status === "deliverable" ? 97 : undefined, toxicity: 0 });
     }
+    case "/gateway.datagma.net/api/ingress/v1/search": {
+      // Datagma: a UK mobile (and a work line) for ada-example, nothing for anyone else.
+      const key = q.get("apiId");
+      if (key !== "dg-e2e" && key !== "demo") return json(res, 401, { code: 16, message: "invalid apiId", details: [] });
+      if (!(q.get("username") ?? "").includes("ada-example")) return json(res, 200, { httpStatusCode: 200, personsCount: 0, creditBurn: 0 });
+      return json(res, 200, {
+        httpStatusCode: 200,
+        personsCount: 1,
+        creditBurn: 30,
+        person: {
+          match: 1,
+          phones: [
+            { type: "work_phone", country_code: 44, number: 2071234567, display: "020 7123 4567", display_international: "+44 20 7123 4567" },
+            { type: "mobile", country_code: 44, number: 7700900123, display: "07700 900123", display_international: "+44 7700 900123", linkedWhatsapp: true },
+          ],
+        },
+      });
+    }
     case "/api.kickbox.com/v2/verify": {
       // Kickbox: deliverable at acme, a disposable domain at globex, unknown elsewhere.
       if (req.headers.authorization !== "token kb-e2e" && req.headers.authorization !== "token demo") return json(res, 403, { success: false, message: "Invalid API key" });

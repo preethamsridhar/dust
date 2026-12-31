@@ -73,6 +73,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 47 | [Buyer intent from G2](#47-buyer-intent-from-g2) | ✅ Recorded |
 | 48 | [Send to Fivetran](#48-send-to-fivetran) | ✅ Recorded |
 | 49 | [Kickbox email verification](#49-kickbox-email-verification) | ✅ Recorded |
+| 50 | [Datagma phone numbers](#50-datagma-phone-numbers) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -557,3 +558,13 @@ acme.example is valid with confidence 93, Kickbox's Sendex score; Hedy at globex
 <img alt="An Email check column verified by Kickbox: valid for Ada, disposable for Hedy" src="gifs/kickbox.gif" width="860">
 
 [Full-quality video](videos/kickbox.webm)
+
+## 50. Datagma phone numbers
+
+A *Mobile* column from LinkedIn profiles with Datagma in the phone waterfall: Ada's UK mobile, +44 7700 900123, is
+picked over her work line, and the cell's details show Datagma found it after the providers without a key were
+skipped. Hedy has no number, which costs nothing.
+
+<img alt="A Mobile column filled by Datagma: a UK mobile for Ada, no result for Hedy, and the waterfall in the cell's details" src="gifs/datagma.gif" width="860">
+
+[Full-quality video](videos/datagma.webm)
