@@ -1,3 +1,4 @@
+import { safeHref } from "../lib/links.ts";
 import { useEffect, useState } from "react";
 import { api, type ProposalItem } from "../lib/api.ts";
 import { proposalsText } from "../lib/proposals.ts";
@@ -127,7 +128,7 @@ export function ProposalsDialog({
                 {p.sources.map((s) => (
                   <a
                     key={s}
-                    href={s}
+                    href={safeHref(s) ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="mr-2 underline"

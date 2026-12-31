@@ -35,6 +35,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A cell value or AI source starting with `javascript:` or `data:` was shown as a link, which ran script when
+  clicked (a value can come from an import, a provider or the web). Only http and https addresses are links now, and the
+  server drops citation sources that aren't.
 - The server was built with Go 1.26.0, which has 36 known standard-library vulnerabilities its code can reach
   (crypto/x509, net/url and others); it now needs 1.26.12, and CI runs govulncheck on every push.
 - API request bodies had no size limit (imports and webhooks did): an endless one was read into memory whole. Every

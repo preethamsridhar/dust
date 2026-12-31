@@ -1,3 +1,4 @@
+import { safeHref } from "../lib/links.ts";
 import { prettyJson } from "./HttpFields.tsx";
 import type { Cell, CellRun, Column, PromptVersions } from "@dust/core";
 import { Check, CircleSlash, Copy, ExternalLink, RotateCw, TriangleAlert, X, History } from "./icons.tsx";
@@ -72,7 +73,7 @@ export function CellPanel({
   const m = cell?.meta;
   const name = (id: string) => sourceName(id, meta.providers);
   const promptNote = cellPromptNote(m?.promptVersion, currentPrompt);
-  const isUrl = cell?.value && /^https?:\/\//.test(cell.value);
+  const href = cell?.value ? safeHref(cell.value) : null;
 
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-stone-200 bg-white" aria-label="Cell details">
@@ -90,8 +91,8 @@ export function CellPanel({
           <div className="mb-1 text-xs font-medium text-stone-500">Value</div>
           {cell?.value ? (
             <div className="group relative rounded-md bg-stone-50 p-2 pr-8 leading-relaxed whitespace-pre-wrap break-words">
-              {isUrl ? (
-                <a className="text-sky-700 underline" href={cell.value!} target="_blank" rel="noreferrer">
+              {href ? (
+                <a className="text-sky-700 underline" href={href} target="_blank" rel="noreferrer">
                   {cell.value}
                 </a>
               ) : (
@@ -200,7 +201,7 @@ export function CellPanel({
             <ul className="space-y-1">
               {m.sources.map((s) => (
                 <li key={s}>
-                  <a href={s} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-xs text-sky-700 hover:underline">
+                  <a href={safeHref(s) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-xs text-sky-700 hover:underline">
                     <ExternalLink size={11} className="shrink-0" />
                     <span className="truncate">{s.replace(/^https?:\/\/(www\.)?/, "")}</span>
                   </a>

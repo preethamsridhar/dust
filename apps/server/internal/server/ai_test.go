@@ -84,7 +84,7 @@ func TestClaudeResearcher(t *testing.T) {
 			_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","container":{"id":"ctr_1","expires_at":"2026-12-30T00:00:00Z"},"content":[{"type":"text","text":"Searching"}],"stop_reason":"pause_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"id":"msg_2","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":" Series B, 2025 ","citations":[{"type":"web_search_result_location","url":"https://news.example/acme","title":"Acme","cited_text":"x","encrypted_index":"e"}]}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+		_, _ = io.WriteString(w, `{"id":"msg_2","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":" Series B, 2025 ","citations":[{"type":"web_search_result_location","url":"javascript:alert(1)","title":"Bad","cited_text":"x","encrypted_index":"e"},{"type":"web_search_result_location","url":"https://news.example/acme","title":"Acme","cited_text":"x","encrypted_index":"e"}]}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
 	}))
 	defer srv.Close()
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -163,7 +164,7 @@ func (r *ClaudeResearcher) Research(ctx context.Context, req ResearchRequest) (R
 		}
 		text.WriteString(b.Text)
 		for _, c := range b.Citations {
-			if c.URL != "" && !seen[c.URL] && len(sources) < 5 {
+			if webURL(c.URL) && !seen[c.URL] && len(sources) < 5 {
 				seen[c.URL] = true
 				sources = append(sources, c.URL)
 			}
@@ -196,4 +197,11 @@ func ellipsize(s string, n int) string {
 func refusesThinking(err error) bool {
 	var apiErr *anthropic.Error
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(apiErr.Error()), "thinking")
+}
+
+// webURL is whether s is an http(s) address: a source is shown as a link, and a javascript: or data:
+// one would run script when clicked.
+func webURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
