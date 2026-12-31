@@ -6,6 +6,7 @@ import {
   campaignWord,
   senderWord,
   initialSendForm,
+  isAds,
   keepCampaign,
   LEAD_FIELDS,
   sendButtonLabel,
@@ -118,7 +119,11 @@ export function SendDialog({
     try {
       const state = await api.send(tableId, { ...built.request, ...(rowIds ? { rowIds } : {}) });
       const n = state.leads;
-      onStarted(`Adding ${n === 1 ? (state.tool === "meta" ? "1 person" : "1 lead") : `${n.toLocaleString("en")} ${state.tool === "meta" ? "people" : "leads"}`} to ${state.toolName}'s ${state.campaignName || state.campaign} ${campaignWord(state.tool)}…`);
+      onStarted(
+        isAds(state.tool)
+          ? `Adding ${n === 1 ? "1 person" : `${n.toLocaleString("en")} people`} to the ${state.campaignName || state.campaign} audience in ${state.toolName}…`
+          : `Adding ${n === 1 ? "1 lead" : `${n.toLocaleString("en")} leads`} to ${state.toolName}'s ${state.campaignName || state.campaign} ${campaignWord(state.tool)}…`,
+      );
       onClose();
     } catch (e) {
       fail(e);
@@ -158,8 +163,14 @@ export function SendDialog({
       {tools && configured && (
         <>
           <p className="mb-3 text-sm text-stone-600">
-            Adds {scopeLabel} as leads, matched by {linkedin ? "LinkedIn profile URL" : "email"}: each person goes once, rows without one are left out, and people already
-            in one of your {word}s are left alone. The {word} then {linkedin ? "reaches out to them on LinkedIn" : "emails them"}.
+            {isAds(form.tool) ? (
+              <>Adds {scopeLabel} to one of your ad audiences, matched by email: each person goes once and rows without one are left out. Your ads can then reach them.</>
+            ) : (
+              <>
+                Adds {scopeLabel} as leads, matched by {linkedin ? "LinkedIn profile URL" : "email"}: each person goes once, rows without one are left out, and people already
+                in one of your {word}s are left alone. The {word} then {linkedin ? "reaches out to them on LinkedIn" : "emails them"}.
+              </>
+            )}
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sending tool">
@@ -206,10 +217,11 @@ export function SendDialog({
               </Field>
             ))}
           </div>
-          {form.tool === "meta" ? (
+          {isAds(form.tool) ? (
             <p className="mt-2 text-xs text-stone-500">
-              Meta matches people by email, first and last name, each hashed with SHA-256 before it leaves Dust. The audience takes up to 24 hours to update, and
-              Meta only says roughly how many rows it couldn't use.
+              {form.tool === "meta"
+                ? "Meta matches people by email, first and last name, each hashed with SHA-256 before it leaves Dust. The audience takes up to 24 hours to update, and Meta only says roughly how many rows it couldn't use."
+                : "LinkedIn matches people by email, hashed with SHA-256 before it leaves Dust, helped by their name, title and company. It answers for each person, so refusals are named."}
             </p>
           ) : (
           <>

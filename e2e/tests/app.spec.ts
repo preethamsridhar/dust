@@ -1501,10 +1501,31 @@ test("add a table's people to a Meta ad audience, as hashed emails and names", a
     await expect(dialog.getByRole("button", { name: "Add variable" })).toHaveCount(0);
     const pushed = Date.now();
     await dialog.getByRole("button", { name: "Add 3 rows" }).click();
-    await expect(page.getByText("Added 2 people to Meta's Q1 VPs (Acme US) audience (it takes up to 24 hours to update). 1 row without an email was left out.")).toBeVisible();
+    await expect(page.getByText("Added 2 people to the Q1 VPs (Acme US) audience in Meta (it takes up to 24 hours to update). 1 row without an email was left out.")).toBeVisible();
     expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
   } finally {
     await page.request.put("/api/settings", { data: { keys: { meta: null } } });
+  }
+});
+
+test("add a table's people to a LinkedIn Matched Audience, as hashed emails", async ({ page }) => {
+  // LinkedIn here is the providers stand-in (fakes/fakeProviders.ts), which refuses anything not hashed; fictional people only.
+  expect((await page.request.put("/api/settings", { data: { keys: { linkedinads: "e2e-li-token" } } })).ok()).toBe(true);
+  try {
+    await importCsv(page, "LinkedIn audience", "First name,Last name,Email\nAda,Lovelace,ada@acme.example\nGrace,Hopper,grace@globex.example\nNobody,,\n");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByRole("menuitem", { name: "Add to a campaign" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to a campaign" });
+    await dialog.getByLabel("Sending tool").selectOption("linkedinads");
+    await expect(dialog.getByLabel("Campaign").locator("option")).toHaveText(["Pick an audience", "Q1 VPs (Acme US)"]);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (Acme US)" });
+    await expect(dialog).toContainText("hashed with SHA-256 before it leaves Dust");
+    const pushed = Date.now();
+    await dialog.getByRole("button", { name: "Add 3 rows" }).click();
+    await expect(page.getByText(/Added 2 people to the Q1 VPs \(Acme US\) audience in LinkedIn Ads\. 1 row without an email was left out\./)).toBeVisible();
+    expect(Date.now() - pushed, "add click -> outcome on screen").toBeLessThan(2000);
+  } finally {
+    await page.request.put("/api/settings", { data: { keys: { linkedinads: null } } });
   }
 });
 

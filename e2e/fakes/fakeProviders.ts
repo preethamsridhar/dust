@@ -189,6 +189,18 @@ function route(req: IncomingMessage, res: ServerResponse, body: string) {
       if (rows.some((r) => !/^[0-9a-f]{64}$/.test(r[0]))) return json(res, 400, { error: { message: "Invalid parameter", code: 100 } });
       return json(res, 200, { audience_id: "901", num_received: rows.length, num_invalid_entries: 0 });
     }
+    // LinkedIn Ads: one ad account with a contact list (and a company list, which takes no people).
+    case "/api.linkedin.com/rest/adAccounts":
+      if (!req.headers.authorization?.startsWith("Bearer ")) return json(res, 401, { status: 401, message: "no token" });
+      return json(res, 200, { elements: [{ id: 516848833, name: "Acme US" }], metadata: {} });
+    case "/api.linkedin.com/rest/dmpSegments":
+      return json(res, 200, { elements: [ { id: 7001, name: "Q1 VPs", type: "USER" }, { id: 7003, name: "Target firms", type: "COMPANY" } ] });
+    case "/api.linkedin.com/rest/dmpSegments/7001/users": {
+      if (req.headers["x-restli-method"] !== "BATCH_CREATE") return json(res, 400, { status: 400, message: "not a batch" });
+      const els = (JSON.parse(body || "{}") as { elements?: { userIds: { idValue: string }[] }[] }).elements ?? [];
+      // Every email must arrive hashed: 64 hex characters, never an address.
+      return json(res, 200, { elements: els.map((e) => (/^[0-9a-f]{64}$/.test(e.userIds[0]?.idValue ?? "") ? { status: 201 } : { status: 400, error: { status: 400, message: "Invalid idValue" } })) });
+    }
     // HeyReach: one LinkedIn campaign and two LinkedIn accounts (one signed out); a globex profile is in it already.
     case "/api.heyreach.io/api/public/campaign/GetAll":
       if (!req.headers["x-api-key"]) return json(res, 401, {});

@@ -1,7 +1,7 @@
 /** Adding a table's rows as leads to a campaign in a sending tool (Smartlead, Instantly, Lemlist, Reply.io),
  * or to an Outreach sequence. */
 
-export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "apollo" | "outreach" | "meta";
+export type SendToolId = "smartlead" | "instantly" | "lemlist" | "replyio" | "heyreach" | "apollo" | "outreach" | "meta" | "linkedinads";
 
 export interface SendTool {
   id: SendToolId;
@@ -84,14 +84,17 @@ export interface SendState {
   summary: string;
 }
 
-const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", apollo: "Apollo", outreach: "Outreach", meta: "Meta" };
+const TOOL_NAMES: Record<SendToolId, string> = { smartlead: "Smartlead", instantly: "Instantly", lemlist: "Lemlist", replyio: "Reply.io", heyreach: "HeyReach", apollo: "Apollo", outreach: "Outreach", meta: "Meta", linkedinads: "LinkedIn Ads" };
 const VARIABLE = /^[A-Za-z0-9_]{1,64}$/;
 /** Outreach templates read only its own custom fields. */
 export const OUTREACH_CUSTOM = /^custom([1-9][0-9]?|1[0-4][0-9]|150)$/;
 
 /** What the tool calls a campaign: Outreach, Reply.io and Apollo run sequences. */
+/** Ad platforms' audiences (people to advertise to): matched by hashed email, no sender, no variables. */
+export const isAds = (tool: SendToolId | ""): boolean => tool === "meta" || tool === "linkedinads";
+
 export const campaignWord = (tool: SendToolId | "") =>
-  tool === "meta" ? "audience" : tool === "outreach" || tool === "replyio" || tool === "apollo" ? "sequence" : "campaign";
+  isAds(tool) ? "audience" : tool === "outreach" || tool === "replyio" || tool === "apollo" ? "sequence" : "campaign";
 
 /** What a push is sent from, for the tools that need one: an Outreach or Apollo mailbox, a HeyReach LinkedIn account. */
 export const senderWord = (tool: SendToolId | ""): string | null => (tool === "outreach" || tool === "apollo" ? "mailbox" : tool === "heyreach" ? "LinkedIn account" : null);
@@ -115,7 +118,7 @@ export function buildSendRequest(form: SendForm): { ok: true; request: SendReque
   const seen = new Set<string>();
   // Apollo sequences read Apollo's own contact fields, and a Meta audience only matches people: the
   // dialog says so, and sends no variables.
-  for (const v of form.tool === "apollo" || form.tool === "meta" ? [] : form.custom) {
+  for (const v of form.tool === "apollo" || isAds(form.tool) ? [] : form.custom) {
     const name = v.name.trim();
     if (!name && !v.column) continue;
     if (!VARIABLE.test(name)) return { ok: false, error: `Custom variable names are letters, digits and underscores: ${name}` };

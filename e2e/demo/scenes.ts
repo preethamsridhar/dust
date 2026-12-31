@@ -1048,7 +1048,19 @@ const send: Scene = {
     await moveTo(page, dialog.getByText("each hashed with SHA-256 before it leaves Dust"));
     await pause(page, 1800);
     await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
-    await expect(page.getByText(/Added 4 people to Meta's Q1 VPs \(Acme US\) audience/)).toBeVisible();
+    await expect(page.getByText(/Added 4 people to the Q1 VPs \(Acme US\) audience in Meta/)).toBeVisible();
+    await pause(page, 2600);
+
+    // And LinkedIn's Matched Audiences, the same way.
+    await click(page, page.getByRole("button", { name: "Send" }));
+    await click(page, page.getByRole("menuitem", { name: "Add to a campaign" }));
+    await caption(page, "Or a LinkedIn Matched Audience");
+    await dialog.getByLabel("Sending tool").selectOption("linkedinads");
+    await pause(page, 1000);
+    await dialog.getByLabel("Campaign").selectOption({ label: "Q1 VPs (Acme US)" });
+    await pause(page, 1200);
+    await click(page, dialog.getByRole("button", { name: "Add 5 rows" }));
+    await expect(page.getByText(/Added 4 people to the Q1 VPs \(Acme US\) audience in LinkedIn Ads/)).toBeVisible();
     await pause(page, 2600);
 
     // And an Apollo sequence, with the same Apollo key that finds people.

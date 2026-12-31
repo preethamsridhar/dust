@@ -263,14 +263,15 @@ func (s *Settings) Describe() map[string]any {
 
 func (s *Settings) describeSending() []map[string]any {
 	descriptions := map[string]string{
-		"smartlead": "Add rows to a Smartlead campaign.",
-		"instantly": "Add rows to an Instantly campaign.",
-		"lemlist":   "Add rows to a Lemlist campaign.",
-		"replyio":   "Add rows to a Reply.io sequence.",
-		"heyreach":  "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
-		"apollo":    "Add rows to an Apollo sequence, sent from one of your mailboxes.",
-		"outreach":  "Add rows to an Outreach sequence, sent from one of your mailboxes.",
-		"meta":      "Add rows to a Meta (Facebook and Instagram) customer-list audience, matched by hashed email and name. Use a system user's access token with ads_management.",
+		"smartlead":   "Add rows to a Smartlead campaign.",
+		"instantly":   "Add rows to an Instantly campaign.",
+		"lemlist":     "Add rows to a Lemlist campaign.",
+		"replyio":     "Add rows to a Reply.io sequence.",
+		"heyreach":    "Add rows to a HeyReach LinkedIn campaign, sent from one of your LinkedIn accounts.",
+		"apollo":      "Add rows to an Apollo sequence, sent from one of your mailboxes.",
+		"outreach":    "Add rows to an Outreach sequence, sent from one of your mailboxes.",
+		"meta":        "Add rows to a Meta (Facebook and Instagram) customer-list audience, matched by hashed email and name. Use a system user's access token with ads_management.",
+		"linkedinads": "Add rows to a LinkedIn Matched Audience contact list, matched by hashed email. Needs a token with rw_dmp_segments and r_ads, which LinkedIn grants to apps it has approved for Matched Audiences.",
 	}
 	out := []map[string]any{}
 	for _, t := range sending.Tools {

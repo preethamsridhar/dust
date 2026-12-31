@@ -111,6 +111,7 @@ func TestSendToSendingTools(t *testing.T) {
 			map[string]any{"id": "apollo", "name": "Apollo", "configured": false},
 			map[string]any{"id": "outreach", "name": "Outreach", "configured": false, "oauth": true},
 			map[string]any{"id": "meta", "name": "Meta", "configured": false},
+			map[string]any{"id": "linkedinads", "name": "LinkedIn Ads", "configured": false},
 		})
 		start := time.Now()
 		cs := e.call("GET", "/sending/smartlead/campaigns", nil)
@@ -200,7 +201,7 @@ func TestSendToSendingTools(t *testing.T) {
 			{map[string]any{"fields": map[string]any{"email": "col_nope"}}, 400, "Unknown column: col_nope"},
 			{map[string]any{"fields": map[string]any{"email": e.cols["Email"], "fax": e.cols["Company"]}}, 400, "Unknown lead field: fax"},
 			{map[string]any{"custom": map[string]any{"bad name!": e.cols["Opener"]}}, 400, "Custom variable names are letters, digits and underscores: bad name!"},
-			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach or meta)"},
+			{map[string]any{"tool": "mailchimp"}, 400, "unknown sending tool mailchimp (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)"},
 			{map[string]any{"tool": "outreach"}, 400, "Connect Outreach in Settings first."},
 			{map[string]any{"campaign": ""}, 400, "pick a campaign"},
 			{map[string]any{"tool": "lemlist", "campaign": "cam_1"}, 400, "Add a Lemlist API key in Settings first."},

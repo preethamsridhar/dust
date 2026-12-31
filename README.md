@@ -322,7 +322,7 @@ them as they arrive, and changed values are updated; a blank never clears a cell
 column mapping saved by its last push. **Sync now** runs it on the spot, and each run says what it did. Also
 `PUT /api/tables/{id}/crm-sync`, `dust sync` and the MCP tool `sync_with_crm`.
 
-### 📨 Add leads to Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo, Outreach or a Meta ad audience
+### 📨 Add leads to Smartlead, Instantly, Lemlist, Reply.io, HeyReach, Apollo, Outreach, or a Meta or LinkedIn ad audience
 
 Enriched a list and wrote an opener per lead with an AI column? **Send → Add to a campaign** hands the rows to
 your sending tool. Pick Smartlead, Instantly, Lemlist or Reply.io (your own API key, in Settings) and one of your
@@ -358,6 +358,13 @@ People are matched by email, first and last name, each normalized and hashed wit
 leaves in the clear; up to 10,000 go in one request, all in one upload session. Meta takes up to 24 hours to update
 the audience and only says roughly how many rows it couldn't use. Accept Meta's Custom Audience terms for the ad
 account first (Ads Manager, Audiences): Dust says so if they aren't.
+
+**LinkedIn Ads** (Matched Audiences) works the same way, into a contact-list audience in any ad account the token
+reaches. The token needs the `rw_dmp_segments` and `r_ads` scopes, and LinkedIn grants `rw_dmp_segments` only to apps
+it has approved for Matched Audiences, so apply for that first; paste the token in Settings (`LINKEDIN_ADS_TOKEN`), from
+an account with a role above viewer. Emails go as SHA-256 hashes (lower case, no whitespace), with first and last name,
+title and company to help matching, up to 5,000 to a request; LinkedIn answers for each person, so a refusal is named.
+List uploads and company lists can't take people this way and aren't offered.
 
 **Outreach** has no API keys: you connect it by signing in. Register an app in
 [Outreach's developer portal](https://developers.outreach.io/) with the redirect URI that Settings shows
@@ -659,7 +666,7 @@ claude mcp add --transport http dust http://localhost:8787/mcp --header "Authori
 | `suggest_formula` | Claude writes a formula column from plain words, checked and previewed on the first rows; changes nothing |
 | `import_google_sheet`, `export_to_google_sheet` | A Google Sheet's tab into a new table; a table into a tab (marked destructive: it replaces the tab) |
 | `find_prospects` | Search Apollo or People Data Labs for people or companies into a new table (marked as reaching outside services: it spends credits) |
-| `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta ad audiences, that rows can be added to |
+| `list_campaigns` | The campaigns in Smartlead, Instantly, Lemlist or HeyReach, and the sequences in Reply.io, Apollo and Outreach, and Meta and LinkedIn ad audiences, that rows can be added to |
 | `send_to_campaign` | Add a table's rows as leads to a campaign, matched by email, and report what was added (the agent is told to confirm first) |
 | `sync_with_crm` | Set up, run or turn off a table's scheduled sync with HubSpot or Salesforce (pull, push or both) |
 
@@ -811,7 +818,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Find people and companies: build a list from scratch through the search APIs of providers you have keys for
 - [x] Push leads to sending tools (Smartlead, Instantly, Lemlist, Reply.io, HeyReach for LinkedIn, Apollo sequences, and Outreach connected by signing in), matched by email
 - [x] Sync rows to a Meta (Facebook and Instagram) customer-list ad audience, hashed
-- [ ] LinkedIn and Google Ads audiences
+- [x] Sync rows to a LinkedIn Matched Audience contact list, hashed
+- [ ] Google Ads Customer Match audiences
 - [x] Champion tracking: when someone changes jobs, add them at their new company
 - [x] Automatic CRM sync: keep a table and a HubSpot or Salesforce list in step on a schedule
 - [x] Saved columns: reusable building blocks (a waterfall, a prompt, an API call, a score) added to any table

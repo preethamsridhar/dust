@@ -114,6 +114,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **LinkedIn Matched Audiences.** Send -> Add to a campaign -> LinkedIn Ads adds a table's people to a contact-list
+  audience in any ad account the token reaches, as SHA-256 email hashes with name, title and company, up to 5,000 per
+  request, with LinkedIn's answer for each person. Needs a token with `rw_dmp_segments`, which LinkedIn grants to apps
+  it approves for Matched Audiences. Also in the CLI (`dust send --tool linkedinads`) and MCP.
 - **Meta ad audiences.** Send -> Add to a campaign -> Meta adds a table's people to a customer-list Custom Audience in
   any ad account your system-user token reaches, matched by email, first and last name, normalized and hashed with
   SHA-256 before they leave Dust, up to 10,000 per request in one upload session. Clear messages for unaccepted

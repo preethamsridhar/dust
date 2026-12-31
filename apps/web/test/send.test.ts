@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { buildSendRequest, campaignWord, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
+import { buildSendRequest, campaignWord, isAds, initialSendForm, senderWord, keepCampaign, sendButtonLabel, type SendForm, type SendState } from "../src/lib/send.ts";
 
 const form = (over: Partial<SendForm> = {}): SendForm => ({
   tool: "smartlead",
@@ -86,6 +86,16 @@ describe("Add rows to a campaign", () => {
     expect(value).toEqual([
       { ok: true, request: { tool: "meta", campaign: "901", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {} } },
       ["audience", null],
+    ]);
+  });
+
+  it("LinkedIn Ads: an ad audience like Meta's", async () => {
+    const li = { tool: "linkedinads" as const, campaign: "7001" };
+    const { value, ms } = await fastest(() => [buildSendRequest(form(li)), [campaignWord("linkedinads"), senderWord("linkedinads"), isAds("linkedinads"), isAds("smartlead")]]);
+    expect(ms).toBeLessThan(5);
+    expect(value).toEqual([
+      { ok: true, request: { tool: "linkedinads", campaign: "7001", campaignName: "Q1 VPs", fields: { email: "col_email", firstName: "col_first" }, custom: {} } },
+      ["audience", null, true, false],
     ]);
   });
 

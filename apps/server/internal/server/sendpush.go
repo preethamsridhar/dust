@@ -178,8 +178,8 @@ func (p *SendPusher) key(ctx context.Context, tool string) (string, error) {
 	}
 	k := p.Settings.SendingKey(tool)
 	if k == "" {
-		if tool == "meta" {
-			return "", httpErr(400, "Add a Meta access token in Settings first.")
+		if sending.IsAds(tool) {
+			return "", httpErr(400, "Add a %s access token in Settings first.", sending.Name(tool))
 		}
 		name := sending.Name(tool)
 		article := "a"
@@ -197,7 +197,7 @@ func sendingKnown(tool string) error {
 			return nil
 		}
 	}
-	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach or meta)", tool)
+	return httpErr(400, "unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)", tool)
 }
 
 // Campaigns lists a tool's campaigns.
@@ -711,8 +711,11 @@ func SendSummary(s SendState) string {
 			out += fmt.Sprintf(" %s were added before it stopped.", plural(s.Added, "lead", "leads"))
 		}
 	default:
-		if s.Tool == "meta" {
-			out = fmt.Sprintf("Added %s to %s's %s %s (it takes up to 24 hours to update).", plural(s.Added, "person", "people"), s.ToolName, campaign, kind)
+		if sending.IsAds(s.Tool) {
+			out = fmt.Sprintf("Added %s to the %s %s in %s.", plural(s.Added, "person", "people"), campaign, kind, s.ToolName)
+			if s.Tool == "meta" {
+				out = strings.TrimSuffix(out, ".") + " (it takes up to 24 hours to update)."
+			}
 		} else {
 			out = fmt.Sprintf("Added %s to %s's %s %s.", plural(s.Added, "lead", "leads"), s.ToolName, campaign, kind)
 		}
@@ -722,6 +725,8 @@ func SendSummary(s SendState) string {
 	}
 	if s.Refused > 0 && s.Tool == "meta" {
 		out += fmt.Sprintf(" About %d couldn't be used by Meta.", s.Refused)
+	} else if s.Refused > 0 && s.Tool == "linkedinads" {
+		out += fmt.Sprintf(" %s refused by LinkedIn.", plural(s.Refused, "was", "were"))
 	} else if s.Refused > 0 && sending.KeyField(s.Tool) == "linkedin" {
 		out += fmt.Sprintf(" %s refused by %s.", plural(s.Refused, "was", "were"), s.ToolName)
 	} else if s.Refused > 0 {

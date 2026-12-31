@@ -75,6 +75,7 @@ var Tools = []Info{
 	{ID: "apollo", Name: "Apollo", KeyEnv: "APOLLO_API_KEY", SignupURL: "https://docs.apollo.io/"},
 	{ID: "outreach", Name: "Outreach", SignupURL: "https://developers.outreach.io/", OAuth: true},
 	{ID: "meta", Name: "Meta", KeyEnv: "META_ACCESS_TOKEN", SignupURL: "https://business.facebook.com/settings/system-users"},
+	{ID: "linkedinads", Name: "LinkedIn Ads", KeyEnv: "LINKEDIN_ADS_TOKEN", SignupURL: "https://learn.microsoft.com/en-us/linkedin/marketing/matched-audiences/matched-audiences"},
 }
 
 const (
@@ -110,6 +111,9 @@ func Sender(tool string) string {
 	return ""
 }
 
+// IsAds says whether a tool is an ad platform's audience (people to advertise to), not a campaign.
+func IsAds(id string) bool { return id == "meta" || id == "linkedinads" }
+
 // KeyField is the lead field a tool matches leads by: HeyReach works on LinkedIn, the rest by email.
 func KeyField(id string) string {
 	if id == "heyreach" {
@@ -120,7 +124,7 @@ func KeyField(id string) string {
 
 // CampaignWord is what the tool calls a campaign: Outreach and Reply.io run sequences.
 func CampaignWord(id string) string {
-	if id == "meta" {
+	if id == "meta" || id == "linkedinads" {
 		return "audience"
 	}
 	if id == "outreach" || id == "replyio" || id == "apollo" {
@@ -145,7 +149,7 @@ func known(id string) error {
 			return nil
 		}
 	}
-	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach or meta)", id)
+	return inputErr("unknown sending tool %s (smartlead, instantly, lemlist, replyio, heyreach, apollo, outreach, meta or linkedinads)", id)
 }
 
 var (
@@ -177,6 +181,8 @@ func Campaigns(ctx context.Context, pc *core.ProviderContext, tool, key string) 
 		out, err = apolloCampaigns(ctx, pc, key)
 	case "meta":
 		out, err = metaCampaigns(ctx, pc, key)
+	case "linkedinads":
+		out, err = linkedinCampaigns(ctx, pc, key)
 	default:
 		out, err = lemlistCampaigns(ctx, pc, key)
 	}
@@ -195,7 +201,7 @@ func CheckCampaign(tool, campaign string) error {
 		return err
 	}
 	id := plainID
-	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "heyreach" || tool == "meta" {
+	if tool == "smartlead" || tool == "outreach" || tool == "replyio" || tool == "heyreach" || tool == "meta" || tool == "linkedinads" {
 		id = numericID
 	}
 	if !id.MatchString(campaign) {
@@ -229,8 +235,8 @@ func CheckFrom(tool, from string) error {
 // CheckCustom refuses a template variable the tool can't fill: Outreach fills only its own
 // custom fields, custom1 to custom150.
 func CheckCustom(tool, name string) error {
-	if tool == "meta" {
-		return inputErr("a Meta audience only matches people, so nothing fills %s: remove the variable", name)
+	if tool == "meta" || tool == "linkedinads" {
+		return inputErr("an ad audience only matches people, so nothing fills %s: remove the variable", name)
 	}
 	if tool == "apollo" {
 		return inputErr("Apollo sequences read Apollo's own contact fields, so Dust can't fill %s: remove the variable", name)
@@ -266,6 +272,8 @@ func PushFrom(ctx context.Context, pc *core.ProviderContext, tool, key, campaign
 		err = apolloPush(ctx, pc, key, campaign, from, leads, &res, onProgress)
 	case "meta":
 		err = metaPush(ctx, pc, key, campaign, leads, &res, onProgress)
+	case "linkedinads":
+		err = linkedinPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	default:
 		err = lemlistPush(ctx, pc, key, campaign, leads, &res, onProgress)
 	}
