@@ -217,6 +217,9 @@ func (p *SendPusher) Campaigns(ctx context.Context, tool string) ([]sending.Camp
 		return nil, err
 	}
 	cs, err := sending.Campaigns(ctx, p.providerContext(), tool, key)
+	if tool == "googleads" {
+		p.Settings.forgetGoogleAdsToken(err)
+	}
 	if err != nil {
 		return nil, httpErr(502, "%s", err.Error())
 	}
@@ -493,6 +496,9 @@ func (p *SendPusher) run(state SendState, leads []sending.Lead) {
 				emit()
 			}
 		})
+		if state.Tool == "googleads" {
+			p.Settings.forgetGoogleAdsToken(err)
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		state.Sent, state.Added, state.Already, state.Refused, state.Problems = res.Sent, res.Added, res.Already, res.Refused, res.Problems

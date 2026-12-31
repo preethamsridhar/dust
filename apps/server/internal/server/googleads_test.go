@@ -47,6 +47,26 @@ func TestSendToGoogleAds(t *testing.T) {
 		equal(t, []any{res.status, res.obj()["error"]}, []any{400, "Add a Google service account key in Settings first: Google Ads uploads with it, as a user of the Google Ads account."})
 	})
 
+	t.Run("a token Google turns away is dropped, so the next call signs in again", func(t *testing.T) {
+		g := gsheetsfake.New(t)
+		var calls int
+		flaky := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			if calls == 1 {
+				w.WriteHeader(401)
+				io.WriteString(w, `{"error":{"code":401,"message":"Request had invalid authentication credentials.","status":"UNAUTHENTICATED"}}`)
+				return
+			}
+			dm.ServeHTTP(w, r)
+		})
+		e := newSendEnvWith(t, map[string]string{"GOOGLE_ADS_ACCOUNT_ID": "1234567890", "DUST_GOOGLE_SERVICE_ACCOUNT": g.KeyJSON()}, map[string]http.Handler{"https://datamanager.googleapis.com/": flaky})
+		equal(t, e.call("GET", "/sending/googleads/campaigns", nil).status, 502)
+		start := time.Now()
+		equal(t, e.call("GET", "/sending/googleads/campaigns", nil).status, 200)
+		testutil.Within(t, "signing in again and listing", time.Since(start), testutil.ColdCall)
+		equal(t, g.Tokens, 2)
+	})
+
 	t.Run("lists audiences and adds people with the service account's token", func(t *testing.T) {
 		g := gsheetsfake.New(t)
 		e := newSendEnvWith(t, map[string]string{"GOOGLE_ADS_ACCOUNT_ID": "123-456-7890", "DUST_GOOGLE_SERVICE_ACCOUNT": g.KeyJSON()}, tools)

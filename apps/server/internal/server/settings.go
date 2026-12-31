@@ -43,7 +43,9 @@ type Settings struct {
 	sf        *sfexport.Client
 	sfKey     string
 
-	// The service account's Data Manager token for Google Ads, kept until a minute before it expires.
+	// The service account's Data Manager token for Google Ads, kept until a minute before it expires
+	// or until Google turns it away. Its own lock: signing in shouldn't hold up Sheets.
+	gadsMu    sync.Mutex
 	gadsKey   string
 	gadsToken string
 	gadsUntil time.Time
@@ -496,8 +498,8 @@ func (s *Settings) GoogleAdsToken(ctx context.Context) (string, error) {
 	if raw == "" {
 		return "", errNoGoogleAdsKey
 	}
-	s.sheetsMu.Lock()
-	defer s.sheetsMu.Unlock()
+	s.gadsMu.Lock()
+	defer s.gadsMu.Unlock()
 	if s.gadsKey == raw && s.gadsToken != "" && time.Now().Before(s.gadsUntil) {
 		return s.gadsToken, nil
 	}
@@ -511,4 +513,14 @@ func (s *Settings) GoogleAdsToken(ctx context.Context) (string, error) {
 	}
 	s.gadsKey, s.gadsToken, s.gadsUntil = raw, token, until
 	return token, nil
+}
+
+// forgetGoogleAdsToken drops the kept token after Google turns it away, so the next call signs in again.
+func (s *Settings) forgetGoogleAdsToken(err error) {
+	var pe *core.ProviderError
+	if errors.As(err, &pe) && pe.Status == 401 {
+		s.gadsMu.Lock()
+		s.gadsToken = ""
+		s.gadsMu.Unlock()
+	}
 }
