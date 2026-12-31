@@ -62,7 +62,7 @@ export interface GridActions {
 
 export type GridSort = { columnId: string; dir: "asc" | "desc" } | null;
 
-function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run?: RunStatus; spent: number; sort: GridSort; actions: GridActions }) {
+function HeaderMenu({ column, run, spent, sort, actions, readOnly = false }: { column: Column; run?: RunStatus; spent: number; sort: GridSort; actions: GridActions; readOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -100,14 +100,16 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
       </button>
       {open && (
         <div role="menu" className="absolute top-6 right-0 z-30 w-52 overflow-hidden rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
-          {runnable && !run?.running && item("Run empty rows", Play, () => actions.onRun(column.id, "empty"))}
-          {runnable && !run?.running && item("Retry errors", RotateCw, () => actions.onRun(column.id, "errors"))}
-          {runnable && !run?.running && item("Re-run every row", RotateCw, () => actions.onRun(column.id, "all"))}
-          {runnable && !run?.running && item("Refresh now", RefreshCw, () => actions.onRefreshNow(column.id))}
-          {runnable && run?.running && item("Stop", Square, () => actions.onStop(column.id))}
+          {!readOnly && runnable && !run?.running && item("Run empty rows", Play, () => actions.onRun(column.id, "empty"))}
+          {!readOnly && runnable && !run?.running && item("Retry errors", RotateCw, () => actions.onRun(column.id, "errors"))}
+          {!readOnly && runnable && !run?.running && item("Re-run every row", RotateCw, () => actions.onRun(column.id, "all"))}
+          {!readOnly && runnable && !run?.running && item("Refresh now", RefreshCw, () => actions.onRefreshNow(column.id))}
+          {!readOnly && runnable && run?.running && item("Stop", Square, () => actions.onStop(column.id))}
           {item("Sort A → Z", ArrowDownAZ, () => actions.onSort(column.id, "asc"))}
           {item("Sort Z → A", ArrowUpZA, () => actions.onSort(column.id, "desc"))}
           {sort?.columnId === column.id && item("Clear sort", RotateCw, () => actions.onSort(column.id, null))}
+          {!readOnly && (
+            <>
           <div className="my-1 border-t border-stone-100" />
           {item("Edit column", Pencil, () => actions.onEditColumn(column))}
           {item("Hide column", EyeOff, () => actions.onHideColumn(column))}
@@ -115,6 +117,8 @@ function HeaderMenu({ column, run, spent, sort, actions }: { column: Column; run
           {runnable && column.type !== "lookup" && item("Credit budget…", Coins, () => actions.onBudget(column))}
           {column.type === "ai" && item("Prompt history…", History, () => actions.onPromptHistory(column))}
           {item("Delete column", Trash2, () => actions.onDeleteColumn(column), true)}
+            </>
+          )}
           {runnable && (
             <p className="mt-1 border-t border-stone-100 px-3 pt-1.5 pb-0.5 text-[11px] text-stone-500 tabular-nums" title="Provider credits this column has spent, over all its runs">
               {budgetLine(spent, "budget" in column.config ? column.config.budget : undefined)}
@@ -224,7 +228,10 @@ export function Grid({
   actions,
   sort = null,
   emptyText,
+  readOnly = false,
 }: {
+  /** For a viewer: sorting still works, but nothing that changes the table is offered. */
+  readOnly?: boolean;
   emptyText?: string;
   sort?: GridSort;
   columns: Column[];
@@ -316,14 +323,14 @@ export function Grid({
         return go(row, col + (e.shiftKey ? -1 : 1));
       case "Enter":
       case "F2":
-        if (column && column.type !== "formula") {
+        if (!readOnly && column && column.type !== "formula") {
           e.preventDefault();
           setEditing({ row, col });
         }
         return;
       case "Backspace":
       case "Delete":
-        if (column && column.type !== "formula" && r?.cells[column.id]?.value) {
+        if (!readOnly && column && column.type !== "formula" && r?.cells[column.id]?.value) {
           e.preventDefault();
           actions.onEdit(r.id, column.id, null);
         }
@@ -383,7 +390,7 @@ export function Grid({
                       <Play size={12} />
                     </button>
                   )}
-                  <HeaderMenu column={c} run={run} spent={spent?.[c.id]?.credits ?? 0} sort={sort} actions={actions} />
+                  <HeaderMenu column={c} run={run} spent={spent?.[c.id]?.credits ?? 0} sort={sort} actions={actions} readOnly={readOnly} />
                 </span>
                 {run?.running && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-stone-200">
@@ -394,9 +401,11 @@ export function Grid({
               </div>
             );
           })}
+          {!readOnly && (
           <button onClick={actions.onAddColumn} className="flex h-9 w-[140px] items-center gap-1 border-b border-stone-200 px-3 text-xs font-medium text-stone-500 hover:bg-stone-200/60 hover:text-stone-900">
             <Plus size={14} /> Add column
           </button>
+          )}
         </div>
 
         {/* body */}
@@ -430,7 +439,7 @@ export function Grid({
                       setActive({ row: r, col: ci });
                       actions.onSelectCell(row.id, c.id);
                     }}
-                    onStartEdit={() => setEditing({ row: r, col: ci })}
+                    onStartEdit={() => !readOnly && setEditing({ row: r, col: ci })}
                     onCommit={(v) => commit(r, ci, v)}
                     onCancel={() => setEditing(null)}
                   />
@@ -440,9 +449,11 @@ export function Grid({
           })}
         </div>
         {rows.length === 0 && emptyText && <div className="sticky left-0 px-4 py-6 text-sm text-stone-500">{emptyText}</div>}
+        {!readOnly && (
         <button onClick={actions.onAddRow} className="sticky left-0 flex h-9 items-center gap-1 px-3 text-xs font-medium text-stone-500 hover:text-stone-900">
           <Plus size={14} /> Add row
         </button>
+        )}
       </div>
     </div>
   );

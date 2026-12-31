@@ -25,7 +25,9 @@ import { applyTheme, loadTheme, prefersDarkQuery, resolveTheme, saveTheme, type 
 import { ThemeMenu } from "./components/ThemeMenu.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
-import { api, ApiError, authHeaders, downloadCsv, setToken, type CrmId, type Meta, type Snapshot } from "./lib/api.ts";
+import { api, ApiError, authHeaders, downloadCsv, type CrmId, type Meta, type Snapshot, type TeamUser } from "./lib/api.ts";
+import { canAdmin, canEdit, type Role } from "./lib/team.ts";
+import { AccessGate, TeamDialog } from "./components/TeamDialog.tsx";
 import { subscribeSse } from "./lib/sse.ts";
 import { syncToast } from "./lib/crmsync.ts";
 import type { WarehouseRefresh } from "./lib/refresh.ts";
@@ -59,6 +61,11 @@ interface Toast {
 export function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [needsToken, setNeedsToken] = useState(false);
+  const [me, setMe] = useState<{ user: TeamUser | null; role: Role } | null>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  // With no accounts there is no role, and whoever reaches this Dust can do everything.
+  const role = me?.user ? me.role : undefined;
+  const edit = canEdit(role);
   const [tables, setTables] = useState<Awaited<ReturnType<typeof api.tables>>>([]);
   const [currentId, setCurrentId] = useState<string | null>(tableFromHash);
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -168,6 +175,7 @@ export function App() {
     void loadMeta();
     void loadTables();
     api.signals().then(onSignalsLoaded).catch(() => undefined);
+    api.me().then(setMe).catch(() => undefined);
   }, [loadMeta, loadTables, onSignalsLoaded]);
 
   useEffect(() => {
@@ -484,7 +492,7 @@ export function App() {
     }
   };
 
-  if (needsToken) return <TokenGate onSaved={() => location.reload()} />;
+  if (needsToken) return <AccessGate />;
 
   const panelColumn = panel && snap?.columns.find((c) => c.id === panel.columnId);
   const panelRow = panel && snap?.rows.find((r) => r.id === panel.rowId);
@@ -514,6 +522,9 @@ export function App() {
         signalCount={signalCount}
         collapsed={sidebarCollapsed}
         onToggle={toggleSidebar}
+        canEdit={edit}
+        account={me?.user ? `${me.user.name} · ${me.user.role}` : undefined}
+        onPeople={() => setTeamOpen(true)}
       />
       <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-[0_1px_3px_rgba(28,25,23,0.05)]">
         {snap ? (
@@ -549,11 +560,13 @@ export function App() {
                 </button>
               )}
               <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                {selected.size > 0 && (
+                {edit && selected.size > 0 && (
                   <Button variant="danger" size="sm" onClick={deleteSelected}>
                     <Trash2 size={13} /> Delete {selected.size}
                   </Button>
                 )}
+                {edit && (
+                  <>
                 <Button size="sm" onClick={() => setColumnDialog({})}>
                   <Plus size={13} /> Column
                 </Button>
@@ -565,11 +578,15 @@ export function App() {
                 <Button size="sm" onClick={() => api.runAll(snap.table.id).then(() => toast("Running every enrichment column, left to right.")).catch(handle)} disabled={anyRunning}>
                   {anyRunning ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Run all
                 </Button>
+                  </>
+                )}
                 <MenuButton
                   label="Send"
                   icon={Send}
                   items={[
                     { label: "Export CSV", icon: Download, onSelect: () => void downloadCsv(snap.table.id, snap.table.name).catch(handle) },
+                    ...(edit
+                      ? [
                     { label: "Push to HubSpot", icon: Send, onSelect: () => setCrmOpen("hubspot") },
                     { label: "Push to Salesforce", icon: Send, onSelect: () => setCrmOpen("salesforce") },
                     { label: "Keep in sync with a CRM", icon: RefreshCw, onSelect: () => setSyncOpen(true) },
@@ -579,14 +596,20 @@ export function App() {
                     { label: "Export to Snowflake", icon: Database, onSelect: () => setSfOpen(true) },
                     { label: "Export to Google Sheets", icon: Table2, onSelect: () => setSheetsOpen(true) },
                     { label: "Inbound webhook", icon: Webhook, onSelect: () => setHookOpen(true) },
+                        ]
+                      : []),
                   ]}
                 />
+                {edit && (
+                  <>
                 <Button size="sm" variant="ghost" aria-label="Find duplicates" title="Find and merge duplicate rows" onClick={() => setDedupeOpen(true)} disabled={anyRunning || snap.rows.length < 2}>
                   <Copy size={13} />
                 </Button>
                 <Button size="sm" variant="ghost" aria-label="Delete table" onClick={deleteTable}>
                   <Trash2 size={13} />
                 </Button>
+                  </>
+                )}
                 <span aria-hidden className="mx-0.5 h-5 w-px bg-stone-200" />
                 <ThemeMenu pref={themePref} theme={theme} onChange={changeTheme} />
               </div>
@@ -693,6 +716,7 @@ export function App() {
                 <div className="flex flex-1 items-center justify-center text-sm text-stone-500">This table has no columns.</div>
               ) : (
                 <Grid
+                  readOnly={!edit}
                   columns={shownColumns}
                   allColumns={snap.columns}
                   rows={viewRows}
@@ -1023,9 +1047,17 @@ export function App() {
           }}
         />
       )}
+      {teamOpen && (
+        <TeamDialog
+          me={me?.user ?? null}
+          onClose={() => setTeamOpen(false)}
+          onChanged={() => void api.me().then(setMe).then(loadMeta).catch(handle)}
+        />
+      )}
       {settingsOpen && meta && (
         <SettingsDialog
           meta={meta}
+          readOnly={!canAdmin(role)}
           onClose={() => setSettingsOpen(false)}
           onSaved={() => {
             setSettingsOpen(false);
@@ -1085,35 +1117,5 @@ function EmptyState({ loading, onCreate, onImport }: { loading: boolean; onCreat
         />
       </div>
     </div>
-  );
-}
-
-function TokenGate({ onSaved }: { onSaved: () => void }) {
-  const [value, setValue] = useState("");
-  const [error, setError] = useState("");
-  return (
-    <Dialog title="Access token required" onClose={() => undefined}>
-      <ErrorText>{error}</ErrorText>
-      <p className="mb-3 text-sm text-stone-600">This Dust server is protected. Enter the token set in its DUST_TOKEN variable.</p>
-      <Field label="Token">
-        <input
-          type="password"
-          className={inputClass}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={async (e) => {
-            if (e.key !== "Enter") return;
-            setToken(value.trim());
-            try {
-              await api.tables();
-              onSaved();
-            } catch {
-              setError("That token didn't work.");
-            }
-          }}
-        />
-      </Field>
-      <p className="text-xs text-stone-500">Press Enter to continue. The token is kept in this browser's local storage.</p>
-    </Dialog>
   );
 }

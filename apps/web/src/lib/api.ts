@@ -1,3 +1,4 @@
+import type { Role } from "./team.ts";
 import type { CrmSyncForm, CrmSyncInfo } from "./crmsync.ts";
 import type { DupPreview, MergeResult } from "./dedupe.ts";
 import type { Campaign, LeadField, Mailbox, SendRequest, SendState, SendTool, SendToolId } from "./send.ts";
@@ -149,7 +150,24 @@ export type HookInfo =
       deliveries: HookDeliveryInfo[];
     };
 
+export interface TeamUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: string;
+}
+
 export const api = {
+  authStatus: () => request<{ users: boolean; token: boolean }>("GET", "/auth/status"),
+  login: (email: string, password: string) => request<{ token: string; user: TeamUser }>("POST", "/auth/login", { email, password }),
+  logout: () => request<{ ok: boolean }>("POST", "/auth/logout"),
+  me: () => request<{ user: TeamUser | null; role: Role }>("GET", "/auth/me"),
+  changePassword: (current: string, next: string) => request<{ ok: boolean }>("POST", "/auth/password", { current, next }),
+  users: () => request<TeamUser[]>("GET", "/users"),
+  addUser: (u: { email: string; name: string; role: Role; password: string }) => request<TeamUser>("POST", "/users", u),
+  updateUser: (id: string, patch: { name?: string; role?: Role; password?: string }) => request<TeamUser>("PATCH", `/users/${id}`, patch),
+  removeUser: (id: string) => request<{ deleted: boolean }>("DELETE", `/users/${id}`),
   meta: () => request<Meta>("GET", "/meta"),
   updateSettings: (patch: {
     keys?: Record<string, string | null>;

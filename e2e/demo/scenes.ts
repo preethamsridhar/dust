@@ -1438,6 +1438,48 @@ const crmSync: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask];
+// Team accounts. It must stay the last scene: once the demo server has an account, everyone signs in,
+// and the scenes before it (and the api() helper) expect an open server.
+const team: Scene = {
+  name: "team",
+  async play(page) {
+    await importTable("Q1 VPs");
+    await page.goto("/");
+    await caption(page, "Share one Dust with your team: people, roles and sign-in");
+    await pause(page, 1000);
+    await click(page, page.getByRole("button", { name: "People", exact: true }));
+    const people = page.getByRole("dialog", { name: "People" });
+    const first = people.getByRole("group", { name: "First admin" });
+    await type(page, first.getByLabel("Email"), "ada@acme.example");
+    await type(page, first.getByLabel("Name"), "Ada");
+    await first.getByLabel("Password").fill("correct horse battery");
+    await click(page, first.getByRole("button", { name: "Create admin and turn on sign-in" }));
+    await expect(page.getByRole("button", { name: "Ada · admin" })).toBeVisible();
+
+    await caption(page, "Add people as viewers, editors or admins");
+    const add = people.getByRole("group", { name: "Add a person" });
+    await type(page, add.getByLabel("Email"), "alan@acme.example");
+    await type(page, add.getByLabel("Name"), "Alan");
+    await add.getByLabel("Starting password").fill("a long enough password");
+    await add.getByLabel("Role").selectOption("viewer");
+    await pause(page, 1200);
+    await click(page, add.getByRole("button", { name: "Add person" }));
+    await expect(people.getByLabel("Role for alan@acme.example")).toHaveValue("viewer");
+    await pause(page, 1500);
+    await click(page, people.getByRole("button", { name: "Sign out" }));
+
+    await caption(page, "Everyone signs in; a viewer sees every table and changes nothing");
+    const signin = page.getByRole("dialog", { name: "Sign in to Dust" });
+    await type(page, signin.getByLabel("Email"), "alan@acme.example");
+    await signin.getByLabel("Password").fill("a long enough password");
+    await click(page, signin.getByRole("button", { name: "Sign in" }));
+    await click(page, page.getByRole("button", { name: "Q1 VPs" }));
+    await expect(page.getByText("View only: ask an admin to make you an editor.")).toBeVisible();
+    await moveTo(page, page.getByText("View only: ask an admin to make you an editor."));
+    await pause(page, 3000);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, webhooks, postgres, bigquery, snowflake, cli, mcp, settingsAndTheme, find, send, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, team];
 
 

@@ -424,6 +424,24 @@ clears a cell. Set it to run every hour, day or week, and Dust refreshes on its 
 <p align="center"><img alt="Settings with a Snowflake connection and the ALTER USER statement Dust writes; Send, Export to Snowflake; the stand-in warehouse shows the rows; after a change, dust export-snowflake updates the row in place and removes the deleted one" src="demos/gifs/snowflake.gif" width="860"></p>
 <p align="center"><sub>Recorded against a stand-in warehouse. <a href="demos/videos/snowflake.webm">Full-quality video</a></sub></p>
 
+### 🧑‍🤝‍🧑 Team accounts: viewers, editors and admins
+
+Share one Dust with your team. Open **People** in the left menu and add the first account, an admin; from then on
+everyone signs in with an email and password, and the admin adds people with a role:
+
+| Role | Can |
+| --- | --- |
+| **Viewer** | See every table, sort and search it, and export it as CSV. Nothing that changes data, runs a column or uses Ask Dust is offered, and the server refuses it. |
+| **Editor** | Also edit and run tables, which spends provider credits. |
+| **Admin** | Also change settings and API keys, and add, remove or change the role of people. |
+
+Passwords are hashed with PBKDF2-SHA256 (600,000 rounds) and sessions are stored only as a hash; a session lasts 14
+days, a new password signs that person out everywhere else, and five wrong passwords lock an email out for 15
+minutes. Dust always keeps at least one admin. `DUST_TOKEN` keeps working as an admin for the CLI, scripts and MCP.
+MCP doesn't take personal sign-ins: without `DUST_TOKEN` it still answers only localhost, so set a token when the
+server is shared.
+Without accounts nothing changes: Dust is open on localhost, or behind `DUST_TOKEN`. Single sign-on (OIDC) is next.
+
 ### And also
 
 ![Dust in dark mode with the left menu folded into an icon rail, showing the details of an enriched cell](docs/images/dark-theme.png)
@@ -622,7 +640,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `HOST` | `127.0.0.1` | Interface to listen on. The Docker image uses `0.0.0.0` and Compose publishes it on localhost only. |
 | `PORT` | `8787` | |
 | `DUST_DB` | `data/dust.db` | SQLite file. |
-| `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** |
+| `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** With team accounts it acts as an admin, for the CLI and MCP. |
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
@@ -757,6 +775,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Import from Snowflake: a read-only query becomes a new table
 - [x] Refresh warehouse imports, on demand or hourly, daily or weekly
 - [x] Ask Dust: an in-app agent that works through Dust's tools and asks before anything that deletes, spends or leaves Dust
+- [x] Team accounts: sign-in with viewer, editor and admin roles
+- [ ] Single sign-on (OIDC) for team accounts
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

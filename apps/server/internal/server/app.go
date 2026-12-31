@@ -34,6 +34,8 @@ type AppDeps struct {
 	Scheduler *Scheduler
 	// Token, when set, is required as `Authorization: Bearer <token>` on every /api call.
 	Token string
+	// Now is the clock sessions and sign-in throttling read; time.Now when nil.
+	Now func() time.Time
 	// WebDir is the built web app to serve at /, if present.
 	WebDir string
 	// DisableMCP turns off the MCP server at /mcp (on by default).
@@ -212,13 +214,13 @@ func NewApp(d AppDeps) http.Handler {
 		mux.HandleFunc(method+" /api"+path, a.auth(serve(h)))
 	}
 
-	api("GET /health", func(w http.ResponseWriter, r *http.Request) error {
+	mux.HandleFunc("GET /api/health", serve(func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, 200, map[string]bool{"ok": true})
-	})
+	}))
 	api("GET /meta", func(w http.ResponseWriter, r *http.Request) error {
 		m := a.Settings.Describe()
 		m["recipes"] = core.RecipeList
-		m["auth"] = a.Token != ""
+		m["auth"] = a.Token != "" || a.Store.CountUsers() > 0
 		return WriteJSON(w, 200, m)
 	})
 
@@ -948,6 +950,7 @@ func NewApp(d AppDeps) http.Handler {
 	a.savedColumnRoutes(api)
 	a.audienceRoutes(api)
 	a.proposalRoutes(api)
+	a.userRoutes(mux, api)
 	// Outreach's redirect back after sign-in: no API token (see outreachCallback).
 	mux.HandleFunc("GET /api/oauth/outreach/callback", a.outreachCallback)
 	if !d.DisableMCP {
@@ -1009,17 +1012,6 @@ func jsValueString(v any) string {
 		return core.JSNumber(strconv.FormatFloat(x, 'g', -1, 64))
 	}
 	return jsString(v)
-}
-
-// auth requires the bearer token on /api calls when one is set.
-func (a *app) auth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if a.Token != "" && !SafeEqual(r.Header.Get("Authorization"), "Bearer "+a.Token) {
-			_ = WriteJSON(w, 401, map[string]string{"error": "unauthorized"})
-			return
-		}
-		next(w, r)
-	}
 }
 
 // events streams a table's live events as server-sent events: "ready" first, then batches of

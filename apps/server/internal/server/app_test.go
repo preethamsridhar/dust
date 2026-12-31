@@ -177,7 +177,7 @@ func newAppEnv(t *testing.T, token string, env map[string]string) *appEnv {
 	})
 	e.scheduler = &Scheduler{Store: e.store, Runner: e.runner, Now: e.clock}
 	e.refresher = &WarehouseRefresher{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Now: e.clock}
-	app := NewApp(AppDeps{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Scheduler: e.scheduler, Token: token,
+	app := NewApp(AppDeps{Store: e.store, Settings: e.settings, Runner: e.runner, Bus: e.bus, Scheduler: e.scheduler, Token: token, Now: e.clock,
 		Refresher:      e.refresher,
 		MakeAgentModel: func(string) (AgentModel, error) { return e.agentModel, nil }})
 	e.caller = caller{t, app}

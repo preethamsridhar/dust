@@ -1,5 +1,5 @@
 import type { Table } from "@dust/core";
-import { Bell, Database, Download, FileUp, PanelLeft, Plus, Settings, Sparkles, Table2, UserSearch, Users } from "./icons.tsx";
+import { Bell, CircleUser, Database, Download, FileUp, PanelLeft, Plus, Settings, Sparkles, Table2, UserSearch, Users } from "./icons.tsx";
 import { useRef } from "react";
 import { cx } from "./ui.tsx";
 
@@ -21,7 +21,15 @@ export function Sidebar({
   signalCount,
   collapsed,
   onToggle,
+  canEdit = true,
+  account,
+  onPeople,
 }: {
+  /** False for a viewer: the buttons that make or import tables are hidden. */
+  canEdit?: boolean;
+  /** Who is signed in ("Ada · viewer"), or undefined when this Dust has no accounts. */
+  account?: string;
+  onPeople: () => void;
   onSignals: () => void;
   /** Signals from the last 7 days. */
   signalCount: number;
@@ -81,6 +89,7 @@ export function Sidebar({
         </div>
       )}
 
+      {canEdit ? (
       <div className={cx("flex gap-1.5 pb-3", collapsed ? "flex-col items-center" : "flex-wrap px-3")}>
         <button
           onClick={onCreate}
@@ -185,6 +194,11 @@ export function Sidebar({
           {!collapsed && "New audience"}
         </button>
       </div>
+      ) : (
+        <p className={cx("pb-3 text-xs text-stone-500", collapsed ? "text-center" : "px-4")} title="You can view this Dust but not change it">
+          {collapsed ? "View" : "View only: ask an admin to make you an editor."}
+        </p>
+      )}
 
       <div className={cx("flex-1 overflow-x-hidden overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
         {tables.length === 0 && !collapsed && <p className="px-2 py-4 text-xs text-stone-500">No tables yet. Import a CSV of leads to start.</p>}
@@ -246,6 +260,17 @@ export function Sidebar({
         >
           <Settings size={16} />
           {!collapsed && "Settings & API keys"}
+        </button>
+        <button
+          onClick={onPeople}
+          {...named(account ?? "People")}
+          className={cx(
+            "flex items-center rounded-md text-[13px] whitespace-nowrap text-stone-600 hover:bg-stone-200/60 hover:text-stone-900",
+            collapsed ? "h-8 w-8 justify-center" : "gap-2 px-2 py-1.5",
+          )}
+        >
+          <CircleUser size={16} />
+          {!collapsed && <span className="truncate">{account ?? "People"}</span>}
         </button>
       </div>
     </nav>

@@ -53,6 +53,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 27 | [Keep a table and HubSpot in sync on a schedule](#27-keep-in-sync-with-a-crm) | ✅ Recorded |
 | 28 | [Who is behind a hashed email](#28-person-from-hashed-email) | ✅ Recorded |
 | 29 | [Ask Dust: an agent that works in your tables](#29-ask-dust) | ✅ Recorded |
+| 30 | [Team accounts: viewers, editors and admins](#30-team-accounts) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -326,3 +327,12 @@ After *Approve*, the duplicate row is gone and the table updates in place.
 <img alt="The Ask Dust panel beside a Contacts table; it lists the tables, finds one duplicate email, shows an approval card for Merge duplicate rows, and after Approve the table drops to four rows" src="gifs/ask.gif" width="860">
 
 [Full-quality video](videos/ask.webm)
+
+## 30. Team accounts
+
+*People* in the left menu creates the first account, an admin, which turns sign-in on. The admin adds Alan as a
+viewer, then signs out; Alan signs in and sees the table, but none of the buttons that would change it.
+
+<img alt="The People dialog: Ada creates the first admin account, then adds alan@acme.example as a viewer; after signing out, Alan signs in and sees the Q1 VPs table with View only in the sidebar and no buttons to edit it" src="gifs/team.gif" width="860">
+
+[Full-quality video](videos/team.webm)

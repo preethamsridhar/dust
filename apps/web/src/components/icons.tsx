@@ -5,6 +5,7 @@
  */
 import {
   Add01Icon,
+  UserCircleIcon,
   Bookmark02Icon,
   Alert02Icon,
   AlertCircleIcon,
@@ -140,6 +141,7 @@ export const Type = make(TextFontIcon, "Type");
 export const Upload = make(Upload04Icon, "Upload");
 export const UserSearch = make(UserSearch01Icon, "UserSearch");
 export const Users = make(UserGroupIcon, "Users");
+export const CircleUser = make(UserCircleIcon, "CircleUser");
 export const Megaphone = make(Megaphone01Icon, "Megaphone");
 export const Wand2 = make(MagicWand01Icon, "Wand2");
 export const Webhook = make(WebhookIcon, "Webhook");

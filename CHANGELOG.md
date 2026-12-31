@@ -114,6 +114,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Team accounts**: open *People* in the left menu and add the first account, an admin; from then on everyone signs
+  in with an email and password and has a role. Viewers see every table and can export CSV but change nothing,
+  editors also edit and run tables, and admins also change settings and API keys and manage people. The server
+  enforces the roles on every call (403 with the reason); the app hides what a role can't do and makes Settings
+  read-only for non-admins. Passwords are PBKDF2-SHA256 with 600,000 rounds, sessions are random tokens stored only
+  as a hash and last 14 days, a new password signs that person out elsewhere, five wrong passwords lock an email
+  for 15 minutes, an unknown email costs a hash like a real one, and the last admin can't be removed or demoted.
+  `DUST_TOKEN` still works, as an admin, for the CLI and MCP; without accounts nothing changes. `/api/health` no
+  longer needs a token, so container health checks work behind one.
 - **ZeroBounce email verification**: a new provider for *Verify email*, tried right after the free MX check. Its
   statuses map onto the ones the other verifiers use (valid, invalid, accept_all, disposable, do_not_contact), and an
   address it can't check is free and left for the next verifier. Set `ZEROBOUNCE_API_KEY` or save it in Settings.

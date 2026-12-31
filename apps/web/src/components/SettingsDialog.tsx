@@ -8,7 +8,7 @@ import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 const sourceBadge = (s: string | null) =>
   s === "free" ? <Badge tone="green">free, no key</Badge> : s === "settings" ? <Badge tone="blue">saved here</Badge> : s === "env" ? <Badge tone="blue">from server env</Badge> : <Badge>not set</Badge>;
 
-export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose: () => void; onSaved: () => void }) {
+export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { meta: Meta; onClose: () => void; onSaved: () => void; readOnly?: boolean }) {
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [clear, setClear] = useState<Set<string>>(new Set());
   const [model, setModel] = useState(meta.ai.model);
@@ -135,12 +135,17 @@ export function SettingsDialog({ meta, onClose, onSaved }: { meta: Meta; onClose
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={saving}>
+          <Button variant="primary" onClick={save} disabled={saving || readOnly}>
             Save
           </Button>
         </>
       }
     >
+      {readOnly && (
+        <p role="note" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Only an admin can change settings and API keys. Ask one to add the key you need.
+        </p>
+      )}
       <ErrorText>{error}</ErrorText>
       <p className="mb-4 text-sm text-stone-600">
         Bring your own keys. They stay on this server and are only sent to the provider they belong to. Saved keys are stored in the local database; keys set as environment variables never are.

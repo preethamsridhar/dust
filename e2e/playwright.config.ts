@@ -13,7 +13,10 @@ const anthropicPort = port - 5;
 const googlePort = port - 7;
 const snowflakePort = port + 4;
 const providersPort = port + 2;
+// A second Dust for team accounts: once it has users everyone signs in, which the main one must not need.
+const teamPort = port + 6;
 const db = join(mkdtempSync(join(tmpdir(), "dust-e2e-")), "e2e.db");
+const teamDb = join(mkdtempSync(join(tmpdir(), "dust-e2e-team-")), "team.db");
 
 export default defineConfig({
   testDir: "tests",
@@ -95,6 +98,13 @@ export default defineConfig({
         // Export to Postgres is tested only where a test database is given (CI starts one).
         ...(process.env.DUST_TEST_POSTGRES_URL ? { DUST_POSTGRES_URL: process.env.DUST_TEST_POSTGRES_URL } : {}),
       },
+    },
+    {
+      command: JSON.stringify(dustBin),
+      url: `http://127.0.0.1:${teamPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+      env: { PORT: String(teamPort), HOST: "127.0.0.1", DUST_DB: teamDb, DUST_TOKEN: "team-server-token" },
     },
   ],
 });
