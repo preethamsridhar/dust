@@ -42,6 +42,9 @@ func (c *Client) Query(ctx context.Context, sql string, max int) (pgexport.Query
 	if sql == "" {
 		return pgexport.QueryResult{}, pgexport.BadQuery{Err: errors.New("write a query, such as SELECT NAME, DOMAIN FROM SALES.ACCOUNTS")}
 	}
+	if !isQuery(sql) {
+		return pgexport.QueryResult{}, pgexport.BadQuery{Err: errors.New("that isn't a query: an import only reads, so use a SELECT")}
+	}
 	res, err := c.query(ctx, sql, max)
 	if err != nil {
 		return pgexport.QueryResult{}, c.explainQuery(err)
@@ -149,10 +152,9 @@ func (c *Client) statement(ctx context.Context, sql string) (*queryResult, error
 }
 
 var (
-	digits   = regexp.MustCompile(`^-?\d+$`)
-	epoch    = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
-	epochTZ  = regexp.MustCompile(`^(-?\d+(?:\.\d+)?) (\d+)$`)
-	queryKey = regexp.MustCompile(`(?i)^\(*\s*(select|with)\b`)
+	digits  = regexp.MustCompile(`^-?\d+$`)
+	epoch   = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+	epochTZ = regexp.MustCompile(`^(-?\d+(?:\.\d+)?) (\d+)$`)
 )
 
 // seconds turns "1700000000.123456789" into a time.
@@ -225,12 +227,37 @@ func (c *Client) explainQuery(err error) error {
 			switch {
 			case manyStatements(check.sql):
 				return pgexport.BadQuery{Err: errors.New("an import runs one statement: remove everything after the first ;")}
-			case !queryKey.MatchString(check.sql):
-				return pgexport.BadQuery{Err: errors.New("that isn't a query: an import only reads, so use a SELECT")}
 			}
 			return pgexport.BadQuery{Err: fmt.Errorf("Snowflake: %s", e.msg)}
 		}
 		err = check.err
 	}
 	return c.explain(err)
+}
+
+var queryStart = regexp.MustCompile(`(?i)^(select|with)\b`)
+
+// isQuery is whether sql starts, after comments and opening parentheses, with SELECT or WITH: a
+// check before anything is sent (Snowflake then compiles it as a subquery to be sure).
+func isQuery(sql string) bool {
+	s := sql
+	for {
+		s = strings.TrimLeft(s, " \t\r\n(")
+		switch {
+		case strings.HasPrefix(s, "--") || strings.HasPrefix(s, "//"):
+			_, rest, ok := strings.Cut(s, "\n")
+			if !ok {
+				return false
+			}
+			s = rest
+		case strings.HasPrefix(s, "/*"):
+			_, rest, ok := strings.Cut(s[2:], "*/")
+			if !ok {
+				return false
+			}
+			s = rest
+		default:
+			return queryStart.MatchString(s)
+		}
+	}
 }

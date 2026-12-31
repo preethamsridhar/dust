@@ -86,10 +86,29 @@ func TestQuery(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.Mu.Lock()
-		defer f.Mu.Unlock()
 		for _, q := range f.Statements {
 			if !strings.HasPrefix(q, "EXPLAIN ") && q != accounts {
 				t.Fatal("ran a statement it should have refused:", q)
+			}
+		}
+		// Something that isn't a query isn't even sent to be compiled; a query after a comment is fine.
+		f.Statements = nil
+		f.Mu.Unlock()
+		for _, q := range []string{"DELETE FROM SALES.ACCOUNTS", "/* note */ CALL CLEANUP()", "-- x\nTRUNCATE TABLE SALES.ACCOUNTS"} {
+			if _, err := c.Query(context.Background(), q, 50_000); err == nil || !strings.Contains(err.Error(), "an import only reads") {
+				t.Fatal(q, err)
+			}
+		}
+		f.Mu.Lock()
+		sent := len(f.Statements)
+		f.Mu.Unlock()
+		if sent != 0 {
+			t.Fatal("sent a statement that isn't a query:", sent)
+		}
+		// The stand-in knows only accounts as written, so these fail to compile, but as queries.
+		for _, q := range []string{"-- the big ones\n" + accounts, "/* a */ (" + accounts + ")"} {
+			if _, err := c.Query(context.Background(), q, 50_000); err != nil && strings.Contains(err.Error(), "an import only reads") {
+				t.Fatal(q, err)
 			}
 		}
 	})
