@@ -75,9 +75,49 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
+// A stand-in OpenID provider for single sign-on, under /idp: it signs Grace Hopper in at once, and its token
+// endpoint checks the client secret and the PKCE verifier like a real one.
+const idpCodes = new Map<string, { nonce: string; challenge: string; redirect: string }>();
+function idp(req: IncomingMessage, res: ServerResponse, body: string, url: URL): boolean {
+  if (!url.pathname.startsWith("/idp/")) return false;
+  const issuer = `http://${req.headers.host}/idp`;
+  const q = url.searchParams;
+  switch (url.pathname) {
+    case "/idp/.well-known/openid-configuration":
+      json(res, 200, { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks` });
+      return true;
+    case "/idp/authorize": {
+      const code = `code-${idpCodes.size + 1}`;
+      idpCodes.set(code, { nonce: q.get("nonce") ?? "", challenge: q.get("code_challenge") ?? "", redirect: q.get("redirect_uri") ?? "" });
+      const back = new URL(q.get("redirect_uri") ?? "");
+      back.searchParams.set("code", code);
+      back.searchParams.set("state", q.get("state") ?? "");
+      res.writeHead(302, { location: back.toString() });
+      res.end();
+      return true;
+    }
+    case "/idp/token": {
+      const form = new URLSearchParams(body);
+      const c = idpCodes.get(form.get("code") ?? "");
+      idpCodes.delete(form.get("code") ?? "");
+      const basic = Buffer.from((req.headers.authorization ?? "").replace(/^Basic /, ""), "base64").toString();
+      const challenge = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
+      if (basic !== "dust-e2e:e2e-secret") return json(res, 401, { error: "invalid_client" }), true;
+      if (!c || c.challenge !== challenge || c.redirect !== form.get("redirect_uri")) return json(res, 400, { error: "invalid_grant" }), true;
+      const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+      const now = Math.floor(Date.now() / 1000);
+      const claims = { iss: issuer, aud: "dust-e2e", sub: "idp-grace", email: "grace@acme.example", email_verified: true, name: "Grace Hopper", nonce: c.nonce, iat: now, exp: now + 300 };
+      json(res, 200, { access_token: "at", token_type: "Bearer", id_token: `${b64({ alg: "RS256" })}.${b64(claims)}.c2ln` });
+      return true;
+    }
+  }
+  return false;
+}
+
 function route(req: IncomingMessage, res: ServerResponse, body: string) {
   const url = new URL(req.url ?? "/", "http://stand-in");
   const q = url.searchParams;
+  if (idp(req, res, body, url)) return;
   const first = (q.get("first_name") ?? "").toLowerCase();
   const domain = (q.get("domain") ?? "").toLowerCase();
   // Outreach: updating a prospect's custom fields.

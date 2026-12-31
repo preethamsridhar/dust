@@ -104,7 +104,19 @@ export default defineConfig({
       url: `http://127.0.0.1:${teamPort}/api/health`,
       reuseExistingServer: false,
       timeout: 20_000,
-      env: { PORT: String(teamPort), HOST: "127.0.0.1", DUST_DB: teamDb, DUST_TOKEN: "team-server-token" },
+      env: {
+        PORT: String(teamPort),
+        HOST: "127.0.0.1",
+        DUST_DB: teamDb,
+        DUST_TOKEN: "team-server-token",
+        // Single sign-on through the stand-in provider in fakes/fakeProviders.ts.
+        DUST_OIDC_ISSUER: `http://127.0.0.1:${providersPort}/idp`,
+        DUST_OIDC_CLIENT_ID: "dust-e2e",
+        DUST_OIDC_CLIENT_SECRET: "e2e-secret",
+        DUST_OIDC_NAME: "Acme SSO",
+        DUST_OIDC_ALLOWED_DOMAINS: "acme.example",
+        DUST_OIDC_DEFAULT_ROLE: "editor",
+      },
     },
   ],
 });

@@ -1477,6 +1477,14 @@ const team: Scene = {
     await expect(page.getByText("View only: ask an admin to make you an editor.")).toBeVisible();
     await moveTo(page, page.getByText("View only: ask an admin to make you an editor."));
     await pause(page, 3000);
+
+    await caption(page, "Or sign in with your company's single sign-on (OpenID Connect)");
+    await click(page, page.getByRole("button", { name: "Alan · viewer" }));
+    await click(page, page.getByRole("dialog", { name: "People" }).getByRole("button", { name: "Sign out" }));
+    await click(page, page.getByRole("link", { name: "Sign in with Acme SSO" }));
+    await expect(page.getByRole("button", { name: "Grace Hopper · editor" })).toBeVisible();
+    await moveTo(page, page.getByRole("button", { name: "Grace Hopper · editor" }));
+    await pause(page, 2500);
   },
 };
 

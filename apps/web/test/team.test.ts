@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fastest } from "../../../packages/core/test/timing.ts";
-import { canAdmin, canEdit, newUserProblem, ROLES, roleNote } from "../src/lib/team.ts";
+import { canAdmin, canEdit, newUserProblem, ROLES, roleNote, ssoReturn } from "../src/lib/team.ts";
 
 describe("team roles", () => {
   it("viewers only read; editors and admins edit; only admins manage", async () => {
@@ -30,5 +30,18 @@ describe("adding a person", () => {
     ]);
     expect(ms).toBeLessThan(2);
     expect(value).toEqual(["", "That isn't an email address.", "", "A password needs at least 10 characters."]);
+  });
+});
+
+describe("coming back from single sign-on", () => {
+  it("reads the one-time code or the problem from the URL fragment, and ignores everything else", async () => {
+    const { value, ms } = await fastest(() => [
+      ssoReturn("#sso=abc_123"),
+      ssoReturn("#sso-error=Single%20sign-on%20failed%3A%20User%20cancelled"),
+      ssoReturn("#/t/tbl_1"),
+      ssoReturn(""),
+    ]);
+    expect(ms).toBeLessThan(2);
+    expect(value).toEqual([{ code: "abc_123" }, { error: "Single sign-on failed: User cancelled" }, null, null]);
   });
 });

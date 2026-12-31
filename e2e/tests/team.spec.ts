@@ -84,3 +84,25 @@ test("team accounts: the first admin turns on sign-in, adds a viewer, and the vi
   await people.getByRole("button", { name: "Sign out" }).click();
   await expect(viewer.getByRole("dialog", { name: "Sign in to Dust" })).toBeVisible();
 });
+
+// Runs after the test above has turned accounts on (one worker, in file order).
+test("single sign-on: someone at an allowed domain signs in through the provider and gets the default role", async ({ browser }) => {
+  const page = await browser.newPage({ baseURL: TEAM });
+  await page.goto("/");
+  const signin = page.getByRole("dialog", { name: "Sign in to Dust" });
+  await expect(signin.getByText("or with your email and password")).toBeVisible();
+  const started = Date.now();
+  await signin.getByRole("link", { name: "Sign in with Acme SSO" }).click();
+  // Back from the provider: signed in, and the one-time code is gone from the address bar.
+  await expect(page.getByRole("button", { name: "Grace Hopper · editor" })).toBeVisible();
+  expect(Date.now() - started, "click -> provider -> signed in").toBeLessThan(2000);
+  expect(page.url()).not.toContain("sso");
+  await expect(page.getByRole("button", { name: "New table", exact: true })).toBeVisible();
+
+  // An admin sees Grace in People, with her role, and could change it.
+  const admin = await browser.newPage({ baseURL: TEAM });
+  await admin.goto("/");
+  await signIn(admin, "ada@acme.example", "correct horse battery");
+  await admin.getByRole("button", { name: "Ada · admin" }).click();
+  await expect(admin.getByRole("dialog", { name: "People" }).getByLabel("Role for grace@acme.example")).toHaveValue("editor");
+});

@@ -256,8 +256,14 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 
 	// What the app needs before anyone signs in: whether to show the sign-in screen or the token one.
 	public("GET /auth/status", func(w http.ResponseWriter, r *http.Request) error {
-		return WriteJSON(w, 200, map[string]bool{"users": a.Store.CountUsers() > 0, "token": a.Token != ""})
+		out := map[string]any{"users": a.Store.CountUsers() > 0, "token": a.Token != ""}
+		if c := a.oidcSettings(); c != nil {
+			out["oidc"] = map[string]string{"name": c.name}
+		}
+		return WriteJSON(w, 200, out)
 	})
+
+	a.oidcRoutes(mux)
 
 	var tries throttle
 	public("POST /auth/login", func(w http.ResponseWriter, r *http.Request) error {
@@ -283,13 +289,8 @@ func (a *app) userRoutes(mux *http.ServeMux, api func(string, Handler)) {
 			return &HTTPError{401, "Wrong email or password."}
 		}
 		tries.clear(email)
-		raw := make([]byte, 32)
-		if _, err := rand.Read(raw); err != nil {
-			return err
-		}
-		token := sessionPrefix + base64.RawURLEncoding.EncodeToString(raw)
-		_ = a.Store.PurgeSessions(now.UnixMilli())
-		if err := a.Store.CreateSession(hashToken(token), u.ID, now.Add(sessionTTL).UnixMilli()); err != nil {
+		token, err := a.startSession(u, now)
+		if err != nil {
 			return err
 		}
 		return WriteJSON(w, 200, map[string]any{"token": token, "user": viewOf(*u)})

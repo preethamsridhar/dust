@@ -114,6 +114,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Single sign-on (OpenID Connect)** for team accounts: set `DUST_OIDC_ISSUER`, `DUST_OIDC_CLIENT_ID` and
+  `DUST_OIDC_CLIENT_SECRET` and the sign-in screen offers *Sign in with ...* (Okta, Entra ID, Google Workspace, Auth0,
+  Keycloak, ...). Code flow with PKCE (S256), state and nonce; the ID token's issuer, audience (only this app),
+  authorized party, expiry and nonce are checked, and the issuer must be https. A first sign-in links to the account
+  with the same verified email, later ones go by the provider's subject; people at `DUST_OIDC_ALLOWED_DOMAINS` get an
+  account with `DUST_OIDC_DEFAULT_ROLE`, anyone else is turned away. The callback hands the browser a one-time code
+  (60 seconds) that the app trades for the session, so a session never appears in a URL.
 - **Team accounts**: open *People* in the left menu and add the first account, an admin; from then on everyone signs
   in with an email and password and has a role. Viewers see every table and can export CSV but change nothing,
   editors also edit and run tables, and admins also change settings and API keys and manage people. The server

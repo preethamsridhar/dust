@@ -91,6 +91,9 @@ func (s *Store) DeleteUser(id string) error {
 		if _, err := tx.exec("DELETE FROM sessions WHERE user_id = ?", id); err != nil {
 			return err
 		}
+		if _, err := tx.exec("DELETE FROM user_identities WHERE user_id = ?", id); err != nil {
+			return err
+		}
 		_, err := tx.exec("DELETE FROM users WHERE id = ?", id)
 		return err
 	})
@@ -122,5 +125,16 @@ func (s *Store) DeleteUserSessions(userID, keep string) error {
 // PurgeSessions deletes sessions that ended before now (ms).
 func (s *Store) PurgeSessions(now int64) error {
 	_, err := s.exec("DELETE FROM sessions WHERE expires_at <= ?", now)
+	return err
+}
+
+// IdentityUser returns the user a single sign-on identity (issuer and subject) is linked to, or nil.
+func (s *Store) IdentityUser(issuer, subject string) (*User, error) {
+	return scanUser(s.q.QueryRowContext(bg, "SELECT u.id, u.email, u.name, u.role, u.password, u.created_at FROM user_identities i JOIN users u ON u.id = i.user_id WHERE i.issuer = ? AND i.subject = ?", issuer, subject))
+}
+
+// LinkIdentity links a single sign-on identity to a user.
+func (s *Store) LinkIdentity(issuer, subject, userID string) error {
+	_, err := s.exec("INSERT OR REPLACE INTO user_identities (issuer, subject, user_id) VALUES (?, ?, ?)", issuer, subject, userID)
 	return err
 }

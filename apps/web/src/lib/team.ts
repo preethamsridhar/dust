@@ -27,3 +27,15 @@ export function newUserProblem(f: { email: string; password: string }): string {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return "That isn't an email address.";
   return passwordProblem(f.password);
 }
+
+/** What single sign-on sent the browser back with, in the URL fragment: a one-time code to trade
+ * for a session, or a problem to show; null when the fragment is anything else (a table's route). */
+export function ssoReturn(hash: string): { code: string } | { error: string } | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const code = params.get("sso");
+  if (code) return { code };
+  const error = params.get("sso-error");
+  return error ? { error } : null;
+}
+
+export const SSO_ERROR_KEY = "dust.ssoError";

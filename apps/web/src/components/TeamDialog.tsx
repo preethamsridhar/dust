@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, setToken, type TeamUser } from "../lib/api.ts";
-import { canAdmin, newUserProblem, passwordProblem, ROLES, roleNote, type Role } from "../lib/team.ts";
+import { canAdmin, newUserProblem, passwordProblem, ROLES, roleNote, SSO_ERROR_KEY, type Role } from "../lib/team.ts";
 import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 
 /** People and your own account. With no accounts yet, it creates the first admin, which turns
@@ -178,13 +178,22 @@ export function TeamDialog({ me, onClose, onChanged }: { me: TeamUser | null; on
 /** The sign-in screen, or the server-token prompt when this Dust has no accounts. */
 export function AccessGate() {
   const [mode, setMode] = useState<"signin" | "token" | null>(null);
+  const [sso, setSso] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [secret, setSecret] = useState("");
-  const [error, setError] = useState("");
+  // A problem single sign-on came back with (see main.tsx).
+  const [error, setError] = useState(() => {
+    const e = sessionStorage.getItem(SSO_ERROR_KEY) ?? "";
+    sessionStorage.removeItem(SSO_ERROR_KEY);
+    return e;
+  });
   useEffect(() => {
     api
       .authStatus()
-      .then((s) => setMode(s.users ? "signin" : "token"))
+      .then((s) => {
+        setMode(s.users ? "signin" : "token");
+        setSso(s.users && s.oidc ? s.oidc.name : null);
+      })
       .catch(() => setMode("token"));
   }, []);
 
@@ -214,6 +223,14 @@ export function AccessGate() {
           void submit();
         }}
       >
+        {sso && (
+          <>
+            <a href="/api/auth/oidc/start" className="mb-3 flex h-8 w-full items-center justify-center rounded-md bg-stone-900 text-[13px] font-medium text-white hover:bg-stone-700">
+              Sign in with {sso}
+            </a>
+            <p className="mb-3 text-center text-xs text-stone-500">or with your email and password</p>
+          </>
+        )}
         <ErrorText>{error}</ErrorText>
         {mode === "signin" ? (
           <Field label="Email">
@@ -225,7 +242,7 @@ export function AccessGate() {
         <Field label={mode === "signin" ? "Password" : "Token"}>
           <input type="password" autoComplete={mode === "signin" ? "current-password" : "off"} className={inputClass} value={secret} onChange={(e) => setSecret(e.target.value)} />
         </Field>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant={sso ? "secondary" : "primary"}>
           {mode === "signin" ? "Sign in" : "Continue"}
         </Button>
         <p className="mt-2 text-xs text-stone-500">

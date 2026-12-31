@@ -159,7 +159,8 @@ export interface TeamUser {
 }
 
 export const api = {
-  authStatus: () => request<{ users: boolean; token: boolean }>("GET", "/auth/status"),
+  authStatus: () => request<{ users: boolean; token: boolean; oidc?: { name: string } }>("GET", "/auth/status"),
+  ssoExchange: (code: string) => request<{ token: string }>("POST", "/auth/oidc/exchange", { code }),
   login: (email: string, password: string) => request<{ token: string; user: TeamUser }>("POST", "/auth/login", { email, password }),
   logout: () => request<{ ok: boolean }>("POST", "/auth/logout"),
   me: () => request<{ user: TeamUser | null; role: Role }>("GET", "/auth/me"),

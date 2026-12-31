@@ -26,7 +26,7 @@ import { ThemeMenu } from "./components/ThemeMenu.tsx";
 import { ViewBar } from "./components/ViewBar.tsx";
 import { Button, Dialog, ErrorText, Field, inputClass, MenuButton } from "./components/ui.tsx";
 import { api, ApiError, authHeaders, downloadCsv, type CrmId, type Meta, type Snapshot, type TeamUser } from "./lib/api.ts";
-import { canAdmin, canEdit, type Role } from "./lib/team.ts";
+import { canAdmin, canEdit, SSO_ERROR_KEY, type Role } from "./lib/team.ts";
 import { AccessGate, TeamDialog } from "./components/TeamDialog.tsx";
 import { subscribeSse } from "./lib/sse.ts";
 import { syncToast } from "./lib/crmsync.ts";
@@ -168,7 +168,20 @@ export function App() {
     [toast],
   );
 
-  const loadMeta = useCallback(() => api.meta().then(setMeta).catch(handle), [handle]);
+  const loadMeta = useCallback(
+    () =>
+      api
+        .meta()
+        .then((m) => {
+          setMeta(m);
+          // Single sign-on came back with a problem while no sign-in was needed: say so here.
+          const ssoError = sessionStorage.getItem(SSO_ERROR_KEY);
+          sessionStorage.removeItem(SSO_ERROR_KEY);
+          if (ssoError) toast(ssoError, "error");
+        })
+        .catch(handle),
+    [handle, toast],
+  );
   const loadTables = useCallback(() => api.tables().then(setTables).catch(handle), [handle]);
 
   useEffect(() => {

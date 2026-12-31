@@ -440,7 +440,16 @@ days, a new password signs that person out everywhere else, and five wrong passw
 minutes. Dust always keeps at least one admin. `DUST_TOKEN` keeps working as an admin for the CLI, scripts and MCP.
 MCP doesn't take personal sign-ins: without `DUST_TOKEN` it still answers only localhost, so set a token when the
 server is shared.
-Without accounts nothing changes: Dust is open on localhost, or behind `DUST_TOKEN`. Single sign-on (OIDC) is next.
+Without accounts nothing changes: Dust is open on localhost, or behind `DUST_TOKEN`.
+
+**Single sign-on** works with any OpenID Connect provider (Okta, Microsoft Entra ID, Google Workspace, Auth0,
+Keycloak, ...). Register Dust as a web app with the redirect URI `<your Dust URL>/api/auth/oidc/callback` (set
+`DUST_PUBLIC_URL` behind a proxy), then set `DUST_OIDC_ISSUER`, `DUST_OIDC_CLIENT_ID` and `DUST_OIDC_CLIENT_SECRET`;
+the sign-in screen gets a *Sign in with ...* button (`DUST_OIDC_NAME` names it). The first sign-in links to the
+account with the same verified email, and later ones go by the provider's own id. Someone with no account is turned
+away, unless their email's domain is in `DUST_OIDC_ALLOWED_DOMAINS`, when they get `DUST_OIDC_DEFAULT_ROLE` (viewer
+unless set): to keep someone out for good, remove them at the provider too. Dust uses the code flow with PKCE, checks
+the ID token's issuer, audience, expiry and nonce, needs an https issuer, and never puts the session in a URL.
 
 ### And also
 
@@ -641,6 +650,10 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `PORT` | `8787` | |
 | `DUST_DB` | `data/dust.db` | SQLite file. |
 | `DUST_TOKEN` | *unset* | When set, every API call needs `Authorization: Bearer <token>`, and the UI asks for it once. **Set it whenever anyone but you can reach Dust.** With team accounts it acts as an admin, for the CLI and MCP. |
+| `DUST_OIDC_ISSUER`, `DUST_OIDC_CLIENT_ID`, `DUST_OIDC_CLIENT_SECRET` | *unset* | Single sign-on for team accounts through an OpenID Connect provider (https issuer). See Team accounts. |
+| `DUST_OIDC_NAME` | `single sign-on` | The provider's name on the sign-in button. |
+| `DUST_OIDC_ALLOWED_DOMAINS` | *unset* | Comma-separated email domains whose people may sign in without an account; one is made for them. |
+| `DUST_OIDC_DEFAULT_ROLE` | `viewer` | The role those people get: viewer, editor or admin. |
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names `/mcp` answers without a token, besides localhost. |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
@@ -776,7 +789,8 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] Refresh warehouse imports, on demand or hourly, daily or weekly
 - [x] Ask Dust: an in-app agent that works through Dust's tools and asks before anything that deletes, spends or leaves Dust
 - [x] Team accounts: sign-in with viewer, editor and admin roles
-- [ ] Single sign-on (OIDC) for team accounts
+- [x] Single sign-on (OIDC) for team accounts
+- [ ] SCIM provisioning for team accounts
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 
