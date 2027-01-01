@@ -186,6 +186,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- [Moving from Clay to Dust](docs/migrate-from-clay.md): exporting every Clay table, importing it, rebuilding each
+  kind of Clay column in Dust (a table from Clay feature to Dust feature), a week side by side, switching over, and
+  a checklist.
 - [Deploy Dust for your team](docs/deploy.md): a step-by-step guide to running Dust on a small server with HTTPS on
   your own domain (`docker-compose.server.yml` adds Caddy, which gets the certificate), the first admin, nightly
   backups, updates, troubleshooting, and what it costs each month.

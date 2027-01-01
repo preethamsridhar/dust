@@ -685,6 +685,9 @@ Open **<http://localhost:8787>**. Your data lives in the `dust-data` volume.
 with HTTPS on your own domain, the first admin, nightly backups and what it costs (about $7 to $15 a month for
 the server and domain).
 
+**Coming from Clay?** [Moving from Clay to Dust](docs/migrate-from-clay.md) covers exporting your tables, importing
+them, rebuilding each kind of column, and switching over safely.
+
 ### From source
 
 Needs Go 1.26+ (the server), Node 24+ and pnpm (`corepack enable`; the web app).

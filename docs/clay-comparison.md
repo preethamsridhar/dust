@@ -7,6 +7,8 @@ on **30 December 2026**.
 
 **Legend:** ✅ Dust has it · 🟡 partly · ❌ not yet · ⛔ out of scope on purpose
 
+Switching? [Moving from Clay to Dust](migrate-from-clay.md) is the step-by-step guide.
+
 ## Data and enrichment
 
 | Clay product | What it does | Clay plans | Dust |
