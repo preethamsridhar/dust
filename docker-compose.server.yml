@@ -1,0 +1,29 @@
+# Dust on a server, with HTTPS. Use it together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d
+# Needs DUST_DOMAIN and DUST_TOKEN in .env. See docs/deploy.md.
+services:
+  dust:
+    environment:
+      # The CLI inside the container (docker compose exec dust /app/dust ...) reaches Dust here.
+      DUST_URL: http://127.0.0.1:8787
+      # A server without a token would answer no one but itself; the token also signs in the first admin.
+      DUST_TOKEN: ${DUST_TOKEN:?set DUST_TOKEN in .env: a long random secret, such as the output of openssl rand -hex 32}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DUST_DOMAIN: ${DUST_DOMAIN:?set DUST_DOMAIN in .env, such as dust.example.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - dust
+
+volumes:
+  caddy-data:
+  caddy-config:

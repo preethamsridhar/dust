@@ -186,6 +186,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- [Deploy Dust for your team](docs/deploy.md): a step-by-step guide to running Dust on a small server with HTTPS on
+  your own domain (`docker-compose.server.yml` adds Caddy, which gets the certificate), the first admin, nightly
+  backups, updates, troubleshooting, and what it costs each month.
 - Backups while Dust runs: *Download a backup* in Settings, or `dust backup [file.db] [--dir D]`, saves a consistent,
   self-contained copy of the whole database (SQLite's `VACUUM INTO`, `GET /api/backup`), admins only. The CLI never
   overwrites a file.

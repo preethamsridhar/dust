@@ -1,0 +1,6 @@
+# Caddy puts Dust on your domain with HTTPS: it gets and renews the certificate by itself.
+# DUST_DOMAIN comes from .env (dust.example.com).
+{$DUST_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy dust:8787
+}

@@ -681,6 +681,10 @@ docker compose up -d
 
 Open **<http://localhost:8787>**. Your data lives in the `dust-data` volume.
 
+**Putting it on a server for your team?** [Deploy Dust for your team](docs/deploy.md) walks through it step by step,
+with HTTPS on your own domain, the first admin, nightly backups and what it costs (about $7 to $15 a month for
+the server and domain).
+
 ### From source
 
 Needs Go 1.26+ (the server), Node 24+ and pnpm (`corepack enable`; the web app).
@@ -855,6 +859,7 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_SCIM_DEFAULT_ROLE` | `viewer` | The role of people SCIM creates without a role. |
 | `DUST_MCP` | `on` | `off` turns off the MCP server at `/mcp`. |
 | `DUST_ALLOWED_HOSTS` | *unset* | Comma-separated host names Dust answers with no sign-in (the app and `/mcp`), besides localhost. |
+| `DUST_DOMAIN` | *unset* | Only with `docker-compose.server.yml`: the domain Caddy serves Dust at, with HTTPS. See [the deploy guide](docs/deploy.md). |
 | `DUST_AI_MODEL` | `claude-opus-5-5` | Default model for AI columns (overridable per column). |
 | `HUNTER_API_KEY` · `APOLLO_API_KEY` · `PROSPEO_API_KEY` · `FINDYMAIL_API_KEY` · `LEADMAGIC_API_KEY` · `ENROW_API_KEY` · `DROPCONTACT_API_KEY` · `LUSHA_API_KEY` · `ROCKETREACH_API_KEY` · `DATAGMA_API_KEY` · `PDL_API_KEY` · `BUILTWITH_API_KEY` · `ZEROBOUNCE_API_KEY` · `NEVERBOUNCE_API_KEY` · `BOUNCER_API_KEY` · `KICKBOX_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `OCEAN_API_KEY` · `G2_API_TOKEN` · `ANTHROPIC_API_KEY` | *unset* | Provider keys. Keys saved on the Settings page take precedence. |
 | `DUST_POSTGRES_URL` | *unset* | Postgres connection URL for **Export to Postgres** (`postgres://user:password@host:5432/db`). One saved in Settings takes precedence. |
