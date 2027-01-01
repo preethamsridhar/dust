@@ -500,7 +500,7 @@ type QueryResult struct {
 	Rows    [][]*string
 }
 
-var reExplain = regexp.MustCompile(`(?s)^EXPLAIN SELECT \* FROM \((.*)\)$`)
+var reExplain = regexp.MustCompile(`(?s)^EXPLAIN SELECT \* FROM \(\n(.*)\n\)$`)
 
 // query answers EXPLAIN SELECT * FROM (q), which compiles only when q is a query, and a query in
 // Results, its first partition with the metadata of all of them.

@@ -29,7 +29,7 @@ func (c *Client) Query(ctx context.Context, sql string, max int) (pgexport.Query
 	if manyStatements(sql) {
 		return pgexport.QueryResult{}, pgexport.BadQuery{Err: errors.New("an import runs one statement: remove everything after the first ;")}
 	}
-	if _, err := c.run(ctx, "EXPLAIN SELECT * FROM ("+sql+") AS dust_q", nil); err != nil {
+	if _, err := c.run(ctx, "EXPLAIN SELECT * FROM (\n"+sql+"\n) AS dust_q", nil); err != nil {
 		var e *apiErr
 		if errors.As(err, &e) && e.status == 200 {
 			// The statement ran and failed: the query is what to fix.

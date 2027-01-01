@@ -187,7 +187,7 @@ var (
 	reCatalog = regexp.MustCompile("^SELECT column_name FROM (" + ident + ")\\.information_schema")
 	reIdent   = regexp.MustCompile(ident)
 	reChunk   = regexp.MustCompile(`^/api/2.0/sql/statements/([^/]+)/result/chunks/(\d+)$`)
-	reExplain = regexp.MustCompile(`^EXPLAIN SELECT \* FROM \((?s:(.*))\) AS dust_q$`)
+	reExplain = regexp.MustCompile(`^EXPLAIN SELECT \* FROM \(\n(?s:(.*))\n\) AS dust_q$`)
 )
 
 func unquote(s string) string {

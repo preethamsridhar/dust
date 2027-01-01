@@ -32,7 +32,7 @@ func TestQuery(t *testing.T) {
 		t.Fatalf("%v %q", res.Columns, res.Rows)
 	}
 	// It was compiled first, as a subquery, which only a query can be and which runs nothing.
-	if f.Statements[0] != "EXPLAIN SELECT * FROM ("+q+") AS dust_q" || f.Statements[1] != q {
+	if f.Statements[0] != "EXPLAIN SELECT * FROM (\n"+q+"\n) AS dust_q" || f.Statements[1] != q {
 		t.Fatalf("%q", f.Statements)
 	}
 

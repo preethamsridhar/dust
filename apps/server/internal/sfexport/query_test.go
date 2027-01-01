@@ -40,11 +40,12 @@ func TestQuery(t *testing.T) {
 		if fmt.Sprintf("%q", res.Rows[0]) != `["Acme 0" "0" "true" "2001-02-01" "2023-11-14T22:13:20Z" "2023-11-15T03:43:20+05:30"]` || fmt.Sprintf("%q", res.Rows[1]) != `["Globex" "" "false" "" "" ""]` {
 			t.Fatalf("%q %q", res.Rows[0], res.Rows[1])
 		}
-		// Checked first by compiling it as a subquery (which runs nothing), then run as it is.
+		// Checked first by compiling it as a subquery (which runs nothing), then run as it is. The query is on
+		// lines of its own, so one ending in a -- comment doesn't swallow the closing bracket.
 		f.Mu.Lock()
 		got := f.Statements
 		f.Mu.Unlock()
-		if len(got) < 2 || got[len(got)-2] != "EXPLAIN SELECT * FROM ("+accounts+")" || got[len(got)-1] != accounts {
+		if len(got) < 2 || got[len(got)-2] != "EXPLAIN SELECT * FROM (\n"+accounts+"\n)" || got[len(got)-1] != accounts {
 			t.Fatal(got)
 		}
 	})

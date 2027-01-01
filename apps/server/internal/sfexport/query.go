@@ -61,7 +61,7 @@ type checkFailed struct {
 func (e checkFailed) Error() string { return e.err.Error() }
 
 func (c *Client) query(ctx context.Context, sql string, max int) (pgexport.QueryResult, error) {
-	if _, err := c.statement(ctx, "EXPLAIN SELECT * FROM ("+sql+")"); err != nil {
+	if _, err := c.statement(ctx, "EXPLAIN SELECT * FROM (\n"+sql+"\n)"); err != nil {
 		return pgexport.QueryResult{}, checkFailed{err, sql}
 	}
 	first, err := c.statement(ctx, sql)

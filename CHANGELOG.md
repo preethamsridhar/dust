@@ -40,6 +40,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A Snowflake or Databricks import query ending in a `--` comment was refused with a syntax error: the check that
+  runs it as a subquery first put the closing bracket inside the comment. The query now sits on lines of its own.
 - The sidebar's count of signals in the last 7 days parsed every signal's time; with thousands of signals it was
   slow enough to fail its 20 ms budget on CI. It now compares the server's timestamps as text, about 10x faster.
 - Table and column names had no length limit: a 25 MB name was stored. Names are now at most 200 characters: a longer

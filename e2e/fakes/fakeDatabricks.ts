@@ -45,7 +45,7 @@ const SELECT_ALL = /^SELECT \* FROM ([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9
 
 function run(sql: string, params: Record<string, string>) {
   let m: RegExpMatchArray | null;
-  if ((m = sql.match(/^EXPLAIN SELECT \* FROM \(([\s\S]*)\) AS dust_q$/))) {
+  if ((m = sql.match(/^EXPLAIN SELECT \* FROM \(\n?([\s\S]*?)\n?\) AS dust_q$/))) {
     const q = m[1]!.match(SELECT_ALL);
     if (!q) return failed(`[PARSE_SYNTAX_ERROR] Syntax error at or near '${m[1]!.split(/\s/)[0]}'.`);
     if (!tables.has(q[1]!.toLowerCase())) return failed(`[TABLE_OR_VIEW_NOT_FOUND] The table or view ${q[1]} cannot be found.`);
