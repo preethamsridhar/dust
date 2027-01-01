@@ -47,7 +47,12 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 /** Signals from the last 7 days. */
 export function recentCount(items: { at: string }[], now = Date.now()): number {
+  // The server's times (2026-12-31T19:20:19.241Z) sort as text, so most need no parsing: compare
+  // with the cutoff in the same form, and parse only a time written another way.
+  const cutoff = new Date(now - WEEK).toISOString();
   let n = 0;
-  for (const i of items) if (now - Date.parse(i.at) < WEEK) n++;
+  for (const { at } of items) {
+    if (at.length === 24 && at.endsWith("Z") ? at > cutoff : now - Date.parse(at) < WEEK) n++;
+  }
   return n;
 }

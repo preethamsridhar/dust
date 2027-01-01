@@ -40,6 +40,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The sidebar's count of signals in the last 7 days parsed every signal's time; with thousands of signals it was
+  slow enough to fail its 20 ms budget on CI. It now compares the server's timestamps as text, about 10x faster.
 - Table and column names had no length limit: a 25 MB name was stored. Names are now at most 200 characters: a longer
   one typed in is refused with the reason, and a longer one from an import (a CSV header, say) is cut short.
 - The README said Dust is backed up by copying one file. While it runs, recent changes are in `dust.db-wal`, so a

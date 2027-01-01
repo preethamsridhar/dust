@@ -24,7 +24,9 @@ describe("signal formatting", () => {
     const items = Array.from({ length: 10_000 }, (_, i) => ({ at: ago(i * 2 * 60 * MIN) }));
     const { value, ms } = await fastest(() => recentCount(items, NOW));
     expect(value).toBe(84); // every 2 h for 7 days: 0..83
-    expect(ms).toBeLessThan(20);
+    // Server times, and one in another format, still count.
+    expect(recentCount([{ at: "2026-12-31T00:00:00+00:00" }, { at: ago(8 * 24 * 60 * MIN) }], NOW)).toBe(1);
+    expect(ms).toBeLessThan(5);
   });
 });
 
