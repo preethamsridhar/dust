@@ -383,6 +383,8 @@ func (d *Ops) SetCellValue(tableID, rowID, columnID string, value *string, provi
 func (d *Ops) CreateColumn(tableID string, name string, config any) (*core.Column, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, httpErr(400, "name is empty")
+	} else if core.NameTooLong(strings.TrimSpace(name)) {
+		return nil, httpErr(400, "%s", core.ErrNameTooLong)
 	}
 	columns, err := d.Store.ListColumns(tableID)
 	if err != nil {

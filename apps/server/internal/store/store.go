@@ -469,6 +469,7 @@ func (s *Store) GetTable(id string) (*core.Table, error) {
 
 // CreateTable makes an empty table.
 func (s *Store) CreateTable(name string) (core.Table, error) {
+	name = core.ClipName(name)
 	t := core.Table{ID: NewID("tbl"), Name: name, CreatedAt: nowISO()}
 	_, err := s.exec("INSERT INTO tables (id, name, created_at) VALUES (?, ?, ?)", t.ID, t.Name, t.CreatedAt)
 	return t, err
@@ -476,6 +477,7 @@ func (s *Store) CreateTable(name string) (core.Table, error) {
 
 // RenameTable renames a table.
 func (s *Store) RenameTable(id, name string) error {
+	name = core.ClipName(name)
 	_, err := s.exec("UPDATE tables SET name = ? WHERE id = ?", name, id)
 	return err
 }
@@ -539,6 +541,7 @@ func (s *Store) GetColumn(id string) (*core.Column, error) {
 
 // AddColumn adds a column at the end of a table.
 func (s *Store) AddColumn(tableID, name string, config core.ColumnConfig) (core.Column, error) {
+	name = core.ClipName(name)
 	var max int
 	if err := s.q.QueryRowContext(bg, "SELECT COALESCE(MAX(position), -1) FROM columns WHERE table_id = ?", tableID).Scan(&max); err != nil {
 		return core.Column{}, err
@@ -560,6 +563,8 @@ func (s *Store) AddColumn(tableID, name string, config core.ColumnConfig) (core.
 // UpdateColumn renames a column and/or replaces its config (nil leaves either alone).
 func (s *Store) UpdateColumn(id string, name *string, config *core.ColumnConfig) error {
 	if name != nil {
+		clipped := core.ClipName(*name)
+		name = &clipped
 		if _, err := s.exec("UPDATE columns SET name = ? WHERE id = ?", *name, id); err != nil {
 			return err
 		}

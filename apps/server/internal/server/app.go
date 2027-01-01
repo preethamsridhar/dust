@@ -325,6 +325,8 @@ func NewApp(d AppDeps) http.Handler {
 		name, _ := body["name"].(string)
 		if name = strings.TrimSpace(name); name == "" {
 			name = "Untitled table"
+		} else if core.NameTooLong(name) {
+			return httpErr(400, "%s", core.ErrNameTooLong)
 		}
 		t, err := a.Store.CreateTable(name)
 		if err != nil {
@@ -464,6 +466,8 @@ func NewApp(d AppDeps) http.Handler {
 		name, _ := body["name"].(string)
 		if name = strings.TrimSpace(name); name == "" {
 			return httpErr(400, "name is empty")
+		} else if core.NameTooLong(name) {
+			return httpErr(400, "%s", core.ErrNameTooLong)
 		}
 		if err := a.Store.RenameTable(t.ID, name); err != nil {
 			return err
@@ -747,6 +751,8 @@ func NewApp(d AppDeps) http.Handler {
 			trimmed := strings.TrimSpace(*name)
 			if trimmed == "" {
 				return httpErr(400, "name is empty")
+			} else if core.NameTooLong(trimmed) {
+				return httpErr(400, "%s", core.ErrNameTooLong)
 			}
 			for _, x := range others {
 				if strings.EqualFold(x.Name, trimmed) {

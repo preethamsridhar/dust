@@ -37,6 +37,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Table and column names had no length limit: a 25 MB name was stored. Names are now at most 200 characters: a longer
+  one typed in is refused with the reason, and a longer one from an import (a CSV header, say) is cut short.
 - The README said Dust is backed up by copying one file. While it runs, recent changes are in `dust.db-wal`, so a
   copy of `dust.db` alone can be broken; it now says to stop Dust first or use `sqlite3 .backup`.
 - Sign-in remembered each wrong password's email until that email was tried again, so made-up emails, tried once
