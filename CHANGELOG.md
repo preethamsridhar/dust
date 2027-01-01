@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- PNG versions of the pixel cube (`favicon-32.png`, and `apple-touch-icon.png` on the banner's night sky) for Safari,
+  iPhone home screens and browsers that don't take an SVG icon.
 - A new pixel-art look: the README opens with an animated pixel banner (`docs/images/banner-pixel.gif`), and the
   favicon, sidebar logo and `docs/images/logo.svg` are a matching pixel cube. `pnpm logo` redraws them
   (`scripts/pixel-logo.mjs`).

@@ -2,6 +2,7 @@
 // pixel cube (apps/web/public/favicon.svg, also the sidebar logo, and docs/images/logo.svg).
 //   node scripts/pixel-logo.mjs
 import { writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import gifenc from "gifenc";
 const { GIFEncoder } = gifenc;
@@ -221,4 +222,45 @@ for (let y = 0; y < FS; y++)
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FS} ${FS}" shape-rendering="crispEdges">${rects}</svg>\n`;
 writeFileSync(root + "apps/web/public/favicon.svg", svg);
 writeFileSync(root + "docs/images/logo.svg", svg);
-console.log("wrote docs/images/banner-pixel.gif, apps/web/public/favicon.svg and docs/images/logo.svg");
+
+// PNGs of the same cube, for browsers and home screens that don't take an SVG icon. `pad` leaves a
+// margin on a solid background (iOS doesn't show transparency on the home screen).
+function crc32(buf) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+  }
+  return ~c >>> 0;
+}
+function chunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+function png(size, pad, background) {
+  const cell = Math.floor((size - 2 * pad) / FS);
+  const off = Math.floor((size - cell * FS) / 2);
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y++) {
+    raw[y * (size * 4 + 1)] = 0;
+    for (let x = 0; x < size; x++) {
+      const gx = Math.floor((x - off) / cell), gy = Math.floor((y - off) / cell);
+      const inside = x >= off && y >= off && gx < FS && gy < FS;
+      const c = inside ? cubeAt(gx, gy, FS) : null;
+      const rgba = c ? [...hex(P[cubeEdge(gx, gy, FS) ? "edge" : c]), 255] : background ? [...hex(background), 255] : [0, 0, 0, 0];
+      rgba.forEach((v, i) => (raw[y * (size * 4 + 1) + 1 + x * 4 + i] = v));
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+writeFileSync(root + "apps/web/public/favicon-32.png", png(32, 0, null));
+writeFileSync(root + "apps/web/public/apple-touch-icon.png", png(180, 26, P.sky0));
+console.log("wrote docs/images/banner-pixel.gif, the favicons in apps/web/public and docs/images/logo.svg");
