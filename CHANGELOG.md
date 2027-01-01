@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A new pixel-art look: the README opens with an animated pixel banner (`docs/images/banner-pixel.gif`), and the
+  favicon, sidebar logo and `docs/images/logo.svg` are a matching pixel cube. `pnpm logo` redraws them
+  (`scripts/pixel-logo.mjs`).
 - CI runs the server's Go tests again under the race detector (`go test -race`), with latency budgets widened 10x
   in that run only.
 - **A list filter with a semicolon splits on semicolons only**, in Find people or companies and `dust find`, so a

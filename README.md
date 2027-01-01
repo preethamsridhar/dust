@@ -1,9 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
-  <img alt="Dust: open-source lead enrichment. Your keys, your data, your server." src="docs/images/banner-light.svg" width="660">
-</picture>
+<img alt="Dust: open-source lead enrichment. Your keys, your data, your server." src="docs/images/banner-pixel.gif" width="860">
 
 <p>
   <a href="https://github.com/preethamsridhar/dust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/preethamsridhar/dust/ci.yml?branch=main&label=CI&logo=github"></a>

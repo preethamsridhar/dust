@@ -18,6 +18,10 @@
     "e2e": "pnpm --filter @dust/e2e test",
     "typecheck": "pnpm -r typecheck",
     "smoke": "node scripts/smoke.mjs",
-    "demo:record": "pnpm --filter @dust/e2e demo:record"
+    "demo:record": "pnpm --filter @dust/e2e demo:record",
+    "logo": "node scripts/pixel-logo.mjs"
+  },
+  "devDependencies": {
+    "gifenc": "1.0.3"
   }
 }

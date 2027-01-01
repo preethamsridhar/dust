@@ -183,7 +183,11 @@ settings:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      gifenc:
+        specifier: 1.0.3
+        version: 1.0.3
 
   apps/server: {}
 
