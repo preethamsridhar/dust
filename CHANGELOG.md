@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Focus is neutral instead of amber: a clicked field gets a darker border and a soft grey halo, and buttons and
+  links show a grey ring only when reached from the keyboard. The amber outline appeared on every field clicked.
 - PNG versions of the pixel cube (`favicon-32.png`, and `apple-touch-icon.png` on the banner's night sky) for Safari,
   iPhone home screens and browsers that don't take an SVG icon.
 - A new pixel-art look: the README opens with an animated pixel banner (`docs/images/banner-pixel.gif`), and the

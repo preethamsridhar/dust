@@ -74,9 +74,30 @@ body {
   @apply bg-stone-50 text-stone-900 antialiased;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+/* Focus is neutral, not the accent. Fields (focused by every click) get a darker border and a soft
+   halo; anything else shows a grey ring only when reached from the keyboard. In the base layer, so a
+   component's own focus utilities (the grid's cell editor) still win. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-stone-500);
+    outline-offset: 2px;
+  }
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--color-stone-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-stone-500) 18%, transparent);
+  }
+  input[type="checkbox"]:focus,
+  input[type="radio"]:focus {
+    box-shadow: none;
+  }
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: 2px solid var(--color-stone-500);
+    outline-offset: 2px;
+  }
 }
 
 @keyframes shimmer {

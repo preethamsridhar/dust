@@ -2632,3 +2632,30 @@ test("settings download a consistent backup of the whole database", async ({ pag
   expect(bytes.subarray(0, 16).toString("latin1")).toBe("SQLite format 3\u0000");
   expect(bytes.includes(Buffer.from("Backed up"))).toBe(true);
 });
+
+test("focus looks neutral: no accent outline on a clicked field or button, a grey ring from the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const field = dialog.getByLabel("Hunter API key");
+  const started = Date.now();
+  await field.click();
+  const style = (el: Element) => {
+    const s = getComputedStyle(el);
+    return { outline: s.outlineStyle === "none" ? "none" : s.outlineColor, shadow: s.boxShadow, border: s.borderColor };
+  };
+  const f = await field.evaluate(style);
+  expect(Date.now() - started, "click -> focused").toBeLessThan(1000);
+  expect(f.outline).toBe("none");
+  expect(f.shadow).not.toBe("none");
+  const accent = "rgb(183, 121, 31)";
+  expect(JSON.stringify(f)).not.toContain(accent);
+  // The keyboard still shows where focus is, in grey.
+  await page.keyboard.press("Tab");
+  const next = await page.evaluate(() => {
+    const s = getComputedStyle(document.activeElement!);
+    return { style: s.outlineStyle, color: s.outlineColor, shadow: s.boxShadow };
+  });
+  expect(next.style === "solid" || next.shadow !== "none").toBe(true);
+  expect(JSON.stringify(next)).not.toContain(accent);
+});
