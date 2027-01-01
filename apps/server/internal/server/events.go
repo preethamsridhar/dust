@@ -135,3 +135,36 @@ func (b *EventBus) Emit(tableID string, e Event) {
 		fn(e)
 	}
 }
+
+// maxPendingEvents is the most events held for one live connection between sends.
+const maxPendingEvents = 5000
+
+// eventQueue holds a live connection's events until they're sent. Past maxPendingEvents (a browser
+// that stopped reading) it holds one reload instead, so memory stays bounded and the page re-reads
+// the table.
+type eventQueue struct {
+	mu     sync.Mutex
+	events []Event
+	full   bool
+}
+
+func (q *eventQueue) add(e Event) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.full {
+		return
+	}
+	if len(q.events) >= maxPendingEvents {
+		q.events, q.full = []Event{Reload("too many changes to send one by one")}, true
+		return
+	}
+	q.events = append(q.events, e)
+}
+
+func (q *eventQueue) take() []Event {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := q.events
+	q.events, q.full = nil, false
+	return out
+}

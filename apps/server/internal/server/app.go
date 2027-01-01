@@ -1093,13 +1093,10 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	flusher, _ := w.(http.Flusher)
-	var mu = make(chan struct{}, 1)
-	var pending []Event
+	var pending eventQueue
 	wake := make(chan struct{}, 1)
 	unsubscribe := a.Bus.Subscribe(t.ID, func(e Event) {
-		mu <- struct{}{}
-		pending = append(pending, e)
-		<-mu
+		pending.add(e)
 		select {
 		case wake <- struct{}{}:
 		default:
@@ -1135,10 +1132,7 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) error {
 			}
 			ping.Reset(20 * time.Second)
 		case <-wake:
-			mu <- struct{}{}
-			batch := pending
-			pending = nil
-			<-mu
+			batch := pending.take()
 			if len(batch) == 0 {
 				continue
 			}

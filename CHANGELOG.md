@@ -40,6 +40,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A browser tab that stopped reading its live updates (a laptop asleep, the connection still open) let the server
+  hold every event of a run for it, without limit. Past 5,000 waiting events it now holds one "reload" instead, and
+  the page re-reads the table when it wakes.
 - A Snowflake or Databricks import query ending in a `--` comment was refused with a syntax error: the check that
   runs it as a subquery first put the closing bracket inside the comment. The query now sits on lines of its own.
 - The sidebar's count of signals in the last 7 days parsed every signal's time; with thousands of signals it was
