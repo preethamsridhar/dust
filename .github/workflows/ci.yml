@@ -124,7 +124,10 @@ jobs:
       - name: go test -race
         working-directory: apps/server
         shell: bash
+        # GitHub runs bash with -e and pipefail: without set +e a failing test ends the script
+        # before the lines that explain it reach an annotation.
         run: |
+          set +e +o pipefail
           go test -race -count=1 ./... 2>&1 | tee race.log; status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
             grep -E "WARNING: DATA RACE|(Read|Write|Previous (read|write)) at|Goroutine [0-9]+ \(|\.go:[0-9]+|^--- FAIL|^FAIL" race.log | grep -v "/go/src/\|/pkg/mod/\|testing\.go" | head -80 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=go test -race::/'
