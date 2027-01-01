@@ -69,6 +69,7 @@ on **30 December 2026**.
 | Clay | Dust |
 | --- | --- |
 | Hosted SaaS; data stored by Clay | ⛔ Self-hosted by design: one container, one SQLite file |
+| Backups are Clay's to run | ✅ Yours: *Download a backup* in Settings or `dust backup` (from cron) saves a consistent copy of the whole database while Dust runs, admins only |
 | Unlimited seats, SSO, SCIM, RBAC, credit budgets on Enterprise | ✅ Unlimited accounts with viewer, editor and admin roles, enforced by the server, and single sign-on with any OpenID Connect provider (Okta, Entra ID, Google Workspace, ...) and SCIM provisioning, plus the shared token for the CLI and MCP; credit budgets per column, an audit log of who did what, and per-table sharing |
 | Row limits: Free 200 per table, Launch 50,000 | 50,000 rows per CSV import; no plan limits |
 | Free $0 (100 data credits), Flex $50/mo, Launch $167/mo (FAQ says from $185), Growth $446/mo (FAQ says from $495), Enterprise custom | Free and MIT licensed. You pay only the providers you use |

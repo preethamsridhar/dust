@@ -17,6 +17,7 @@ import (
 // auditNames names each recorded route. A changing route missing here is recorded by its pattern.
 var auditNames = map[string]string{
 	"POST /tables":                                                "Created a table",
+	"GET /backup":                                                 "Downloaded a backup",
 	"PATCH /tables/{id}":                                          "Renamed or changed a table",
 	"DELETE /tables/{id}":                                         "Deleted a table",
 	"GET /tables/{id}/export.csv":                                 "Exported a table as CSV",

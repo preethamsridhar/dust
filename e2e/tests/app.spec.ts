@@ -2617,3 +2617,18 @@ test("push rows to Attio as people, push again to update them, and import them b
     await request.put("/api/settings", { data: { keys: { attio: null } } });
   }
 });
+
+test("settings download a consistent backup of the whole database", async ({ page }) => {
+  await importCsv(page, "Backed up", CSV);
+  await page.getByRole("button", { name: /Settings/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const started = Date.now();
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download a backup" }).click();
+  const file = await download;
+  expect(Date.now() - started, "click -> backup downloaded").toBeLessThan(2000);
+  expect(file.suggestedFilename()).toMatch(/^dust-backup-\d{8}-\d{6}\.db$/);
+  const bytes = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c));
+  expect(bytes.subarray(0, 16).toString("latin1")).toBe("SQLite format 3\u0000");
+  expect(bytes.includes(Buffer.from("Backed up"))).toBe(true);
+});

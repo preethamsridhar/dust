@@ -364,6 +364,24 @@ export async function downloadCsv(id: string, name: string) {
   URL.revokeObjectURL(url);
 }
 
+/** The file name in a Content-Disposition header, without any folder; else fallback. */
+export function attachmentName(header: string | null, fallback: string): string {
+  const m = header?.match(/filename="([^"]+)"/);
+  const name = m?.[1]?.split(/[\\/]/).pop();
+  return name || fallback;
+}
+
+/** Downloads GET /api/backup, a consistent copy of the whole database (admins only). */
+export async function downloadBackup() {
+  const res = await fetch("/api/backup", { headers: authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "the backup failed");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: attachmentName(res.headers.get("Content-Disposition"), "dust-backup.db") });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /** GET /api/tables/:id/export/postgres */
 export interface PgExportInfo {
   configured: boolean;

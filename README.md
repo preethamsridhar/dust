@@ -739,6 +739,7 @@ The same `dust` binary is a command line for a running server, for scripts and c
 id=$(dust import leads.csv --name "Q3 leads")   # prints the new table's id
 dust run "Q3 leads" "Work email"                 # runs the column and waits for it
 dust export "Q3 leads" -o enriched.csv
+dust backup --dir /backups                       # a consistent copy of the whole database (admins)
 dust export-pg "Q3 leads" --to crm.leads       # mirror it into Postgres
 dust import-pg "SELECT name, domain FROM accounts" --name Accounts  # a query as a new table
 dust import-bq "SELECT name, domain FROM \`sales.accounts\`"   # the same from BigQuery
@@ -872,9 +873,20 @@ DNS rebinding); add other names in `DUST_ALLOWED_HOSTS`. If Dust sits behind a r
 | `DUST_SIGNAL_WEBHOOK` | *unset* | Where signals are POSTed (JSON with a `text` line, so Slack incoming webhooks work as is). The Settings page can set it too. |
 | `DUST_SECRET_<NAME>` | *unset* | Secrets for HTTP request columns, used as `{{secret:NAME}}`. Only the names are shown in the UI. |
 
-**Backups:** everything is in one SQLite file, but while Dust runs, recent changes sit beside it in `dust.db-wal`,
-so copying `dust.db` alone can give a broken copy. Either stop Dust (`docker compose stop`) and copy `dust.db`, or
-run `sqlite3 dust.db ".backup copy.db"`, which makes a consistent copy while it runs.
+### 💾 Backups
+
+Everything is in one SQLite file. While Dust runs, recent changes sit beside it in `dust.db-wal`, so copying
+`dust.db` alone can give a broken copy. Instead, an admin can:
+
+- click **Download a backup** in Settings, or
+- run `dust backup` (from cron, say): it saves `dust-backup-<time>.db` in the current folder (or `--dir D`, or name
+  the file), and never overwrites one.
+
+Both make a consistent, self-contained copy while Dust keeps running (SQLite's `VACUUM INTO`). It holds every table,
+setting and saved key, so keep it somewhere safe. To restore, stop Dust and put the copy in place of `dust.db`
+(delete any `dust.db-wal` and `dust.db-shm` beside it).
+
+<img alt="Download a backup in Settings, then dust backup in a terminal" src="demos/gifs/backup.gif" width="860">
 
 ## Providers
 
@@ -1028,6 +1040,7 @@ pnpm demo:record  # re-records every demo in demos/ (after pnpm build; or name s
 - [x] SCIM provisioning for team accounts
 - [x] Audit log: who changed, ran or exported what, for admins
 - [x] Per-table sharing: give a person or role access to only some tables
+- [x] Backups while Dust runs: *Download a backup* in Settings, or `dust backup` from cron
 
 How this compares with everything Clay offers, product by product: **[docs/clay-comparison.md](docs/clay-comparison.md)**.
 

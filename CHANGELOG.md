@@ -175,6 +175,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Backups while Dust runs: *Download a backup* in Settings, or `dust backup [file.db] [--dir D]`, saves a consistent,
+  self-contained copy of the whole database (SQLite's `VACUUM INTO`, `GET /api/backup`), admins only. The CLI never
+  overwrites a file.
 - Datagma in the phone number waterfall, after RocketReach: mobiles first, with the line type; a miss is free.
 - Kickbox email verification in the waterfall, after Bouncer: deliverable, undeliverable, accept-all and disposable,
   with its Sendex score as the confidence.

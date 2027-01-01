@@ -74,6 +74,7 @@ The scenes are in [`e2e/demo/scenes.ts`](../e2e/demo/scenes.ts).
 | 48 | [Send to Fivetran](#48-send-to-fivetran) | ✅ Recorded |
 | 49 | [Kickbox email verification](#49-kickbox-email-verification) | ✅ Recorded |
 | 50 | [Datagma phone numbers](#50-datagma-phone-numbers) | ✅ Recorded |
+| 51 | [Backups](#51-backups) | ✅ Recorded |
 
 ## 1. Your first table
 
@@ -568,3 +569,13 @@ skipped. Hedy has no number, which costs nothing.
 <img alt="A Mobile column filled by Datagma: a UK mobile for Ada, no result for Hedy, and the waterfall in the cell's details" src="gifs/datagma.gif" width="860">
 
 [Full-quality video](videos/datagma.webm)
+
+## 51. Backups
+
+*Download a backup* in Settings saves `dust-backup-<time>.db`, a consistent copy of the whole database made while
+Dust keeps running. Then the same from a terminal: `dust backup --dir .` writes a new time-named file, the way a
+nightly cron job would, and never overwrites one.
+
+<img alt="Download a backup in Settings saves dust-backup-<time>.db; dust backup in a terminal saves another" src="gifs/backup.gif" width="860">
+
+[Full-quality video](videos/backup.webm)

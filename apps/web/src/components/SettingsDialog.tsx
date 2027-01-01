@@ -1,7 +1,7 @@
 import { snowflakeGrantSQL, snowflakeUser } from "../lib/sfexport.ts";
 import { ExternalLink } from "./icons.tsx";
 import { useState } from "react";
-import { api, type Meta } from "../lib/api.ts";
+import { api, downloadBackup, type Meta } from "../lib/api.ts";
 import { OUTREACH_RETURN_KEY } from "../lib/outreach.ts";
 import { Badge, Button, Dialog, ErrorText, Field, inputClass } from "./ui.tsx";
 
@@ -134,6 +134,11 @@ export function SettingsDialog({ meta, onClose, onSaved, readOnly = false }: { m
       onClose={onClose}
       footer={
         <>
+          {!readOnly && (
+            <Button className="mr-auto" onClick={() => downloadBackup().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} title="A consistent copy of the whole database: every table, setting and saved key. Keep it somewhere safe.">
+              Download a backup
+            </Button>
+          )}
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving || readOnly}>
             Save

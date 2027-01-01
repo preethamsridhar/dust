@@ -2390,6 +2390,35 @@ const team: Scene = {
   },
 };
 
-export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, kickboxScene, enrowScene, rocketreachScene, datagmaScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team];
+const backupScene: Scene = {
+  name: "backup",
+  async play(page) {
+    const table = await importTable("Q1 pipeline", [
+      ["First name", "Company"],
+      ["Ada", "acme.example"],
+      ["Grace", "initech.example"],
+    ]);
+    await page.goto(`/#/t/${table.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Q1 pipeline" })).toBeVisible();
+    await caption(page, "Back up everything while Dust keeps running: one consistent file");
+    await click(page, page.getByRole("button", { name: /Settings/ }));
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await moveTo(page, dialog.getByRole("button", { name: "Download a backup" }));
+    await pause(page, 1200);
+    const download = page.waitForEvent("download");
+    await click(page, dialog.getByRole("button", { name: "Download a backup" }));
+    const file = await download;
+    await caption(page, `Saved ${file.suggestedFilename()}: every table, setting and saved key (admins only)`);
+    await pause(page, 2800);
+    await click(page, dialog.getByRole("button", { name: "Cancel" }));
+
+    const term = await Terminal.open(page, "Terminal: a nightly backup from cron", `/#/t/${table.id}`);
+    await caption(page, "Or from a script: dust backup writes a new file and never overwrites one");
+    await term.dust(["backup", "--dir", "."]);
+    await pause(page, 3000);
+  },
+};
+
+export const scenes: Scene[] = [firstTable, waterfall, aiColumns, httpColumn, signals, intentSignals, runConditions, lookups, duplicates, leadScores, formulaHelper, googleSheets, crm, pipedriveScene, automations, leadmagicScene, neverbounceScene, bouncerScene, kickboxScene, enrowScene, rocketreachScene, datagmaScene, companiesHouseScene, attioScene, webhooks, postgres, bigquery, snowflake, databricks, fivetran, cli, mcp, settingsAndTheme, find, buyingSignals, g2Intent, prospeoFind, oceanScene, send, mailshakeScene, outreach, savedColumns, audiences, agents, champions, crmSync, hashedEmail, ask, scheduledTasks, team, backupScene];
 
 

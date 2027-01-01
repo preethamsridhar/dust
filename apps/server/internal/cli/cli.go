@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,6 +32,8 @@ const Usage = `Dust command line. It talks to a running Dust server.
   dust run <table> <column> [--mode empty|all|errors] [--no-wait]
                                            run a column and wait for it to finish
   dust export <table> [-o file.csv]        write a table as CSV (to standard output by default)
+  dust backup [file.db] [--dir D]          save a consistent copy of the whole database while Dust runs
+                                           (admins; named dust-backup-<time>.db by default)
   dust export-pg <table> [--to schema.table] copy a table into Postgres (DUST_POSTGRES_URL or Settings);
                                            again to the same place by default
   dust import-pg <query> [--name N]        make a new table from one read-only SELECT against that
@@ -86,7 +89,7 @@ Tables and columns are named by id or by name (any case). Settings:
   DUST_TOKEN  the server's token, if it has one
 `
 
-var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "automations", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "export-fivetran", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "help"}
+var commands = []string{"tables", "import", "import-crm", "find", "campaigns", "send", "sync", "automations", "run", "export", "export-pg", "import-pg", "export-bq", "import-bq", "export-snowflake", "import-snowflake", "export-databricks", "import-databricks", "export-fivetran", "refresh", "dedupe", "formula", "import-sheet", "export-sheet", "backup", "help"}
 
 // IsCommand is true when the arguments are a command line, not the server's own flags.
 func IsCommand(args []string) bool {
@@ -124,6 +127,8 @@ func Run(ctx context.Context, args []string, env map[string]string, stdin io.Rea
 		err = c.run(rest, stdout)
 	case "export":
 		err = c.export(rest, stdout)
+	case "backup":
+		err = c.backup(rest, stdout)
 	case "import-pg":
 		err = c.importQuery("import-pg", "/tables/import/postgres", `"SELECT name, domain FROM accounts"`, rest, stdout, stderr)
 	case "import-bq":
@@ -220,6 +225,17 @@ type client struct {
 
 // do calls the API and returns the body of a 2xx answer; anything else becomes a plain error.
 func (c *client) do(method, path, contentType string, body io.Reader) ([]byte, error) {
+	res, err := c.request(method, path, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return io.ReadAll(res.Body)
+}
+
+// request calls the API and returns a 2xx answer for the caller to read (and close); anything else
+// becomes a plain error.
+func (c *client) request(method, path, contentType string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(c.ctx, method, c.base+"/api"+path, body)
 	if err != nil {
 		return nil, err
@@ -237,8 +253,11 @@ func (c *client) do(method, path, contentType string, body io.Reader) ([]byte, e
 		}
 		return nil, fmt.Errorf("can't reach Dust at %s: is the server running? (start it with \"dust\", or set DUST_URL)", c.base)
 	}
+	if res.StatusCode < 300 {
+		return res, nil
+	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(res.Body)
+	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
 		return nil, err
 	}
@@ -248,16 +267,13 @@ func (c *client) do(method, path, contentType string, body io.Reader) ([]byte, e
 		}
 		return nil, errors.New("the server refused DUST_TOKEN")
 	}
-	if res.StatusCode >= 300 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal(b, &e) == nil && e.Error != "" {
-			return nil, errors.New(e.Error)
-		}
-		return nil, fmt.Errorf("%s %s: HTTP %d", method, path, res.StatusCode)
+	var e struct {
+		Error string `json:"error"`
 	}
-	return b, nil
+	if json.Unmarshal(b, &e) == nil && e.Error != "" {
+		return nil, errors.New(e.Error)
+	}
+	return nil, fmt.Errorf("%s %s: HTTP %d", method, path, res.StatusCode)
 }
 
 func (c *client) getJSON(path string, v any) error {
@@ -820,4 +836,42 @@ func (c *client) exportFivetran(args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Sent %s to Fivetran (%s)\n", rowsWord(res.Rows), where)
 	return nil
+}
+
+// backup saves GET /backup, a consistent copy of the database, to a new file: it never overwrites one.
+func (c *client) backup(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	dir := fs.String("dir", ".", "the folder for a file named by the time")
+	pos, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 1 {
+		return usageError{"usage: dust backup [file.db] [--dir D]"}
+	}
+	file := filepath.Join(*dir, "dust-backup-"+time.Now().UTC().Format("20060102-150405")+".db")
+	if len(pos) == 1 {
+		file = pos[0]
+	}
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s already exists: pick another file", file)
+		}
+		return err
+	}
+	res, err := c.request("GET", "/backup", "", nil)
+	if err == nil {
+		_, err = io.Copy(f, res.Body)
+		res.Body.Close()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(file)
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Saved a backup of Dust to %s\n", file)
+	return err
 }

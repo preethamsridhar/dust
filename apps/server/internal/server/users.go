@@ -205,6 +205,9 @@ func adminOnly(method, path string) bool {
 		return true
 	case path == "/api/audit":
 		return true
+	// A backup holds every table and key.
+	case path == "/api/backup":
+		return true
 	// Scheduled agent tasks run with access to every table.
 	case strings.HasPrefix(path, "/api/agent-tasks"):
 		return true
